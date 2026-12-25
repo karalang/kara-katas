@@ -1,0 +1,647 @@
+// LeetCode #3558: Number of Ways to
+// Assign Edge Weights I --
+// differential test of the three arms
+// against an independent oracle, with
+// fifteen more properties. The oracle
+// walks the tree with a single stack
+// recording parents and depths, takes
+// the greatest depth d, and then
+// counts assignments by a parity
+// dynamic program over the d path
+// edges: even/odd counts start at (1,
+// 0) and each edge updates them by
+// weight 1 flipping the parity and
+// weight 2 keeping it, all modulo
+// 1000000007 -- no breadth-first
+// levels and binary exponentiation
+// (the star arm), no depth-first
+// parallel stacks and repeated
+// doubling (the Solution arm), and no
+// mask enumeration (the brute arm).
+// Cases are 1000 random trees from
+// the LCG (seed 3558), generated
+// exactly as in the arms' harness (n
+// uniform in 2..60, each node
+// attached to a uniform earlier node,
+// labels 2..n shuffled, endpoints
+// flipped, edge order shuffled), plus
+// an exhaustive sweep of every parent
+// sequence for n <= 7 and the
+// structured harness cases, each
+// checked against the oracle on all
+// three arms; two deep chains check
+// the star and Solution arms alone,
+// where the brute arm's enumeration
+// would not finish.
+
+// ---- assign_edge_weights.kara ----
+
+// LeetCode #3558: Number of Ways to
+// Assign Edge Weights I -- the star
+// arm: build the adjacency list, walk
+// it breadth-first level by level
+// from the root 1, and let d be the
+// depth (in edges) of the deepest
+// level reached. Only the d edges on
+// the root-to-deepest path are
+// assigned weights 1 or 2; exactly
+// half of the 2^d assignments have
+// odd sum when d >= 1 (flipping the
+// first edge's weight toggles the
+// parity), so the answer is 2^(d-1)
+// modulo 1000000007, computed by
+// binary exponentiation. The empty
+// edge list (a lone root, outside the
+// constraints) returns 0.
+
+fn a0_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e /= 2;
+    }
+    result
+}
+
+fn a0_assign_edge_weights(
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if edges.len() == 0 {
+        return 0;
+    }
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut depth: Vec[i64] =
+        Vec.filled(n + 1, -1);
+    depth[1] = 0;
+    let mut frontier: Vec[i64] = [1];
+    let mut d: i64 = 0;
+    while frontier.len() > 0 {
+        let mut next: Vec[i64] = [];
+        for u in frontier.iter() {
+            for v in adj[*u].iter() {
+                if depth[*v] == -1 {
+                    depth[*v] = d + 1;
+                    next.push(*v);
+                }
+            }
+        }
+        if next.len() > 0 {
+            d += 1;
+        }
+        frontier = next;
+    }
+    a0_pow_mod(2, d - 1)
+}
+
+// ----
+// assign_edge_weights_solution.kara
+// ----
+
+// LeetCode #3558: Number of Ways to
+// Assign Edge Weights I -- the
+// Solution arm: build the adjacency
+// list by pushing one empty neighbour
+// list per node, then walk it with an
+// iterative depth-first stack
+// (parallel stacks of node, parent
+// and depth), tracking the greatest
+// depth seen from the root 1. With d
+// that maximum depth, exactly half of
+// the 2^d assignments of weights 1/2
+// to the root-to-deepest path have
+// odd sum, so the answer 2^(d-1)
+// modulo 1000000007 is built by
+// repeated doubling, one factor of 2
+// at a time. The empty edge list (a
+// lone root, outside the constraints)
+// returns 0.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn assign_edge_weights(
+            edges: ref Vec[Vec[i64]])
+            -> i64 {
+        if edges.len() == 0 {
+            return 0;
+        }
+        let n = edges.len() + 1;
+        let mut adj: Vec[Vec[i64]] = [];
+        for _i in 0..n + 1 {
+            adj.push([]);
+        }
+        for e in edges.iter() {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        let mut nodes: Vec[i64] = [1];
+        let mut parents: Vec[i64] = [0];
+        let mut depths: Vec[i64] = [0];
+        let mut d: i64 = 0;
+        while nodes.len() > 0 {
+            let u = nodes.pop().unwrap_or(0);
+            let parent =
+                parents.pop().unwrap_or(0);
+            let depth =
+                depths.pop().unwrap_or(0);
+            if depth > d {
+                d = depth;
+            }
+            for v in adj[u].iter() {
+                if *v != parent {
+                    nodes.push(*v);
+                    parents.push(u);
+                    depths.push(depth + 1);
+                }
+            }
+        }
+        let mut answer: i64 = 1;
+        for _i in 1..d {
+            answer = answer * 2 % 1000000007;
+        }
+        answer
+    }
+}
+
+// ---- assign_edge_weights_brute.kara
+// ----
+
+// LeetCode #3558: Number of Ways to
+// Assign Edge Weights I -- the brute
+// arm: the statement literally. A
+// queue walk from the root 1 records
+// every node's parent and depth; a
+// deepest node x is picked (the first
+// one at maximal depth), the path
+// from x back to the root is
+// reconstructed through the parents,
+// and then every one of the 2^d
+// assignments of weights 1/2 to its d
+// edges is enumerated by mask and
+// counted when the weights sum to an
+// odd number. No closed form is used,
+// so this arm costs d * 2^d and the
+// harness keeps d <= 16 (at most
+// 65536 assignments). The empty edge
+// list (a lone root, outside the
+// constraints) returns 0.
+
+fn a2_assign_edge_weights_brute(
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if edges.len() == 0 {
+        return 0;
+    }
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    let mut depth: Vec[i64] =
+        Vec.filled(n + 1, -1);
+    depth[1] = 0;
+    let mut queue: Vec[i64] = [1];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let u = queue[head];
+        head += 1;
+        for v in adj[u].iter() {
+            if depth[*v] == -1 {
+                depth[*v] = depth[u] + 1;
+                parent[*v] = u;
+                queue.push(*v);
+            }
+        }
+    }
+    let mut deepest: i64 = 1;
+    for node in 2..n + 1 {
+        if depth[node] > depth[deepest] {
+            deepest = node;
+        }
+    }
+    let mut path: Vec[i64] = [];
+    let mut node = deepest;
+    while node != 0 {
+        path.push(node);
+        node = parent[node];
+    }
+    let d = path.len() - 1;
+    let mut masks: i64 = 1;
+    for _i in 0..d {
+        masks *= 2;
+    }
+    let mut count: i64 = 0;
+    for mask in 0..masks {
+        let mut sum: i64 = 0;
+        for i in 0..d {
+            if (mask >> i) & 1 == 1 {
+                sum += 2;
+            } else {
+                sum += 1;
+            }
+        }
+        if sum % 2 == 1 {
+            count += 1;
+        }
+    }
+    count % 1000000007
+}
+
+// ---- oracle and helpers ----
+
+fn oracle_depths(edges: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    let mut depth: Vec[i64] =
+        Vec.filled(n + 1, -1);
+    depth[1] = 0;
+    let mut stack: Vec[i64] = [1];
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap_or(0);
+        for v in adj[u].iter() {
+            if depth[*v] == -1 {
+                depth[*v] = depth[u] + 1;
+                parent[*v] = u;
+                stack.push(*v);
+            }
+        }
+    }
+    depth
+}
+
+// (deepest depth, a deepest node,
+// number of deepest nodes)
+fn oracle_info(edges: ref Vec[Vec[i64]])
+        -> (i64, i64, i64) {
+    let depth = oracle_depths(edges);
+    let mut d: i64 = 0;
+    let mut deepest: i64 = 1;
+    let mut count: i64 = 0;
+    for node in 1..depth.len() {
+        if depth[node] > d {
+            d = depth[node];
+            deepest = node;
+            count = 1;
+        } else if depth[node] == d {
+            count += 1;
+        }
+    }
+    (d, deepest, count)
+}
+
+// (even-sum count, odd-sum count) over
+// the d path edges, by parity DP.
+fn oracle_parity(d: i64) -> (i64, i64) {
+    let mut even: i64 = 1;
+    let mut odd: i64 = 0;
+    for _i in 0..d {
+        let next_even =
+            (even + odd) % 1000000007;
+        let next_odd =
+            (odd + even) % 1000000007;
+        even = next_even;
+        odd = next_odd;
+    }
+    (even, odd)
+}
+
+fn oracle(edges: ref Vec[Vec[i64]]) -> i64 {
+    if edges.len() == 0 {
+        return 0;
+    }
+    let info = oracle_info(edges);
+    oracle_parity(info.0).1
+}
+
+fn pow2_repeated(exp: i64) -> i64 {
+    let mut answer: i64 = 1;
+    for _i in 0..exp {
+        answer = answer * 2 % 1000000007;
+    }
+    answer
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn chain_edges(n: i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        edges.push([i, i + 1]);
+    }
+    edges
+}
+
+fn star_edges(n: i64, center: i64)
+        -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n + 1 {
+        if i != center {
+            edges.push([center, i]);
+        }
+    }
+    edges
+}
+
+fn binary_edges(n: i64) -> Vec[Vec[i64]] {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 2..n + 1 {
+        edges.push([i / 2, i]);
+    }
+    edges
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 2 + next_random(mut seed) % 59;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 2..n + 1 {
+        let parent =
+            1 + next_random(mut seed) % (i - 1);
+        edges.push([parent, i]);
+    }
+    let mut perm: Vec[i64] = [];
+    for i in 0..n + 1 {
+        perm.push(i);
+    }
+    let mut i = n;
+    while i > 2 {
+        let j = 2 + next_random(mut seed)
+            % (i - 1);
+        perm.swap(i, j);
+        i -= 1;
+    }
+    let mut relabelled: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        if next_random(mut seed) % 2 == 1 {
+            relabelled.push(
+                [perm[e[1]], perm[e[0]]]);
+        } else {
+            relabelled.push(
+                [perm[e[0]], perm[e[1]]]);
+        }
+    }
+    let mut k = relabelled.len() - 1;
+    while k > 0 {
+        let j = next_random(mut seed)
+            % (k + 1);
+        relabelled.swap(k, j);
+        k -= 1;
+    }
+    relabelled
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every parent
+    // sequence for n in 2..7 (node i
+    // attached to an earlier node, the
+    // sequence read off a mixed-radix
+    // counter), plus the structured
+    // harness cases -- all arms against
+    // the oracle.
+    for n in 2..8 {
+        let mut total: i64 = 1;
+        for i in 2..n + 1 {
+            total *= i - 1;
+        }
+        for code in 0..total {
+            let mut rest = code;
+            let mut edges: Vec[Vec[i64]] = [];
+            for i in 2..n + 1 {
+                let parent = 1 + rest % (i - 1);
+                rest /= i - 1;
+                edges.push([parent, i]);
+            }
+            let want = oracle(edges);
+            t.eq(a0_assign_edge_weights(edges),
+                want);
+            t.eq(Solution1
+                .assign_edge_weights(edges),
+                want);
+            t.eq(a2_assign_edge_weights_brute(
+                edges), want);
+        }
+    }
+    let mut structured: Vec[Vec[Vec[i64]]] = [
+        [[1, 2]],
+        [[1, 2], [1, 3], [3, 4], [3, 5]],
+        [[1, 2], [1, 3]],
+        [[1, 2], [2, 3]],
+        [[1, 2], [2, 3], [3, 4]],
+        [[1, 2], [2, 3], [3, 4], [4, 5]],
+        [[1, 2], [1, 3], [1, 4], [1, 5]],
+        [[2, 1], [2, 3], [2, 4], [2, 5]],
+    ];
+    structured.push(binary_edges(7));
+    structured.push(binary_edges(15));
+    structured.push(chain_edges(17));
+    structured.push(star_edges(17, 1));
+    structured.push(star_edges(17, 2));
+    structured.push(binary_edges(31));
+    structured.push(binary_edges(63));
+    for i in 0..structured.len() {
+        let want = oracle(structured[i]);
+        t.eq(a0_assign_edge_weights(
+            structured[i]), want);
+        t.eq(Solution1.assign_edge_weights(
+            structured[i]), want);
+        t.eq(a2_assign_edge_weights_brute(
+            structured[i]), want);
+    }
+    // P16 deep chains, star and Solution
+    // arms only (the brute arm would
+    // enumerate 2^99999 masks): a 32-node
+    // chain has depth 31, so the answer
+    // is 2^30 mod 1000000007, and a
+    // 100000-node chain (the constraint
+    // limit) has depth 99999, so the
+    // answer is 2^99998 mod 1000000007.
+    t.eq(a0_assign_edge_weights(
+        chain_edges(32)), 73741817);
+    t.eq(Solution1.assign_edge_weights(
+        chain_edges(32)), 73741817);
+    t.eq(a0_assign_edge_weights(
+        chain_edges(100000)), 151930880);
+    t.eq(Solution1.assign_edge_weights(
+        chain_edges(100000)), 151930880);
+    let mut seed = 3558;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let edges = random_case(mut seed);
+        let n = edges.len() + 1;
+        let info = oracle_info(edges);
+        let d = info.0;
+        let parity = oracle_parity(d);
+        let want = parity.1;
+        let a0 = a0_assign_edge_weights(edges);
+        let a1 = Solution1
+            .assign_edge_weights(edges);
+        let a2 = a2_assign_edge_weights_brute(
+            edges);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is a residue modulo
+        // 1000000007.
+        t.yes(want >= 0 and want < 1000000007);
+        // P3 the closed form: the answer is
+        // 2^(d-1) modulo 1000000007.
+        t.eq(want, pow2_repeated(d - 1));
+        // P4 the depth is at least 1, at
+        // most n - 1, and at most 16, so
+        // the brute arm stays feasible; at
+        // least one node is deepest.
+        t.yes(d >= 1 and d <= n - 1
+            and d <= 16 and info.2 >= 1);
+        // P5 the parity DP's even and odd
+        // counts are equal (d >= 1) and sum
+        // to 2^d modulo 1000000007.
+        t.eq(parity.0, parity.1);
+        t.eq((parity.0 + parity.1)
+            % 1000000007, pow2_repeated(d));
+        // P6 the two examples, on every arm.
+        t.eq(a0_assign_edge_weights(
+            [[1, 2]]), 1);
+        t.eq(Solution1.assign_edge_weights(
+            [[1, 2]]), 1);
+        t.eq(a2_assign_edge_weights_brute(
+            [[1, 2]]), 1);
+        t.eq(a0_assign_edge_weights(
+            [[1, 2], [1, 3], [3, 4],
+             [3, 5]]), 2);
+        t.eq(Solution1.assign_edge_weights(
+            [[1, 2], [1, 3], [3, 4],
+             [3, 5]]), 2);
+        t.eq(a2_assign_edge_weights_brute(
+            [[1, 2], [1, 3], [3, 4],
+             [3, 5]]), 2);
+        // P7 reversing the edge order
+        // changes nothing.
+        let mut reversed: Vec[Vec[i64]] = [];
+        let mut i = edges.len() - 1;
+        while i >= 0 {
+            reversed.push(
+                [edges[i][0], edges[i][1]]);
+            i -= 1;
+        }
+        t.eq(a0_assign_edge_weights(reversed),
+            want);
+        // P8 flipping every edge's
+        // endpoints changes nothing.
+        let mut flipped: Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            flipped.push([e[1], e[0]]);
+        }
+        t.eq(Solution1.assign_edge_weights(
+            flipped), want);
+        // P9 relabelling the non-root nodes
+        // (swapping labels 2 and n) changes
+        // nothing: depths from the root are
+        // preserved.
+        let mut relabelled: Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            let mut u = e[0];
+            let mut v = e[1];
+            if u == 2 { u = n; }
+            else if u == n { u = 2; }
+            if v == 2 { v = n; }
+            else if v == n { v = 2; }
+            relabelled.push([u, v]);
+        }
+        t.eq(a2_assign_edge_weights_brute(
+            relabelled), want);
+        // P10 adding a leaf child to the
+        // root changes nothing: the deepest
+        // depth is already at least 1.
+        let mut root_leaf: Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            root_leaf.push([e[0], e[1]]);
+        }
+        root_leaf.push([1, n + 1]);
+        t.eq(a0_assign_edge_weights(
+            root_leaf), want);
+        // P11 adding a leaf below a deepest
+        // node raises the depth by one, so
+        // the answer doubles modulo
+        // 1000000007.
+        let mut deeper: Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            deeper.push([e[0], e[1]]);
+        }
+        deeper.push([info.1, n + 1]);
+        t.eq(Solution1.assign_edge_weights(
+            deeper), want * 2 % 1000000007);
+        // P12 the answer is odd exactly at
+        // depth 1 (2^0 = 1); from depth 2
+        // on it is even, and no wraparound
+        // occurs at these depths.
+        t.yes((want % 2 == 1) == (d == 1));
+        // P13 each generated case is in the
+        // constraint domain: n - 1 edges,
+        // labels in 1..n, no self-loops,
+        // and every node reachable from
+        // the root.
+        let depths = oracle_depths(edges);
+        let mut in_domain = n >= 2
+            and n <= 100000;
+        for e in edges.iter() {
+            if e[0] < 1 or e[0] > n
+                    or e[1] < 1 or e[1] > n
+                    or e[0] == e[1] {
+                in_domain = false;
+            }
+        }
+        for node in 1..n + 1 {
+            if depths[node] < 0 {
+                in_domain = false;
+            }
+        }
+        t.yes(in_domain);
+        // P14 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        check = (check * 131 + want + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

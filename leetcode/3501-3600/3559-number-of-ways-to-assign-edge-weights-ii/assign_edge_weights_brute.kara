@@ -1,0 +1,238 @@
+// LeetCode #3559: Number of Ways to
+// Assign Edge Weights II -- the brute
+// arm: the statement literally. For
+// each query a breadth-first search
+// from u records parents, the path to
+// v is reconstructed by walking parents
+// back to u, and then every one of the
+// 2^d assignments of weights 1 and 2
+// to the d path edges is enumerated by
+// mask (bit i set means edge i gets
+// weight 2, clear means weight 1) and
+// counted when the weights sum to an
+// odd number. No parity shortcut and
+// no distance formula: the count is
+// whatever the enumeration says, which
+// for d = 0 is the single empty
+// assignment summing to 0, so 0. This
+// is deliberately the slowest arm --
+// 2^d masks per query -- which is why
+// the harness keeps every query
+// distance at most 14. Nodes are
+// numbered 1..n with n = edges.len() +
+// 1; index 0 of every array is unused.
+
+fn assign_edge_weights_brute(
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        let u = q[0];
+        let v = q[1];
+        let mut parent = Vec.filled(n + 1, 0);
+        let mut seen: Vec[bool] =
+            Vec.filled(n + 1, false);
+        seen[u] = true;
+        parent[u] = u;
+        let mut queue: VecDeque[i64] =
+            VecDeque.new();
+        queue.push_back(u);
+        while queue.len() > 0 {
+            let x = queue.pop_front().unwrap();
+            if x == v {
+                break;
+            }
+            for nb in adj[x].iter() {
+                if not seen[*nb] {
+                    seen[*nb] = true;
+                    parent[*nb] = x;
+                    queue.push_back(*nb);
+                }
+            }
+        }
+        let mut dist: i64 = 0;
+        let mut cur = v;
+        while cur != u {
+            cur = parent[cur];
+            dist += 1;
+        }
+        let mut count: i64 = 0;
+        for mask in 0..(1 << dist) {
+            let mut sum: i64 = 0;
+            for i in 0..dist {
+                if (mask >> i) % 2 == 1 {
+                    sum += 2;
+                } else {
+                    sum += 1;
+                }
+            }
+            if sum % 2 == 1 {
+                count += 1;
+            }
+        }
+        ans.push(count % 1000000007);
+    }
+    ans
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The two examples (edges [[1, 2]] with
+// queries [[1, 1], [1, 2]] -> [0, 1],
+// and edges [[1, 2], [1, 3], [3, 4],
+// [3, 5]] with queries [[1, 4], [3, 4],
+// [2, 5]] -> [2, 1, 4]), then extras:
+// a lone node queried at itself (0); a
+// chain 1-2-3-4-5 with queries [1, 5]
+// (distance 4, 8), [1, 3] (2), [5, 2]
+// (distance 3, 4), [3, 3] (0); a star
+// centered at 1 with leaves 2..5 and
+// queries [2, 3] (2), [2, 5] (2),
+// [1, 4] (1); a chain of 15 nodes with
+// queries [1, 15] (distance 14, 8192),
+// [1, 8] (distance 7, 64), [15, 1]
+// (8192 again); and the second
+// example's tree with every query
+// reversed ([4, 1], [4, 3], [5, 2] ->
+// [2, 1, 4] again). Then a big case:
+// the binary tree on 31 nodes (node i
+// hangs off i / 2) queried at every
+// pair a <= b, the chain of 15 nodes
+// queried at every pair a <= b, and
+// the star centered at 1 with leaves
+// 2..51 queried at every leaf pair,
+// folding every answer. And 1000
+// random cases from the LCG (seed
+// 3559): n in 1..12 drawn first, then
+// a recursive tree (node i attaches to
+// a drawn earlier node), then 1..8
+// queries of two drawn nodes. The
+// sizes keep every query distance at
+// most 14, so the brute arm's literal
+// enumeration of all assignments stays
+// feasible. Every checksum folds as
+// check = (check * 131 + got + 1) %
+// 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 2..n + 1 {
+        let p = 1 + next_random(mut seed)
+            % (i - 1);
+        edges.push([p, i]);
+    }
+    let q = 1 + next_random(mut seed) % 8;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let a = 1 + next_random(mut seed) % n;
+        let b = 1 + next_random(mut seed) % n;
+        queries.push([a, b]);
+    }
+    (edges, queries)
+}
+
+fn main() {
+    let cases: Vec[(Vec[Vec[i64]],
+                    Vec[Vec[i64]])] = [
+        ([[1, 2]], [[1, 1], [1, 2]]),
+        ([[1, 2], [1, 3], [3, 4], [3, 5]],
+         [[1, 4], [3, 4], [2, 5]]),
+        ([], [[1, 1]]),
+        ([[1, 2], [2, 3], [3, 4], [4, 5]],
+         [[1, 5], [1, 3], [5, 2], [3, 3]]),
+        ([[1, 2], [1, 3], [1, 4], [1, 5]],
+         [[2, 3], [2, 5], [1, 4]]),
+        ([[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15]],
+         [[1, 15], [1, 8], [15, 1]]),
+        ([[1, 2], [1, 3], [3, 4], [3, 5]],
+         [[4, 1], [4, 3], [5, 2]]),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        let got = assign_edge_weights_brute(cases[i].0, cases[i].1);
+        for v in got.iter() {
+            shown.push(*v);
+        }
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    let mut bin_edges: Vec[Vec[i64]] = [];
+    for i in 2..32 {
+        bin_edges.push([i / 2, i]);
+    }
+    let mut bin_queries: Vec[Vec[i64]] = [];
+    for a in 1..32 {
+        for b in a..32 {
+            bin_queries.push([a, b]);
+        }
+    }
+    let bin_ans = assign_edge_weights_brute(bin_edges, bin_queries);
+    for v in bin_ans.iter() {
+        big = fold_check(big, *v);
+    }
+    let mut chain_edges: Vec[Vec[i64]] = [];
+    for i in 1..15 {
+        chain_edges.push([i, i + 1]);
+    }
+    let mut chain_queries: Vec[Vec[i64]] = [];
+    for a in 1..16 {
+        for b in a..16 {
+            chain_queries.push([a, b]);
+        }
+    }
+    let chain_ans =
+        assign_edge_weights_brute(chain_edges, chain_queries);
+    for v in chain_ans.iter() {
+        big = fold_check(big, *v);
+    }
+    let mut star_edges: Vec[Vec[i64]] = [];
+    for i in 2..52 {
+        star_edges.push([1, i]);
+    }
+    let mut star_queries: Vec[Vec[i64]] = [];
+    for a in 2..52 {
+        for b in a + 1..52 {
+            star_queries.push([a, b]);
+        }
+    }
+    let star_ans =
+        assign_edge_weights_brute(star_edges, star_queries);
+    for v in star_ans.iter() {
+        big = fold_check(big, *v);
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3559;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (edges, queries) =
+            random_case(mut seed);
+        let got = assign_edge_weights_brute(edges, queries);
+        for v in got.iter() {
+            check = fold_check(check, *v);
+        }
+    }
+    println(f"1000 random cases: checksum {check}");
+}

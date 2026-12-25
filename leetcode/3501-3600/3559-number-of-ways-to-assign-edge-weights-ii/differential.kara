@@ -1,0 +1,667 @@
+// LeetCode #3559: Number of Ways to
+// Assign Edge Weights II --
+// differential test of the three arms
+// against an independent oracle, with
+// fourteen more properties. The oracle
+// runs a breadth-first search from the
+// query source u, then walks the
+// parent chain from v back to u
+// carrying a parity DP: (even, odd)
+// counts of assignments of the edges
+// walked so far, where a new edge of
+// weight 1 flips the parity and weight
+// 2 keeps it, so each step maps
+// (e, o) to (e + o, e + o) mod
+// 1000000007; the odd count at u is
+// the answer (0 for the empty path).
+// No binary lifting or power table
+// (the star arm), no parent climbing
+// or binary exponentiation (the
+// Solution arm), and no enumeration of
+// assignments (the brute arm) -- the DP
+// never uses the 2^(d - 1) shortcut.
+// Cases are 1000 random trees from the
+// LCG (seed 3559), generated exactly
+// as in the arms' harness, plus an
+// exhaustive sweep of every labeled
+// tree on at most 6 nodes (via Pruefer
+// sequences) queried at every ordered
+// pair, and the structured harness
+// cases, each checked against the
+// oracle on all three arms.
+
+// ---- assign_edge_weights.kara ----
+
+// LeetCode #3559: Number of Ways to
+// Assign Edge Weights II -- the star
+// arm: binary-lifting LCA plus
+// precomputed powers of two. On a path
+// of d >= 1 edges, each edge gets
+// weight 1 or 2; flipping the first
+// edge's weight toggles the parity of
+// the total, so exactly half of the
+// 2^d assignments have odd sum: the
+// answer is 2^(d - 1) mod 1000000007,
+// and 0 when u == v (d = 0, the empty
+// assignment sums to 0). So a query is
+// just a tree distance. One stack walk
+// from node 1 records depth; a binary
+// lifting table up[k][v] (the 2^k-th
+// ancestor of v, 17 levels cover
+// n <= 10^5) answers each LCA in
+// O(log n), and the distance is
+// depth[u] + depth[v] - 2 * depth[lca].
+// Powers of two up to n are tabulated
+// once, so each query is a table
+// lookup. Nodes are numbered 1..n with
+// n = edges.len() + 1; index 0 of every
+// array is unused. O((n + q) log n)
+// time, O(n log n) space.
+
+fn a0_lca(up: ref Vec[Vec[i64]],
+        depth: ref Vec[i64],
+        a: i64, b: i64) -> i64 {
+    let mut a = a;
+    let mut b = b;
+    if depth[a] < depth[b] {
+        let tmp = a;
+        a = b;
+        b = tmp;
+    }
+    let mut diff = depth[a] - depth[b];
+    let mut k: i64 = 0;
+    while diff > 0 {
+        if diff % 2 == 1 {
+            a = up[k][a];
+        }
+        diff /= 2;
+        k += 1;
+    }
+    if a == b {
+        return a;
+    }
+    let mut k = up.len() - 1;
+    while k >= 0 {
+        if up[k][a] != up[k][b] {
+            a = up[k][a];
+            b = up[k][b];
+        }
+        k -= 1;
+    }
+    up[0][a]
+}
+
+fn a0_assign_edge_weights(
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let levels: i64 = 17;
+    let mut up: Vec[Vec[i64]] =
+        Vec.filled(levels, Vec.filled(n + 1, 1));
+    let mut depth = Vec.filled(n + 1, 0);
+    let mut seen: Vec[bool] =
+        Vec.filled(n + 1, false);
+    seen[1] = true;
+    let mut stack: Vec[i64] = [1];
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        for v in adj[u].iter() {
+            if not seen[*v] {
+                seen[*v] = true;
+                depth[*v] = depth[u] + 1;
+                up[0][*v] = u;
+                stack.push(*v);
+            }
+        }
+    }
+    for k in 1..levels {
+        for v in 1..n + 1 {
+            up[k][v] = up[k - 1][up[k - 1][v]];
+        }
+    }
+    let mut pow2 = Vec.filled(n + 1, 1);
+    for i in 1..n + 1 {
+        pow2[i] = pow2[i - 1] * 2 % 1000000007;
+    }
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        let w = a0_lca(up, depth, q[0], q[1]);
+        let dist = depth[q[0]] + depth[q[1]]
+            - 2 * depth[w];
+        if dist == 0 {
+            ans.push(0);
+        } else {
+            ans.push(pow2[dist - 1]);
+        }
+    }
+    ans
+}
+
+
+// ---- assign_edge_weights_solution.kara ----
+
+// LeetCode #3559: Number of Ways to
+// Assign Edge Weights II -- the
+// Solution arm: parent and depth from
+// one stack walk, then each query
+// climbs to the LCA by hand -- the
+// deeper node steps up to the other's
+// depth, then both step up together
+// until they meet -- counting the
+// edges walked as the distance d. The
+// answer is 0 when d = 0 and otherwise
+// 2^(d - 1) mod 1000000007 (half of
+// the 2^d weight assignments on the
+// path have odd sum, by flipping the
+// first edge), computed per query by
+// binary exponentiation instead of a
+// precomputed table. Climbing is
+// O(depth) per query, so a chain with
+// 10^5 queries is quadratic here where
+// the star arm's binary lifting is
+// not; the harness trees are small.
+// Nodes are numbered 1..n with
+// n = edges.len() + 1; index 0 of every
+// array is unused.
+
+fn a1_pow_mod(base: i64, exp: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base % 1000000007;
+    let mut e = exp;
+    while e > 0 {
+        if e % 2 == 1 {
+            result = result * b % 1000000007;
+        }
+        b = b * b % 1000000007;
+        e /= 2;
+    }
+    result
+}
+
+struct Solution {}
+
+impl Solution {
+    fn assign_edge_weights(
+            edges: ref Vec[Vec[i64]],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = edges.len() + 1;
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n + 1, Vec.new());
+        for e in edges.iter() {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        let mut parent = Vec.filled(n + 1, 1);
+        let mut depth = Vec.filled(n + 1, 0);
+        let mut seen: Vec[bool] =
+            Vec.filled(n + 1, false);
+        seen[1] = true;
+        let mut stack: Vec[i64] = [1];
+        while stack.len() > 0 {
+            let u = stack.pop().unwrap();
+            for v in adj[u].iter() {
+                if not seen[*v] {
+                    seen[*v] = true;
+                    depth[*v] = depth[u] + 1;
+                    parent[*v] = u;
+                    stack.push(*v);
+                }
+            }
+        }
+        let mut ans: Vec[i64] = [];
+        for q in queries.iter() {
+            let mut a = q[0];
+            let mut b = q[1];
+            let mut dist: i64 = 0;
+            while depth[a] > depth[b] {
+                a = parent[a];
+                dist += 1;
+            }
+            while depth[b] > depth[a] {
+                b = parent[b];
+                dist += 1;
+            }
+            while a != b {
+                a = parent[a];
+                b = parent[b];
+                dist += 2;
+            }
+            if dist == 0 {
+                ans.push(0);
+            } else {
+                ans.push(a1_pow_mod(2, dist - 1));
+            }
+        }
+        ans
+    }
+}
+
+
+// ---- assign_edge_weights_brute.kara ----
+
+// LeetCode #3559: Number of Ways to
+// Assign Edge Weights II -- the brute
+// arm: the statement literally. For
+// each query a breadth-first search
+// from u records parents, the path to
+// v is reconstructed by walking parents
+// back to u, and then every one of the
+// 2^d assignments of weights 1 and 2
+// to the d path edges is enumerated by
+// mask (bit i set means edge i gets
+// weight 2, clear means weight 1) and
+// counted when the weights sum to an
+// odd number. No parity shortcut and
+// no distance formula: the count is
+// whatever the enumeration says, which
+// for d = 0 is the single empty
+// assignment summing to 0, so 0. This
+// is deliberately the slowest arm --
+// 2^d masks per query -- which is why
+// the harness keeps every query
+// distance at most 14. Nodes are
+// numbered 1..n with n = edges.len() +
+// 1; index 0 of every array is unused.
+
+fn a2_assign_edge_weights_brute(
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut ans: Vec[i64] = [];
+    for q in queries.iter() {
+        let u = q[0];
+        let v = q[1];
+        let mut parent = Vec.filled(n + 1, 0);
+        let mut seen: Vec[bool] =
+            Vec.filled(n + 1, false);
+        seen[u] = true;
+        parent[u] = u;
+        let mut queue: VecDeque[i64] =
+            VecDeque.new();
+        queue.push_back(u);
+        while queue.len() > 0 {
+            let x = queue.pop_front().unwrap();
+            if x == v {
+                break;
+            }
+            for nb in adj[x].iter() {
+                if not seen[*nb] {
+                    seen[*nb] = true;
+                    parent[*nb] = x;
+                    queue.push_back(*nb);
+                }
+            }
+        }
+        let mut dist: i64 = 0;
+        let mut cur = v;
+        while cur != u {
+            cur = parent[cur];
+            dist += 1;
+        }
+        let mut count: i64 = 0;
+        for mask in 0..(1 << dist) {
+            let mut sum: i64 = 0;
+            for i in 0..dist {
+                if (mask >> i) % 2 == 1 {
+                    sum += 2;
+                } else {
+                    sum += 1;
+                }
+            }
+            if sum % 2 == 1 {
+                count += 1;
+            }
+        }
+        ans.push(count % 1000000007);
+    }
+    ans
+}
+
+
+// ---- oracle ------------------------------
+
+fn oracle_bfs(edges: ref Vec[Vec[i64]],
+        src: i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = edges.len() + 1;
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n + 1, Vec.new());
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut dist = Vec.filled(n + 1, -1);
+    let mut parent = Vec.filled(n + 1, 0);
+    dist[src] = 0;
+    parent[src] = src;
+    let mut queue: VecDeque[i64] =
+        VecDeque.new();
+    queue.push_back(src);
+    while queue.len() > 0 {
+        let x = queue.pop_front().unwrap();
+        for nb in adj[x].iter() {
+            if dist[*nb] < 0 {
+                dist[*nb] = dist[x] + 1;
+                parent[*nb] = x;
+                queue.push_back(*nb);
+            }
+        }
+    }
+    (dist, parent)
+}
+
+// (answer, distance, predecessor of v
+// on the path from u)
+fn oracle(edges: ref Vec[Vec[i64]],
+        u: i64, v: i64)
+        -> (i64, i64, i64) {
+    let (dist, parent) = oracle_bfs(edges, u);
+    let mut even: i64 = 1;
+    let mut odd: i64 = 0;
+    let mut cur = v;
+    while cur != u {
+        let next_even = (even + odd)
+            % 1000000007;
+        let next_odd = (even + odd)
+            % 1000000007;
+        even = next_even;
+        odd = next_odd;
+        cur = parent[cur];
+    }
+    (odd, dist[v], parent[v])
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 2..n + 1 {
+        let p = 1 + next_random(mut seed)
+            % (i - 1);
+        edges.push([p, i]);
+    }
+    let q = 1 + next_random(mut seed) % 8;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let a = 1 + next_random(mut seed) % n;
+        let b = 1 + next_random(mut seed) % n;
+        queries.push([a, b]);
+    }
+    (edges, queries)
+}
+
+fn prufer_edges(n: i64,
+        code: ref Vec[i64])
+        -> Vec[Vec[i64]] {
+    if n == 1 {
+        return [];
+    }
+    let mut deg = Vec.filled(n + 1, 1);
+    for c in code.iter() {
+        deg[*c] += 1;
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for c in code.iter() {
+        let mut leaf: i64 = 1;
+        while deg[leaf] != 1 {
+            leaf += 1;
+        }
+        edges.push([leaf, *c]);
+        deg[leaf] -= 1;
+        deg[*c] -= 1;
+    }
+    let mut a: i64 = 1;
+    while deg[a] != 1 {
+        a += 1;
+    }
+    let mut b = a + 1;
+    while deg[b] != 1 {
+        b += 1;
+    }
+    edges.push([a, b]);
+    edges
+}
+
+fn check_case(t: mut ref Tally,
+        edges: ref Vec[Vec[i64]],
+        queries: ref Vec[Vec[i64]]) {
+    let got0 = a0_assign_edge_weights(
+        edges, queries);
+    let got1 = Solution.assign_edge_weights(
+        edges, queries);
+    let got2 = a2_assign_edge_weights_brute(
+        edges, queries);
+    for i in 0..queries.len() {
+        let (want, _d, _p) = oracle(
+            edges, queries[i][0], queries[i][1]);
+        t.eq(got0[i], want);
+        t.eq(got1[i], want);
+        t.eq(got2[i], want);
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    let mut seed = 3559;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (edges, queries) =
+            random_case(mut seed);
+        let n = edges.len() + 1;
+        let got0 = a0_assign_edge_weights(
+            edges, queries);
+        let got1 =
+            Solution.assign_edge_weights(
+                edges, queries);
+        let got2 =
+            a2_assign_edge_weights_brute(
+                edges, queries);
+        let (depth, _rp) = oracle_bfs(edges, 1);
+        // P5: symmetry, reversed queries.
+        let mut reversed: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            reversed.push([q[1], q[0]]);
+        }
+        let rev = a0_assign_edge_weights(
+            edges, reversed);
+        for i in 0..queries.len() {
+            let u = queries[i][0];
+            let v = queries[i][1];
+            let (want, dist, pred) =
+                oracle(edges, u, v);
+            check = fold_check(check, want);
+            // P1: arms equal the oracle.
+            t.eq(got0[i], want);
+            t.eq(got1[i], want);
+            t.eq(got2[i], want);
+            // P2: answer in range.
+            t.yes(got0[i] >= 0
+                and got0[i] < 1000000007);
+            // P3: zero exactly for u == v.
+            t.yes((got0[i] == 0) == (u == v));
+            // P4: one exactly for adjacent
+            // nodes (distances here are at
+            // most 11, far from the order
+            // of 2 modulo 1000000007).
+            t.yes((got0[i] == 1) == (dist == 1));
+            // P5 (per query): symmetry.
+            t.eq(rev[i], got0[i]);
+            // P9: oracle distance symmetric.
+            let (_w2, dist_rev, _p2) =
+                oracle(edges, v, u);
+            t.eq(dist_rev, dist);
+            // P10: triangle relation via
+            // the root, with matching
+            // parity.
+            t.yes(dist <= depth[u] + depth[v]
+                and (depth[u] + depth[v]
+                    - dist) % 2 == 0);
+            // P11: bipartition parity --
+            // odd distance exactly when
+            // the depths differ in parity.
+            t.yes((dist % 2 == 1)
+                == (depth[u] % 2
+                    != depth[v] % 2));
+            // P12: distance zero exactly
+            // for u == v.
+            t.yes((dist == 0) == (u == v));
+            // P14: arms agree with each
+            // other.
+            t.eq(got0[i], got1[i]);
+            t.eq(got0[i], got2[i]);
+            // P8: doubling along the path
+            // -- shortening the path by
+            // one edge halves the count.
+            if dist >= 2 {
+                let shorter =
+                    a0_assign_edge_weights(
+                        edges, [[u, pred]]);
+                t.eq(got0[i],
+                    2 * shorter[0]
+                        % 1000000007);
+            }
+        }
+        // P6: every self query is 0.
+        let mut self_q: Vec[Vec[i64]] = [];
+        for v in 1..n + 1 {
+            self_q.push([v, v]);
+        }
+        let self_ans = a0_assign_edge_weights(
+            edges, self_q);
+        let mut all_zero = true;
+        for v in self_ans.iter() {
+            if *v != 0 {
+                all_zero = false;
+            }
+        }
+        t.yes(all_zero);
+        // P7: every edge query is 1.
+        if edges.len() > 0 {
+            let edge_ans =
+                a0_assign_edge_weights(
+                    edges, edges);
+            let mut all_one = true;
+            for v in edge_ans.iter() {
+                if *v != 1 {
+                    all_one = false;
+                }
+            }
+            t.yes(all_one);
+        }
+    }
+    // P13: the two examples, every arm.
+    let ex1 = a0_assign_edge_weights(
+        [[1, 2]], [[1, 1], [1, 2]]);
+    t.eq(ex1[0], 0);
+    t.eq(ex1[1], 1);
+    let ex1s = Solution.assign_edge_weights(
+        [[1, 2]], [[1, 1], [1, 2]]);
+    t.eq(ex1s[0], 0);
+    t.eq(ex1s[1], 1);
+    let ex1b = a2_assign_edge_weights_brute(
+        [[1, 2]], [[1, 1], [1, 2]]);
+    t.eq(ex1b[0], 0);
+    t.eq(ex1b[1], 1);
+    let ex2_edges: Vec[Vec[i64]] =
+        [[1, 2], [1, 3], [3, 4], [3, 5]];
+    let ex2_q: Vec[Vec[i64]] =
+        [[1, 4], [3, 4], [2, 5]];
+    let ex2 = a0_assign_edge_weights(
+        ex2_edges, ex2_q);
+    t.eq(ex2[0], 2);
+    t.eq(ex2[1], 1);
+    t.eq(ex2[2], 4);
+    let ex2s = Solution.assign_edge_weights(
+        ex2_edges, ex2_q);
+    t.eq(ex2s[0], 2);
+    t.eq(ex2s[1], 1);
+    t.eq(ex2s[2], 4);
+    let ex2b = a2_assign_edge_weights_brute(
+        ex2_edges, ex2_q);
+    t.eq(ex2b[0], 2);
+    t.eq(ex2b[1], 1);
+    t.eq(ex2b[2], 4);
+    // P15: exhaustive labeled trees on
+    // at most 6 nodes (Pruefer codes),
+    // every ordered pair queried, plus
+    // the structured harness cases.
+    for n in 1..7 {
+        let mut total: i64 = 1;
+        if n >= 3 {
+            for _i in 0..n - 2 {
+                total *= n;
+            }
+        }
+        for idx in 0..total {
+            let mut code: Vec[i64] = [];
+            let mut tmp = idx;
+            if n >= 3 {
+                for _i in 0..n - 2 {
+                    code.push(tmp % n + 1);
+                    tmp /= n;
+                }
+            }
+            let edges = prufer_edges(n, code);
+            let mut queries: Vec[Vec[i64]] = [];
+            for a in 1..n + 1 {
+                for b in 1..n + 1 {
+                    queries.push([a, b]);
+                }
+            }
+            check_case(mut t, edges, queries);
+        }
+    }
+    check_case(mut t, [], [[1, 1]]);
+    check_case(mut t,
+        [[1, 2], [2, 3], [3, 4], [4, 5]],
+        [[1, 5], [1, 3], [5, 2], [3, 3]]);
+    check_case(mut t,
+        [[1, 2], [1, 3], [1, 4], [1, 5]],
+        [[2, 3], [2, 5], [1, 4]]);
+    let mut chain: Vec[Vec[i64]] = [];
+    for i in 1..15 {
+        chain.push([i, i + 1]);
+    }
+    check_case(mut t, chain,
+        [[1, 15], [1, 8], [15, 1]]);
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

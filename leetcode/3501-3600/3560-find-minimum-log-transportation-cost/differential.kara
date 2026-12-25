@@ -1,0 +1,407 @@
+// LeetCode #3560: Find Minimum Log
+// Transportation Cost -- differential
+// test of the three arms against an
+// independent oracle, with fourteen
+// more properties. The oracle
+// enumerates the cut choices of the
+// two logs independently -- a in 0..n
+// for the first log (0 for no cut,
+// otherwise a cut into a and n - a)
+// and b in 0..m for the second -- and
+// scores each pair arithmetically:
+// the piece count is (1 or 2) + (1 or
+// 2), the largest piece is a max of
+// the two logs' largest pieces, and
+// the cost is the sum of the cut
+// products, keeping the minimum over
+// pairs with at most three pieces all
+// at most k. No closed form (the star
+// arm), no scan of only the longer
+// log's legal cuts (the Solution arm),
+// and no literal piece list (the brute
+// arm). Cases are 1000 random valid
+// triples from the LCG (seed 3560),
+// generated exactly as in the arms'
+// harness (k in 2..60; both logs at
+// most k, or exactly one of them in
+// k + 1..2k), plus an exhaustive sweep
+// of every valid triple with k <= 12
+// and the structured harness cases,
+// each checked against the oracle on
+// all three arms.
+
+// ---- min_cutting_cost.kara ----
+
+// LeetCode #3560: Find Minimum Log
+// Transportation Cost -- the star arm:
+// the closed form. The input is
+// guaranteed transportable with three
+// trucks of capacity k, so at most one
+// log is longer than k (two longer logs
+// would each need a cut, four pieces
+// for three trucks), and each log is
+// at most 2k, so one cut always
+// suffices for the longer log. If the
+// longer log x already fits (x <= k)
+// no cut is needed and the cost is 0.
+// Otherwise x must be cut into a and
+// x - a with both pieces at most k, so
+// a lies in [x - k, k]; the product
+// a * (x - a) is concave in a, so its
+// minimum on that interval is at an
+// endpoint, a = k or a = x - k, giving
+// k * (x - k). The shorter log never
+// needs a cut and does not enter the
+// answer. O(1); at the constraint
+// limit the answer is 100000 * 100000
+// = 10^10, well inside an i64.
+
+fn a0_min_cutting_cost(n: i64, m: i64, k: i64)
+        -> i64 {
+    let x = n.max(m);
+    if x <= k {
+        0
+    } else {
+        k * (x - k)
+    }
+}
+
+// ---- min_cutting_cost_solution.kara ----
+
+// LeetCode #3560: Find Minimum Log
+// Transportation Cost -- the Solution1
+// arm: scan every legal cut position
+// of the longer log. Transportability
+// guarantees at most one log exceeds
+// k, so the shorter log rides whole
+// and only the longer log x can need
+// a cut. If x <= k the cost is 0.
+// Otherwise a cut after a is legal
+// exactly when both pieces fit, a <= k
+// and x - a <= k, i.e. a in [x - k, k]
+// (nonempty because x <= 2k); the arm
+// tries every such a and keeps the
+// smallest product a * (x - a), with
+// no concavity argument -- the scan
+// itself finds the endpoint minimum
+// the star arm writes in closed form.
+// O(k) cut positions, at most 100000.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_cutting_cost(n: i64, m: i64,
+            k: i64) -> i64 {
+        let x = n.max(m);
+        if x <= k {
+            return 0;
+        }
+        let mut best: i64 = i64.MAX;
+        for a in (x - k)..(k + 1) {
+            best = best.min(a * (x - a));
+        }
+        best
+    }
+}
+
+// ---- min_cutting_cost_brute.kara ----
+
+// LeetCode #3560: Find Minimum Log
+// Transportation Cost -- the brute
+// arm: the statement literally. Every
+// choice for the first log (a = 0 for
+// no cut, a in 1..n for a cut into a
+// and n - a) is combined with every
+// choice for the second log, the
+// resulting pieces are listed, and a
+// combination counts only when there
+// are at most three pieces (one per
+// truck) and every piece is at most
+// k; its cost is the sum of the cut
+// products. The minimum over all
+// counting combinations is the
+// answer. No use is made of the
+// guarantee that at most one log
+// exceeds k, of concavity, or of the
+// shorter log being irrelevant --
+// which is why this arm costs O(n * m)
+// combinations and the harness keeps
+// its lengths moderate (at most 2000).
+
+fn a2_min_cutting_cost_brute(n: i64, m: i64,
+        k: i64) -> i64 {
+    let mut best: i64 = i64.MAX;
+    for a in 0..n {
+        for b in 0..m {
+            let mut pieces: Vec[i64] = [];
+            if a == 0 {
+                pieces.push(n);
+            } else {
+                pieces.push(a);
+                pieces.push(n - a);
+            }
+            if b == 0 {
+                pieces.push(m);
+            } else {
+                pieces.push(b);
+                pieces.push(m - b);
+            }
+            if pieces.len() > 3 {
+                continue;
+            }
+            let mut fits = true;
+            for piece in pieces.iter() {
+                if *piece > k {
+                    fits = false;
+                }
+            }
+            if not fits {
+                continue;
+            }
+            let mut cost: i64 = 0;
+            if a > 0 {
+                cost += a * (n - a);
+            }
+            if b > 0 {
+                cost += b * (m - b);
+            }
+            best = best.min(cost);
+        }
+    }
+    best
+}
+
+// ---- oracle and helpers ----
+
+fn oracle(n: i64, m: i64, k: i64) -> i64 {
+    let mut best: i64 = i64.MAX;
+    for a in 0..n {
+        for b in 0..m {
+            let pieces_n = if a == 0 { 1 } else { 2 };
+            let pieces_m = if b == 0 { 1 } else { 2 };
+            if pieces_n + pieces_m > 3 {
+                continue;
+            }
+            let largest_n = if a == 0 {
+                n
+            } else {
+                a.max(n - a)
+            };
+            let largest_m = if b == 0 {
+                m
+            } else {
+                b.max(m - b)
+            };
+            if largest_n.max(largest_m) > k {
+                continue;
+            }
+            let mut cost: i64 = 0;
+            if a > 0 {
+                cost += a * (n - a);
+            }
+            if b > 0 {
+                cost += b * (m - b);
+            }
+            best = best.min(cost);
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let k = 2 + next_random(mut seed) % 59;
+    let mode = next_random(mut seed) % 3;
+    if mode == 0 {
+        let n = 1 + next_random(mut seed) % k;
+        let m = 1 + next_random(mut seed) % k;
+        (n, m, k)
+    } else if mode == 1 {
+        let n = k + 1
+            + next_random(mut seed) % k;
+        let m = 1 + next_random(mut seed) % k;
+        (n, m, k)
+    } else {
+        let n = 1 + next_random(mut seed) % k;
+        let m = k + 1
+            + next_random(mut seed) % k;
+        (n, m, k)
+    }
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every valid
+    // triple with 2 <= k <= 12 and
+    // 1 <= n, m <= 2k with at most one
+    // log longer than k, plus the
+    // structured harness cases -- all
+    // arms against the oracle.
+    for k in 2..13 {
+        for n in 1..(2 * k + 1) {
+            for m in 1..(2 * k + 1) {
+                if n > k and m > k {
+                    continue;
+                }
+                let want = oracle(n, m, k);
+                t.eq(a0_min_cutting_cost(
+                    n, m, k), want);
+                t.eq(Solution1.min_cutting_cost(
+                    n, m, k), want);
+                t.eq(a2_min_cutting_cost_brute(
+                    n, m, k), want);
+            }
+        }
+    }
+    let structured: Vec[(i64, i64, i64)] = [
+        (6, 5, 5), (4, 4, 6), (1, 1, 2),
+        (2, 2, 2), (3, 1, 2), (4, 1, 2),
+        (4, 2, 2), (1, 4, 2), (5, 5, 5),
+        (6, 1, 5), (10, 5, 5), (9, 1, 5),
+        (7, 3, 4), (8, 2, 5),
+        (101, 50, 100), (200, 100, 100),
+    ];
+    for (n, m, k) in structured.iter() {
+        let want = oracle(n, m, k);
+        t.eq(a0_min_cutting_cost(n, m, k),
+            want);
+        t.eq(Solution1.min_cutting_cost(
+            n, m, k), want);
+        t.eq(a2_min_cutting_cost_brute(
+            n, m, k), want);
+    }
+    let mut seed = 3560;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, m, k) =
+            random_case(mut seed);
+        let want = oracle(n, m, k);
+        let a0 = a0_min_cutting_cost(n, m, k);
+        let a1 = Solution1.min_cutting_cost(
+            n, m, k);
+        let a2 = a2_min_cutting_cost_brute(
+            n, m, k);
+        let x = n.max(m);
+        let y = n.min(m);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: the answer is
+        // non-negative and at most k * k,
+        // reached only at x = 2k.
+        t.yes(want >= 0 and want <= k * k);
+        // P3 the answer is 0 exactly when
+        // both logs already fit.
+        t.yes((want == 0)
+            == (n <= k and m <= k));
+        // P4 symmetry in the two logs.
+        t.eq(a0_min_cutting_cost(m, n, k),
+            want);
+        t.eq(Solution1.min_cutting_cost(
+            m, n, k), want);
+        // P5 the two examples, on every
+        // arm.
+        t.eq(a0_min_cutting_cost(6, 5, 5), 5);
+        t.eq(Solution1.min_cutting_cost(
+            6, 5, 5), 5);
+        t.eq(a2_min_cutting_cost_brute(
+            6, 5, 5), 5);
+        t.eq(a0_min_cutting_cost(4, 4, 6), 0);
+        t.eq(Solution1.min_cutting_cost(
+            4, 4, 6), 0);
+        t.eq(a2_min_cutting_cost_brute(
+            4, 4, 6), 0);
+        // P6 lengthening the longer log by
+        // one (still within 2k, the shorter
+        // log unchanged) raises the answer
+        // by exactly k once x >= k, and by
+        // 0 while x < k: monotonic in the
+        // longer log, with the exact step.
+        if x < 2 * k {
+            let step = if x >= k { k } else { 0 };
+            t.eq(a0_min_cutting_cost(
+                x + 1, y, k) - want, step);
+        } else {
+            t.yes(want == k * k);
+        }
+        // P7 a larger truck capacity never
+        // raises the answer.
+        t.yes(a0_min_cutting_cost(n, m, k + 1)
+            <= want);
+        // P8 the shorter log is irrelevant
+        // while it fits: replacing it by 1
+        // or by k changes nothing.
+        t.eq(a0_min_cutting_cost(x, 1, k),
+            want);
+        t.eq(a0_min_cutting_cost(x, k, k),
+            want);
+        // P9 the endpoint cut attains the
+        // answer: when x > k, cutting x
+        // into k and x - k (both pieces at
+        // most k, summing to x) costs
+        // exactly the answer; else the
+        // answer is 0 with no cut.
+        if x > k {
+            t.yes(k <= k and x - k <= k
+                and k + (x - k) == x);
+            t.eq(k * (x - k), want);
+        } else {
+            t.eq(want, 0);
+        }
+        // P10 no legal cut of the longer
+        // log beats the answer: every a in
+        // [x - k, k] costs at least want.
+        let mut no_better = true;
+        if x > k {
+            for a in (x - k)..(k + 1) {
+                if a * (x - a) < want {
+                    no_better = false;
+                }
+            }
+        }
+        t.yes(no_better);
+        // P11 the answer is a multiple of
+        // k (k * (x - k), or 0).
+        t.yes(want % k == 0);
+        // P12 the generated case is in the
+        // valid domain: 2 <= k <= 60 in the
+        // harness generation, 1 <= n, m
+        // <= 2k, at most one log over k.
+        t.yes(k >= 2 and k <= 60
+            and n >= 1 and n <= 2 * k
+            and m >= 1 and m <= 2 * k
+            and not (n > k and m > k));
+        // P13 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P14 scaling every length by two
+        // scales the answer by four.
+        t.eq(a0_min_cutting_cost(
+            2 * n, 2 * m, 2 * k), 4 * want);
+        check = (check * 131
+            + want % 1000000007 + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

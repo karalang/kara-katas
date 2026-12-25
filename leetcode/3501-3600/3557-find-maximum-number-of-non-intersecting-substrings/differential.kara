@@ -1,0 +1,459 @@
+// LeetCode #3557: Find Maximum Number
+// of Non-Intersecting Substrings --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. The oracle
+// lists every valid interval (start,
+// end) with end - start >= 3 and the
+// same letter at both ends, sorts the
+// intervals by end (then start), and
+// greedily picks each interval that
+// starts after the last picked end --
+// the textbook interval-scheduling
+// optimum over the explicit interval
+// set. That shares no mechanism with
+// the star arm's first-occurrence scan
+// with reset, the Solution arm's prefix
+// DP over prev-occurrences, or the
+// brute arm's literal recursion. Cases
+// are 1000 random strings from the LCG
+// (seed 3557), generated exactly as in
+// the arms' harness (six in ten over
+// {a, b, c}, three in ten over {a..f},
+// one in ten over all 26 letters, each
+// of length 1..18), plus an exhaustive
+// sweep of every string of length at
+// most 7 over {a, b, c} and the
+// structured harness cases, each
+// checked against the oracle on all
+// three arms.
+
+// ---- max_substrings.kara ----
+
+// LeetCode #3557: Find Maximum Number
+// of Non-Intersecting Substrings --
+// the star arm: greedy by earliest
+// finish. Scan left to right keeping,
+// for each letter, its first occurrence
+// since the last cut (the end of the
+// last substring taken). The first
+// position i whose letter was first
+// seen at or before i - 3 closes a
+// valid substring (length at least 4,
+// same letter at both ends) with the
+// earliest possible end, and taking
+// the earliest-finishing valid
+// substring is optimal for packing the
+// most non-intersecting substrings:
+// any solution's first substring ends
+// no earlier, so swapping it for this
+// one leaves at least as much room.
+// Take it, reset every first occurrence
+// (the next substring must start after
+// i, so i itself is not recorded as a
+// start), and continue. A repeat that
+// is too close (first seen at i - 1 or
+// i - 2) records nothing new: the
+// earliest occurrence is kept, so a
+// later repeat can still close against
+// it once the distance reaches 3.
+// One pass, 26 counters of state.
+
+fn a0_max_substrings(word: ref String)
+        -> i64 {
+    let bytes = word.bytes();
+    let mut first: Vec[i64] =
+        Vec.filled(26, -1);
+    let mut count: i64 = 0;
+    for i in 0..bytes.len() {
+        let c = bytes[i] - b'a';
+        if first[c] != -1
+                and first[c] <= i - 3 {
+            count += 1;
+            first.fill(-1);
+        } else if first[c] == -1 {
+            first[c] = i;
+        }
+    }
+    count
+}
+
+// ---- max_substrings_solution.kara ----
+
+// LeetCode #3557: Find Maximum Number
+// of Non-Intersecting Substrings --
+// the Solution1 arm: prefix dynamic
+// programming. dp[k] is the answer for
+// the first k characters, so dp[0] = 0
+// and dp[j + 1] starts as dp[j] (skip
+// character j). A valid substring
+// ending at j starts at some i <= j - 3
+// with the same letter and gives
+// dp[i] + 1; since dp never decreases,
+// the best such i is the latest
+// occurrence of word[j] at or before
+// j - 3. A prev-occurrence array (each
+// position's previous index with the
+// same letter, from a last-seen table)
+// reaches it by stepping back from
+// prev[j] while the index is still
+// after j - 3 -- at most the two
+// positions j - 1 and j - 2 can be
+// stepped over, so the walk is O(1)
+// amortised per j and the whole arm is
+// one linear pass plus the dp table.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_substrings(word: ref String)
+            -> i64 {
+        let bytes = word.bytes();
+        let n = bytes.len();
+        let mut prev: Vec[i64] =
+            Vec.filled(n, -1);
+        let mut last: Vec[i64] =
+            Vec.filled(26, -1);
+        for j in 0..n {
+            let c = bytes[j] - b'a';
+            prev[j] = last[c];
+            last[c] = j;
+        }
+        let mut dp: Vec[i64] =
+            Vec.filled(n + 1, 0);
+        for j in 0..n {
+            dp[j + 1] = dp[j];
+            let mut start = prev[j];
+            while start != -1
+                    and start > j - 3 {
+                start = prev[start];
+            }
+            if start != -1 {
+                dp[j + 1] = max(dp[j + 1],
+                    dp[start] + 1);
+            }
+        }
+        dp[n]
+    }
+}
+
+// ---- max_substrings_brute.kara ----
+
+// LeetCode #3557: Find Maximum Number
+// of Non-Intersecting Substrings --
+// the brute arm: the statement
+// literally, by recursion over every
+// choice. From a position, either skip
+// that character, or take any substring
+// starting there of length at least 4
+// whose last letter matches its first,
+// and continue after its end; the
+// answer is the best over all choices.
+// No memoisation and no greedy or DP
+// shortcut, so this arm is exponential
+// in the worst case (an all-same-letter
+// string of length 24 already makes
+// about 10^5 recursive calls), which is
+// why the harness keeps its cases at
+// length 24 or below and its random
+// cases at length 18 or below.
+
+fn a2_search(bytes: ref Slice[u8],
+        pos: i64) -> i64 {
+    if pos >= bytes.len() {
+        return 0;
+    }
+    let mut best = a2_search(bytes, pos + 1);
+    for end in pos + 3..bytes.len() {
+        if bytes[end] == bytes[pos] {
+            best = max(best,
+                1 + a2_search(bytes, end + 1));
+        }
+    }
+    best
+}
+
+fn a2_max_substrings_brute(word: ref String)
+        -> i64 {
+    a2_search(word.bytes(), 0)
+}
+
+// ---- oracle and helpers ----
+
+// Every valid interval as (end, start),
+// sorted by end then start: tuple sort
+// is lexicographic, which is exactly
+// the order interval scheduling needs.
+fn oracle_intervals(word: ref String)
+        -> Vec[(i64, i64)] {
+    let bytes = word.bytes();
+    let n = bytes.len();
+    let mut intervals: Vec[(i64, i64)] = [];
+    for start in 0..n {
+        for end in start + 3..n {
+            if bytes[end] == bytes[start] {
+                intervals.push((end, start));
+            }
+        }
+    }
+    intervals.sort();
+    intervals
+}
+
+// The intervals the oracle picks, as
+// (start, end) in picking order.
+fn oracle_picked(word: ref String)
+        -> Vec[(i64, i64)] {
+    let intervals = oracle_intervals(word);
+    let mut picked: Vec[(i64, i64)] = [];
+    let mut last_end: i64 = -1;
+    for i in 0..intervals.len() {
+        let end = intervals[i].0;
+        let start = intervals[i].1;
+        if start > last_end {
+            picked.push((start, end));
+            last_end = end;
+        }
+    }
+    picked
+}
+
+fn oracle(word: ref String) -> i64 {
+    oracle_picked(word).len()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let kind = next_random(mut seed) % 10;
+    let mut alpha: i64 = 26;
+    if kind < 6 {
+        alpha = 3;
+    } else if kind < 9 {
+        alpha = 6;
+    }
+    let n = 1 + next_random(mut seed) % 18;
+    let mut bytes: Vec[u8] = [];
+    for _i in 0..n {
+        let d = next_random(mut seed) % alpha;
+        bytes.push(b'a' + d as u8);
+    }
+    String.from_utf8(bytes).unwrap()
+}
+
+fn reversed_string(s: ref String) -> String {
+    let bytes = s.bytes();
+    let mut out: Vec[u8] = [];
+    let mut i = bytes.len() - 1;
+    while i >= 0 {
+        out.push(bytes[i]);
+        i -= 1;
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn rotated_string(s: ref String) -> String {
+    let bytes = s.bytes();
+    let mut out: Vec[u8] = [];
+    for i in 0..bytes.len() {
+        out.push(b'a'
+            + ((bytes[i] - b'a' + 1) % 26));
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every string
+    // of length 1..7 over {a, b, c},
+    // enumerated by counting in base 3
+    // (least significant digit first, so
+    // each string occurs exactly once),
+    // plus the structured harness cases
+    // -- all arms against the oracle.
+    for len in 1..8 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut bytes: Vec[u8] = [];
+            let mut x = code;
+            for _i in 0..len {
+                bytes.push(b'a'
+                    + (x % 3) as u8);
+                x /= 3;
+            }
+            let s = String.from_utf8(bytes)
+                .unwrap();
+            let want = oracle(s);
+            t.eq(a0_max_substrings(s), want);
+            t.eq(Solution1.max_substrings(s),
+                want);
+            t.eq(a2_max_substrings_brute(s),
+                want);
+        }
+    }
+    let structured: Vec[String] = [
+        "abcdeafdef", "bcdaaaab", "a",
+        "aaa", "aaaa", "aaab", "abca",
+        "abcb", "abcd", "aaaaa",
+        "aaaaaaaa", "abcaabca",
+        "abcdabcd", "abccba", "abcabcab",
+        "aabbaabb",
+    ];
+    for i in 0..structured.len() {
+        let want = oracle(structured[i]);
+        t.eq(a0_max_substrings(structured[i]),
+            want);
+        t.eq(Solution1.max_substrings(
+            structured[i]), want);
+        t.eq(a2_max_substrings_brute(
+            structured[i]), want);
+    }
+    let mut seed = 3557;
+    let mut check: i64 = 0;
+    for case_no in 0..1000 {
+        let s = random_case(mut seed);
+        let n = s.bytes().len();
+        let want = oracle(s);
+        let picked = oracle_picked(s);
+        let a0 = a0_max_substrings(s);
+        let a1 = Solution1.max_substrings(s);
+        let a2 = a2_max_substrings_brute(s);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the answer is non-negative and
+        // at most n / 4, since each taken
+        // substring uses at least 4 of the
+        // n characters.
+        t.yes(want >= 0 and want <= n / 4);
+        // P3 the answer is 0 exactly when
+        // there is no valid interval at
+        // all.
+        t.yes((want == 0)
+            == (oracle_intervals(s).len()
+                == 0));
+        // P4 the oracle's picked intervals
+        // number exactly the answer and are
+        // pairwise non-intersecting, each
+        // starting after the previous end.
+        let mut disjoint =
+            picked.len() == want;
+        for i in 1..picked.len() {
+            if picked[i].0 <= picked[i - 1].1 {
+                disjoint = false;
+            }
+        }
+        t.yes(disjoint);
+        // P5 every picked interval is
+        // genuinely valid: length at least
+        // 4 and the same letter at both
+        // ends.
+        let bytes = s.bytes();
+        let mut valid = true;
+        for i in 0..picked.len() {
+            let start = picked[i].0;
+            let end = picked[i].1;
+            if end - start < 3
+                    or bytes[start]
+                        != bytes[end] {
+                valid = false;
+            }
+        }
+        t.yes(valid);
+        // P6 the two examples, on every
+        // arm.
+        t.eq(a0_max_substrings(
+            "abcdeafdef"), 2);
+        t.eq(Solution1.max_substrings(
+            "abcdeafdef"), 2);
+        t.eq(a2_max_substrings_brute(
+            "abcdeafdef"), 2);
+        t.eq(a0_max_substrings(
+            "bcdaaaab"), 1);
+        t.eq(Solution1.max_substrings(
+            "bcdaaaab"), 1);
+        t.eq(a2_max_substrings_brute(
+            "bcdaaaab"), 1);
+        // P7 appending any letter never
+        // decreases the answer: every
+        // packing of s is still a packing
+        // of the longer string.
+        let extra = String.from_utf8(
+            [b'a' + (case_no % 26) as u8])
+            .unwrap();
+        t.yes(a0_max_substrings(s + extra)
+            >= want);
+        // P8 prepending any letter never
+        // decreases the answer, by the
+        // same argument shifted by one.
+        t.yes(Solution1.max_substrings(
+            extra + s) >= want);
+        // P9 reversing the string changes
+        // nothing: valid intervals map to
+        // valid intervals.
+        t.eq(a2_max_substrings_brute(
+            reversed_string(s)), want);
+        // P10 relabelling every letter by
+        // a rotation of the alphabet
+        // changes nothing: only equality
+        // of letters matters.
+        t.eq(a0_max_substrings(
+            rotated_string(s)), want);
+        // P11 doubling the string at least
+        // doubles the answer: pack each
+        // copy optimally and combine.
+        t.yes(a0_max_substrings(s + s)
+            >= 2 * want);
+        // P12 splitting the string gives a
+        // lower bound: packings of the two
+        // halves combine into a packing of
+        // the whole.
+        let half = n / 2;
+        t.yes(want
+            >= Solution1.max_substrings(
+                s[0..half].to_string())
+                + a2_max_substrings_brute(
+                    s[half..n].to_string()));
+        // P13 the generated case is in the
+        // constraint domain: length 1..18
+        // here (at most 2 * 10^5 in the
+        // statement), lowercase only.
+        let mut in_domain =
+            n >= 1 and n <= 18;
+        for ch in s.chars() {
+            if not ch.is_ascii_lowercase() {
+                in_domain = false;
+            }
+        }
+        t.yes(in_domain);
+        // P14 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        check = (check * 131
+            + want % 1000000007 + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

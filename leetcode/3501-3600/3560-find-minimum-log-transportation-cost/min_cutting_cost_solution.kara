@@ -1,0 +1,156 @@
+// LeetCode #3560: Find Minimum Log
+// Transportation Cost -- the Solution
+// arm: scan every legal cut position
+// of the longer log. Transportability
+// guarantees at most one log exceeds
+// k, so the shorter log rides whole
+// and only the longer log x can need
+// a cut. If x <= k the cost is 0.
+// Otherwise a cut after a is legal
+// exactly when both pieces fit, a <= k
+// and x - a <= k, i.e. a in [x - k, k]
+// (nonempty because x <= 2k); the arm
+// tries every such a and keeps the
+// smallest product a * (x - a), with
+// no concavity argument -- the scan
+// itself finds the endpoint minimum
+// the star arm writes in closed form.
+// O(k) cut positions, at most 100000.
+
+struct Solution {}
+
+impl Solution {
+    fn min_cutting_cost(n: i64, m: i64,
+            k: i64) -> i64 {
+        let x = n.max(m);
+        if x <= k {
+            return 0;
+        }
+        let mut best: i64 = i64.MAX;
+        for a in (x - k)..(k + 1) {
+            best = best.min(a * (x - a));
+        }
+        best
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The two examples ((6, 5, 5) -> 5 and
+// (4, 4, 6) -> 0), then extras:
+// (1, 1, 2) and (2, 2, 2) (both logs
+// already fit, 0), (3, 1, 2) (cut 1 + 2,
+// cost 2), (4, 1, 2), (4, 2, 2) and
+// (1, 4, 2) (cut 2 + 2, cost 4, in
+// either order), (5, 5, 5) (0),
+// (6, 1, 5) (cut 1 + 5, cost 5),
+// (10, 5, 5) (cut 5 + 5, cost 25),
+// (9, 1, 5) (cut 4 + 5, cost 20),
+// (7, 3, 4) (cut 3 + 4, cost 12),
+// (8, 2, 5) (cut 5 + 3, cost 15),
+// (101, 50, 100) (cut 100 + 1, cost
+// 100) and (200, 100, 100) (cut
+// 100 + 100, cost 10000). Then a big
+// case: for each k in {2, 3, 4, 5, 7,
+// 10, 25, 50, 100, 250, 500, 1000} the
+// seven triples (k, k, k), (2k, k, k),
+// (k, 2k, k), (k + 1, k, k),
+// (1, 2k - 1, k), (2k - 1, k - 1, k)
+// and (k - 1, k - 1, k) -- lengths at
+// most 2000, so the brute arm's
+// O(n * m) enumeration stays feasible.
+// And 1000 random cases from the LCG
+// (seed 3560): k uniform in 2..60, then
+// one mode in three -- both logs at
+// most k, the first log in k + 1..2k
+// with the second at most k, or the
+// mirror image -- so every generated
+// triple is transportable (at most one
+// log longer than k) and moderate
+// enough for the brute arm. Every
+// checksum folds as check = (check *
+// 131 + got % 1000000007 + 1) %
+// 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007 + 1)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let k = 2 + next_random(mut seed) % 59;
+    let mode = next_random(mut seed) % 3;
+    if mode == 0 {
+        let n = 1 + next_random(mut seed) % k;
+        let m = 1 + next_random(mut seed) % k;
+        (n, m, k)
+    } else if mode == 1 {
+        let n = k + 1
+            + next_random(mut seed) % k;
+        let m = 1 + next_random(mut seed) % k;
+        (n, m, k)
+    } else {
+        let n = 1 + next_random(mut seed) % k;
+        let m = k + 1
+            + next_random(mut seed) % k;
+        (n, m, k)
+    }
+}
+
+fn main() {
+    let cases: Vec[(i64, i64, i64)] = [
+        (6, 5, 5), (4, 4, 6), (1, 1, 2),
+        (2, 2, 2), (3, 1, 2), (4, 1, 2),
+        (4, 2, 2), (1, 4, 2), (5, 5, 5),
+        (6, 1, 5), (10, 5, 5), (9, 1, 5),
+        (7, 3, 4), (8, 2, 5),
+        (101, 50, 100), (200, 100, 100),
+    ];
+    let mut shown: Vec[i64] = [];
+    for (n, m, k) in cases.iter() {
+        shown.push(Solution.min_cutting_cost(n, m, k));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    let ks: Vec[i64] = [
+        2, 3, 4, 5, 7, 10, 25, 50, 100,
+        250, 500, 1000,
+    ];
+    for k in ks.iter() {
+        let k = *k;
+        big = fold_check(big,
+            Solution.min_cutting_cost(k, k, k));
+        big = fold_check(big,
+            Solution.min_cutting_cost(2 * k, k, k));
+        big = fold_check(big,
+            Solution.min_cutting_cost(k, 2 * k, k));
+        big = fold_check(big,
+            Solution.min_cutting_cost(k + 1, k, k));
+        big = fold_check(big,
+            Solution.min_cutting_cost(1, 2 * k - 1, k));
+        big = fold_check(big,
+            Solution.min_cutting_cost(2 * k - 1, k - 1, k));
+        big = fold_check(big,
+            Solution.min_cutting_cost(k - 1, k - 1, k));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3560;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, m, k) =
+            random_case(mut seed);
+        check = fold_check(check,
+            Solution.min_cutting_cost(n, m, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}
