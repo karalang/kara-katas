@@ -1,0 +1,730 @@
+// LeetCode #3593: Minimum Increments to
+// Equalize Leaf Paths -- differential.
+// Copies of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle shares
+// no mechanism with any arm: it enumerates
+// every subset of nodes and, for each
+// subset, computes the interval of common
+// downward path sums each subtree can
+// achieve using increments inside the
+// subset -- a leaf achieves its cost, or
+// anything above it if the leaf itself is
+// chosen; an internal node achieves the
+// intersection of its children's intervals
+// shifted by its cost, extended upward
+// without bound if the node itself is
+// chosen. The subset is feasible exactly
+// when the root interval is non-empty, and
+// the oracle answers the smallest feasible
+// subset size. No sibling maximum is
+// counted and no increment is ever placed.
+// Cases are 1000 random cases from the LCG
+// (seed 3593, the same generation as the
+// harness), an exhaustive sweep of every
+// parent-choice tree on at most 5 nodes
+// with every cost assignment in {1,2,3},
+// the structured harness cases, degenerate
+// inputs, and the n = 100000 ceiling. The
+// checksum folds each oracle answer as in
+// the harness.
+
+fn min_increase(n: i64,
+        edges: ref Vec[Vec[i64]],
+        cost: ref Vec[i64]) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] =
+        Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0];
+    let mut idx: i64 = 0;
+    while idx < order.len() {
+        let u = order[idx];
+        for v in adj[u].iter() {
+            if *v != parent[u] {
+                parent[*v] = u;
+                order.push(*v);
+            }
+        }
+        idx += 1;
+    }
+    let mut down: Vec[i64] = Vec.filled(n, 0);
+    let mut ans: i64 = 0;
+    let mut pos = order.len() - 1;
+    while pos >= 0 {
+        let u = order[pos];
+        let mut best: i64 = 0;
+        for v in adj[u].iter() {
+            if parent[*v] == u
+                    and down[*v] > best {
+                best = down[*v];
+            }
+        }
+        for v in adj[u].iter() {
+            if parent[*v] == u
+                    and down[*v] < best {
+                ans += 1;
+            }
+        }
+        down[u] = cost[u] + best;
+        pos -= 1;
+    }
+    ans
+}
+
+fn dfs(u: i64, parent: i64,
+        adj: ref Vec[Vec[i64]],
+        cost: ref Vec[i64],
+        ans: mut ref i64) -> i64 {
+    let mut child_maxes: Vec[i64] = [];
+    for v in adj[u].iter() {
+        if *v != parent {
+            child_maxes.push(dfs(*v, u, adj,
+                cost, mut ans));
+        }
+    }
+    if child_maxes.len() == 0 {
+        return cost[u];
+    }
+    let mut best = child_maxes[0];
+    for m in child_maxes.iter() {
+        if *m > best {
+            best = *m;
+        }
+    }
+    for m in child_maxes.iter() {
+        if *m < best {
+            *ans += 1;
+        }
+    }
+    cost[u] + best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_increase(n: i64,
+            edges: ref Vec[Vec[i64]],
+            cost: ref Vec[i64]) -> i64 {
+        if n <= 1 {
+            return 0;
+        }
+        let mut adj: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for e in edges.iter() {
+            adj[e[0]].push(e[1]);
+            adj[e[1]].push(e[0]);
+        }
+        let mut ans: i64 = 0;
+        let _total = dfs(0, -1, adj, cost,
+            mut ans);
+        ans
+    }
+}
+
+fn brute_feasible(u: i64, parent: i64,
+        adj: ref Vec[Vec[i64]],
+        cost: ref Vec[i64],
+        down: ref Vec[i64],
+        bits: ref Vec[i64],
+        target: i64, prefix: i64,
+        above: i64, mask: i64) -> bool {
+    let mut rise: i64 = 0;
+    if (mask / bits[u]) % 2 == 1 {
+        rise = target - prefix - down[u]
+            - above;
+        if rise < 0 {
+            return false;
+        }
+    }
+    let mut leaf = true;
+    for v in adj[u].iter() {
+        if *v != parent {
+            leaf = false;
+            if not brute_feasible(*v, u, adj,
+                    cost, down, bits, target,
+                    prefix + cost[u],
+                    above + rise, mask) {
+                return false;
+            }
+        }
+    }
+    if leaf {
+        return prefix + cost[u] + above
+            + rise == target;
+    }
+    true
+}
+
+fn min_increase_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        cost: ref Vec[i64]) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut parent: Vec[i64] =
+        Vec.filled(n, -1);
+    let mut order: Vec[i64] = [0];
+    let mut idx: i64 = 0;
+    while idx < order.len() {
+        let u = order[idx];
+        for v in adj[u].iter() {
+            if *v != parent[u] {
+                parent[*v] = u;
+                order.push(*v);
+            }
+        }
+        idx += 1;
+    }
+    let mut down: Vec[i64] = Vec.filled(n, 0);
+    let mut pos = order.len() - 1;
+    while pos >= 0 {
+        let u = order[pos];
+        let mut best: i64 = 0;
+        for v in adj[u].iter() {
+            if parent[*v] == u
+                    and down[*v] > best {
+                best = down[*v];
+            }
+        }
+        down[u] = cost[u] + best;
+        pos -= 1;
+    }
+    let mut bits: Vec[i64] = [1];
+    for _i in 1..n {
+        bits.push(bits[bits.len() - 1] * 2);
+    }
+    let masks = bits[n - 1] * 2;
+    let mut best = n;
+    for mask in 0..masks {
+        let mut rest = mask;
+        let mut chosen: i64 = 0;
+        while rest > 0 {
+            chosen += rest % 2;
+            rest = rest / 2;
+        }
+        if chosen < best
+                and brute_feasible(0, -1, adj,
+                    cost, down, bits, down[0],
+                    0, 0, mask) {
+            best = chosen;
+        }
+    }
+    best
+}
+
+fn build_adj(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut adj: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    adj
+}
+
+// Returns the low end of the interval of
+// common downward sums achievable in u's
+// subtree, and writes the high end through
+// hi; infeasible exactly when low > high.
+// The unbounded high end is 4 * 10^18,
+// far above any genuine sum (at most
+// 10^14) and far enough below the i64
+// ceiling that adding costs up a chain
+// cannot overflow.
+fn oracle_interval(u: i64, parent: i64,
+        adj: ref Vec[Vec[i64]],
+        cost: ref Vec[i64],
+        bits: ref Vec[i64], mask: i64,
+        hi: mut ref i64) -> i64 {
+    let chosen = (mask / bits[u]) % 2 == 1;
+    let mut leaf = true;
+    let mut lo_child: i64 = -1;
+    let mut hi_child: i64 =
+        4000000000000000000;
+    for v in adj[u].iter() {
+        if *v != parent {
+            leaf = false;
+            let mut child_hi: i64 = 0;
+            let child_lo = oracle_interval(
+                *v, u, adj, cost, bits, mask,
+                mut child_hi);
+            if child_lo > lo_child {
+                lo_child = child_lo;
+            }
+            if child_hi < hi_child {
+                hi_child = child_hi;
+            }
+        }
+    }
+    if leaf {
+        if chosen {
+            *hi = 4000000000000000000;
+        } else {
+            *hi = cost[u];
+        }
+        return cost[u];
+    }
+    if lo_child > hi_child {
+        *hi = 0;
+        return 1;
+    }
+    if chosen {
+        *hi = 4000000000000000000;
+    } else {
+        *hi = cost[u] + hi_child;
+    }
+    cost[u] + lo_child
+}
+
+fn oracle(n: i64, edges: ref Vec[Vec[i64]],
+        cost: ref Vec[i64]) -> i64 {
+    if n <= 1 {
+        return 0;
+    }
+    let adj = build_adj(n, edges);
+    let mut bits: Vec[i64] = [1];
+    for _i in 1..n {
+        bits.push(bits[bits.len() - 1] * 2);
+    }
+    let masks = bits[n - 1] * 2;
+    let mut best = n;
+    for mask in 0..masks {
+        let mut rest = mask;
+        let mut chosen: i64 = 0;
+        while rest > 0 {
+            chosen += rest % 2;
+            rest = rest / 2;
+        }
+        if chosen < best {
+            let mut hi: i64 = 0;
+            let lo = oracle_interval(0, -1,
+                adj, cost, bits, mask,
+                mut hi);
+            if lo <= hi {
+                best = chosen;
+            }
+        }
+    }
+    best
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        edges: mut ref Vec[Vec[i64]],
+        cost: mut ref Vec[i64]) {
+    let n = 2 + next_random(mut seed) % 7;
+    cost.push(1 + next_random(mut seed) % 5);
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        edges.push([parent, i]);
+        cost.push(1 + next_random(mut seed) % 5);
+    }
+}
+
+// Leaf path sums' low and high ends, and
+// the leaf count, by an explicit stack
+// carrying each node's prefix sum; also
+// writes each node's depth through depth.
+fn leaf_stats(n: i64,
+        edges: ref Vec[Vec[i64]],
+        cost: ref Vec[i64],
+        depth: mut ref Vec[i64],
+        lo: mut ref i64, hi: mut ref i64,
+        leaves: mut ref i64) {
+    let adj = build_adj(n, edges);
+    let mut stack: Vec[i64] = [0];
+    let mut parents: Vec[i64] = [-1];
+    let mut prefixes: Vec[i64] = [cost[0]];
+    *lo = -1;
+    *hi = -1;
+    *leaves = 0;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        let parent = parents.pop().unwrap();
+        let prefix = prefixes.pop().unwrap();
+        let mut leaf = true;
+        for v in adj[u].iter() {
+            if *v != parent {
+                leaf = false;
+                depth[*v] = depth[u] + 1;
+                stack.push(*v);
+                parents.push(u);
+                prefixes.push(prefix + cost[*v]);
+            }
+        }
+        if leaf {
+            *leaves += 1;
+            if *lo < 0 or prefix < *lo {
+                *lo = prefix;
+            }
+            if prefix > *hi {
+                *hi = prefix;
+            }
+        }
+    }
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(edges: ref Vec[Vec[i64]],
+        cost: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let n = cost.len();
+    let want = oracle(n, edges, cost);
+    expect(min_increase(n, edges, cost)
+        == want, mut checks, mut failures);
+    expect(Solution.min_increase(n, edges,
+        cost) == want, mut checks,
+        mut failures);
+    expect(min_increase_brute(n, edges, cost)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(min_increase(3, [[0, 1], [0, 2]],
+        [2, 1, 3]) == 1, mut checks,
+        mut failures);
+    expect(min_increase(3, [[0, 1], [1, 2]],
+        [5, 1, 4]) == 0, mut checks,
+        mut failures);
+    expect(min_increase(5,
+        [[0, 4], [0, 1], [1, 2], [1, 3]],
+        [3, 4, 1, 1, 7]) == 1, mut checks,
+        mut failures);
+    // P18 (degenerate half): the single
+    // node, two nodes, and a unit-cost star
+    // on every arm; a chain needs nothing.
+    let no_edges: Vec[Vec[i64]] = [];
+    expect(min_increase(1, no_edges, [7])
+        == 0, mut checks, mut failures);
+    expect(Solution.min_increase(1, no_edges,
+        [7]) == 0, mut checks, mut failures);
+    expect(min_increase_brute(1, no_edges,
+        [7]) == 0, mut checks, mut failures);
+    check_case([[0, 1]], [1, 1000000000],
+        mut checks, mut failures);
+    check_case([[0, 1], [0, 2], [0, 3],
+        [0, 4]], [9, 9, 9, 9, 9],
+        mut checks, mut failures);
+    check_case([[0, 1], [1, 2], [2, 3],
+        [3, 4], [4, 5]], [5, 4, 3, 2, 1, 9],
+        mut checks, mut failures);
+    // P18 (ceiling half): n = 100000. A star
+    // whose leaves cycle costs 1..7 -- the
+    // answer is the leaves not attaining 7,
+    // counted directly here -- on the star
+    // and Solution arms; and a chain with
+    // varied costs on the star arm only (the
+    // Solution arm recurses to tree height
+    // and the brute arm enumerates subsets,
+    // so neither is fed the chain). A chain
+    // has one root-to-leaf path, answer 0,
+    // and also exercises the star arm's
+    // explicit order list at full depth.
+    let mut star_edges: Vec[Vec[i64]] = [];
+    let mut star_cost: Vec[i64] = [1];
+    let mut attainers: i64 = 0;
+    for i in 1..100000 {
+        star_edges.push([0, i]);
+        star_cost.push(1 + i % 7);
+        if 1 + i % 7 == 7 {
+            attainers += 1;
+        }
+    }
+    expect(min_increase(100000, star_edges,
+        star_cost) == 99999 - attainers,
+        mut checks, mut failures);
+    expect(Solution.min_increase(100000,
+        star_edges, star_cost)
+        == 99999 - attainers, mut checks,
+        mut failures);
+    let mut chain_edges: Vec[Vec[i64]] = [];
+    let mut chain_cost: Vec[i64] = [1];
+    for i in 1..100000 {
+        chain_edges.push([i - 1, i]);
+        chain_cost.push(1 + (i * 37) % 1000000000);
+    }
+    expect(min_increase(100000, chain_edges,
+        chain_cost) == 0, mut checks,
+        mut failures);
+    let mut seed = 3593;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let mut edges: Vec[Vec[i64]] = [];
+        let mut cost: Vec[i64] = [];
+        random_case(mut seed, mut edges,
+            mut cost);
+        let n = cost.len();
+        let edges_snapshot = edges.clone();
+        let cost_snapshot = cost.clone();
+        let want = oracle(n, edges, cost);
+        let star = min_increase(n, edges, cost);
+        let sol = Solution.min_increase(n,
+            edges, cost);
+        let brute = min_increase_brute(n,
+            edges, cost);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        let mut depth: Vec[i64] =
+            Vec.filled(n, 0);
+        let mut lo: i64 = 0;
+        let mut hi: i64 = 0;
+        let mut leaves: i64 = 0;
+        leaf_stats(n, edges, cost, mut depth,
+            mut lo, mut hi, mut leaves);
+        // P6: bounds -- between 0 and one
+        // short of the leaf count (increment
+        // every leaf but a maximum one), and
+        // at most n - 1.
+        expect(star >= 0
+            and star <= leaves - 1
+            and star <= n - 1,
+            mut checks, mut failures);
+        // P7: the answer is 0 exactly when
+        // every root-to-leaf path already has
+        // the same sum.
+        expect((star == 0) == (lo == hi),
+            mut checks, mut failures);
+        // P8: scaling every cost by 3 scales
+        // every path sum and changes no
+        // comparison, so the answer is the
+        // same.
+        let mut scaled: Vec[i64] = [];
+        for i in 0..n {
+            scaled.push(cost[i] * 3);
+        }
+        expect(min_increase(n, edges, scaled)
+            == star, mut checks, mut failures);
+        // P9: raising the root's cost lifts
+        // every path equally; same answer.
+        let mut rooted = cost.clone();
+        rooted[0] += 100;
+        expect(min_increase(n, edges, rooted)
+            == star, mut checks, mut failures);
+        // P10: relabelling the non-root nodes
+        // (i -> n - i, root fixed) is the same
+        // rooted tree; same answer.
+        let mut relabelled_edges:
+            Vec[Vec[i64]] = [];
+        for e in edges.iter() {
+            let mut a = e[0];
+            let mut b = e[1];
+            if a != 0 {
+                a = n - a;
+            }
+            if b != 0 {
+                b = n - b;
+            }
+            relabelled_edges.push([a, b]);
+        }
+        let mut relabelled_cost: Vec[i64] =
+            Vec.filled(n, 0);
+        relabelled_cost[0] = cost[0];
+        for i in 1..n {
+            relabelled_cost[n - i] = cost[i];
+        }
+        expect(min_increase(n,
+            relabelled_edges, relabelled_cost)
+            == star, mut checks, mut failures);
+        // P11: flipping every edge and
+        // reversing the edge order changes
+        // nothing.
+        let mut flipped: Vec[Vec[i64]] = [];
+        let mut pos = edges.len() - 1;
+        while pos >= 0 {
+            flipped.push([edges[pos][1],
+                edges[pos][0]]);
+            pos -= 1;
+        }
+        expect(min_increase(n, flipped, cost)
+            == star, mut checks, mut failures);
+        // P12: costs built to equalize by
+        // construction -- internal nodes 1,
+        // each leaf raised so its path reaches
+        // the deepest leaf's length -- answer
+        // 0. A leaf at depth d gets cost
+        // max_depth - d + 1, so every leaf
+        // path sums to max_depth + 1: the d
+        // ancestors above the leaf contribute
+        // 1 each and the leaf tops it up.
+        let adj = build_adj(n, edges);
+        let mut max_depth: i64 = 0;
+        for i in 0..n {
+            if depth[i] > max_depth {
+                max_depth = depth[i];
+            }
+        }
+        let mut equalized: Vec[i64] = [];
+        for i in 0..n {
+            let mut degree: i64 = 0;
+            for _v in adj[i].iter() {
+                degree += 1;
+            }
+            if i != 0 and degree == 1 {
+                equalized.push(
+                    max_depth - depth[i] + 1);
+            } else {
+                equalized.push(1);
+            }
+        }
+        expect(min_increase(n, edges,
+            equalized) == 0,
+            mut checks, mut failures);
+        // P13: no arm mutated the inputs.
+        expect(edges == edges_snapshot
+            and cost == cost_snapshot,
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain: n in 2..8, n - 1
+        // edges each joining a node to a
+        // smaller parent, costs in 1..5.
+        let mut domain = n >= 2 and n <= 8
+            and edges.len() == n - 1;
+        for i in 0..edges.len() {
+            if edges[i][0] < 0
+                    or edges[i][0] >= edges[i][1]
+                    or edges[i][1] != i + 1 {
+                domain = false;
+            }
+        }
+        for i in 0..n {
+            if cost[i] < 1 or cost[i] > 5 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle = (check_oracle * 131
+            + want + 1) % 1000000007;
+        check_star = (check_star * 131
+            + star + 1) % 1000000007;
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: every parent-choice tree on at
+    // most 5 nodes with every cost
+    // assignment in {1,2,3}, all arms
+    // against the oracle. The code decodes
+    // costs in base 3 first, then parents in
+    // mixed radix.
+    for n in 2..6 {
+        let mut trees: i64 = 1;
+        for i in 1..n {
+            trees *= i;
+        }
+        let mut assignments: i64 = 1;
+        for _i in 0..n {
+            assignments *= 3;
+        }
+        for code in 0..trees * assignments {
+            let mut rest = code;
+            let mut cost: Vec[i64] = [];
+            for _i in 0..n {
+                cost.push(1 + rest % 3);
+                rest = rest / 3;
+            }
+            let mut edges: Vec[Vec[i64]] = [];
+            for i in 1..n {
+                edges.push([rest % i, i]);
+                rest = rest / i;
+            }
+            check_case(edges, cost,
+                mut checks, mut failures);
+        }
+    }
+    // P17: the structured harness cases, all
+    // arms against the oracle.
+    let all_edges: Vec[Vec[Vec[i64]]] = [
+        [[0, 1], [0, 2]],
+        [[0, 1], [1, 2]],
+        [[0, 4], [0, 1], [1, 2], [1, 3]],
+        [[0, 1]],
+        [[0, 1]],
+        [[0, 1], [0, 2], [0, 3]],
+        [[0, 1], [0, 2], [0, 3]],
+        [[0, 1], [0, 2], [0, 3]],
+        [[0, 1], [1, 2], [2, 3], [3, 4]],
+        [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]],
+        [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]],
+        [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]],
+        [[0, 1], [1, 2], [0, 3]],
+        [[0, 1], [1, 2], [0, 3]],
+        [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5], [3, 6], [2, 7]],
+        [[0, 1], [0, 2], [0, 3]],
+        [],
+        [[0, 1], [0, 2], [0, 3], [0, 4], [1, 5], [2, 6], [3, 7], [4, 8]],
+        [[0, 1], [1, 2], [1, 3], [0, 4], [4, 5], [4, 6], [4, 7]],
+        [[0, 1], [0, 2], [2, 3]],
+    ];
+    let all_costs: Vec[Vec[i64]] = [
+        [2, 1, 3],
+        [5, 1, 4],
+        [3, 4, 1, 1, 7],
+        [5, 5],
+        [1, 100],
+        [1, 2, 2, 2],
+        [1, 2, 3, 4],
+        [1, 4, 4, 1],
+        [3, 1, 4, 1, 5],
+        [1, 1, 1, 1, 1, 1, 1],
+        [1, 1, 1, 5, 1, 1, 1],
+        [1, 1, 1, 2, 1, 1, 1],
+        [1, 2, 3, 6],
+        [1, 2, 4, 6],
+        [1, 1, 1, 1, 1, 1, 1, 4],
+        [1, 1000000000, 999999999, 1],
+        [7],
+        [1, 1, 1, 1, 1, 3, 3, 1, 2],
+        [2, 3, 1, 4, 1, 5, 5, 5],
+        [1, 5, 2, 3],
+    ];
+    for i in 0..all_costs.len() {
+        check_case(all_edges[i], all_costs[i],
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum "
+        + f"{check_oracle}, {checks} checks "
+        + f"over 3 arms: {failures} failures");
+}

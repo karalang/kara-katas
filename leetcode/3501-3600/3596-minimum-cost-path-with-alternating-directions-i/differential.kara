@@ -1,0 +1,382 @@
+// LeetCode #3596: Minimum Cost Path with
+// Alternating Directions I -- differential.
+// Copies of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle shares
+// no mechanism with any arm: it relaxes
+// every edge of the (cell, parity) state
+// graph Bellman-Ford style, round after
+// round, until nothing changes -- no
+// cheapest-first settling as in the brute
+// arm's Dijkstra, no s = i + j invariant as
+// in the star arm, and no forced-return
+// enumeration as in the Solution arm. The
+// destination's cheapest distance in either
+// parity is the answer, -1 if it stays
+// infinite. Cases are 1000 random cases
+// from the LCG (seed 3596, the same
+// generation as the harness: m and n
+// uniform in 1..4), an exhaustive sweep of
+// every (m, n) with m and n in 1..8, the
+// structured harness cases, degenerate
+// sizes, and the 10^6 ceiling (star and
+// Solution arms only -- the brute arm and
+// the oracle search the whole state graph).
+// The checksum folds each oracle answer as
+// in the harness.
+
+fn min_cost(m: i64, n: i64) -> i64 {
+    if m < 1 or n < 1 {
+        return -1;
+    }
+    let s = m + n - 2;
+    if s == 0 {
+        return 1;
+    }
+    if s == 1 {
+        return 1 + m * n;
+    }
+    -1
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(m: i64, n: i64) -> i64 {
+        if m < 1 or n < 1 {
+            return -1;
+        }
+        let di = m - 1;
+        let dj = n - 1;
+        if di == 0 and dj == 0 {
+            return 1;
+        }
+        for k in 0..2 {
+            let i = if k == 0 { 1 } else { 0 };
+            let j = if k == 0 { 0 } else { 1 };
+            if i < m and j < n and i == di
+                    and j == dj {
+                return 1 + (i + 1) * (j + 1);
+            }
+        }
+        -1
+    }
+}
+
+fn min_cost_brute(m: i64, n: i64) -> i64 {
+    if m < 1 or n < 1 {
+        return -1;
+    }
+    let states = 2 * m * n;
+    let inf: i64 = 1000000000000;
+    let mut dist: Vec[i64] =
+        Vec.filled(states, inf);
+    let mut done: Vec[bool] =
+        Vec.filled(states, false);
+    dist[0] = 1;
+    for _round in 0..states {
+        let mut best: i64 = -1;
+        let mut best_dist = inf;
+        for s in 0..states {
+            if not done[s] and dist[s] < best_dist {
+                best = s;
+                best_dist = dist[s];
+            }
+        }
+        if best == -1 {
+            break;
+        }
+        done[best] = true;
+        let cell = best / 2;
+        let p = best % 2;
+        let i = cell / n;
+        let j = cell % n;
+        if i == m - 1 and j == n - 1 {
+            return best_dist;
+        }
+        for k in 0..2 {
+            let mut ni = i;
+            let mut nj = j;
+            if p == 0 {
+                if k == 0 {
+                    nj = j + 1;
+                } else {
+                    ni = i + 1;
+                }
+            } else {
+                if k == 0 {
+                    nj = j - 1;
+                } else {
+                    ni = i - 1;
+                }
+            }
+            if ni >= 0 and ni < m and nj >= 0
+                    and nj < n {
+                let idx = (ni * n + nj) * 2
+                    + (1 - p);
+                let nd = best_dist
+                    + (ni + 1) * (nj + 1);
+                if nd < dist[idx] {
+                    dist[idx] = nd;
+                }
+            }
+        }
+    }
+    -1
+}
+
+fn oracle(m: i64, n: i64) -> i64 {
+    if m < 1 or n < 1 {
+        return -1;
+    }
+    let states = 2 * m * n;
+    let inf: i64 = 1000000000000;
+    let mut dist: Vec[i64] =
+        Vec.filled(states, inf);
+    dist[0] = 1;
+    for _round in 0..states {
+        let mut changed = false;
+        for i in 0..m {
+            for j in 0..n {
+                for p in 0..2 {
+                    let idx = (i * n + j) * 2 + p;
+                    if dist[idx] == inf {
+                        continue;
+                    }
+                    for k in 0..2 {
+                        let mut ni = i;
+                        let mut nj = j;
+                        if p == 0 {
+                            if k == 0 {
+                                nj = j + 1;
+                            } else {
+                                ni = i + 1;
+                            }
+                        } else {
+                            if k == 0 {
+                                nj = j - 1;
+                            } else {
+                                ni = i - 1;
+                            }
+                        }
+                        if ni >= 0 and ni < m
+                                and nj >= 0
+                                and nj < n {
+                            let nidx =
+                                (ni * n + nj) * 2
+                                + (1 - p);
+                            let nd = dist[idx]
+                                + (ni + 1)
+                                * (nj + 1);
+                            if nd < dist[nidx] {
+                                dist[nidx] = nd;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if not changed {
+            break;
+        }
+    }
+    let base = ((m - 1) * n + (n - 1)) * 2;
+    let mut ans = dist[base];
+    if dist[base + 1] < ans {
+        ans = dist[base + 1];
+    }
+    if ans == inf {
+        return -1;
+    }
+    ans
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(m: i64, n: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(m, n);
+    expect(min_cost(m, n) == want,
+        mut checks, mut failures);
+    expect(Solution.min_cost(m, n) == want,
+        mut checks, mut failures);
+    expect(min_cost_brute(m, n) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(min_cost(1, 1) == 1,
+        mut checks, mut failures);
+    expect(min_cost(2, 1) == 3,
+        mut checks, mut failures);
+    // P18 (degenerate part): sizes below the
+    // constraint floor answer -1 on every
+    // arm, the oracle included.
+    let degenerate: Vec[Vec[i64]] = [
+        [0, 1], [1, 0], [0, 0], [-1, 2],
+        [2, -1], [-3, -3],
+    ];
+    for i in 0..degenerate.len() {
+        check_case(degenerate[i][0],
+            degenerate[i][1],
+            mut checks, mut failures);
+    }
+    // P18 (ceiling part): at the 10^6 ceiling
+    // every size is unreachable except the
+    // three small ones; the star and Solution
+    // arms answer without searching (the
+    // brute arm and oracle are not fed these
+    // -- they allocate the state graph).
+    expect(min_cost(1000000, 1000000) == -1,
+        mut checks, mut failures);
+    expect(Solution.min_cost(1000000, 1000000)
+        == -1, mut checks, mut failures);
+    expect(min_cost(1, 1000000) == -1,
+        mut checks, mut failures);
+    expect(Solution.min_cost(1, 1000000)
+        == -1, mut checks, mut failures);
+    expect(min_cost(1000000, 1) == -1,
+        mut checks, mut failures);
+    expect(Solution.min_cost(1000000, 1)
+        == -1, mut checks, mut failures);
+    expect(min_cost(1000000, 2) == -1,
+        mut checks, mut failures);
+    expect(Solution.min_cost(2, 1000000)
+        == -1, mut checks, mut failures);
+    let mut seed = 3596;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let m = 1 + next_random(mut seed) % 4;
+        let n = 1 + next_random(mut seed) % 4;
+        let want = oracle(m, n);
+        let star = min_cost(m, n);
+        let sol = Solution.min_cost(m, n);
+        let brute = min_cost_brute(m, n);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is one of -1, 1, 3 --
+        // unreachable, already there, or one
+        // step away paying entrance 2.
+        expect(star == -1 or star == 1
+            or star == 3,
+            mut checks, mut failures);
+        // P7: transposing the grid (swapping
+        // right with down and left with up)
+        // leaves the answer unchanged.
+        expect(min_cost(n, m) == star,
+            mut checks, mut failures);
+        // P8: reachable exactly when
+        // m + n <= 3.
+        expect((star != -1) == (m + n <= 3),
+            mut checks, mut failures);
+        // P9: a reachable answer is the start
+        // entrance 1 plus, unless the grid is
+        // 1x1, the destination entrance m * n.
+        expect(star == -1
+            or (m == 1 and n == 1 and star == 1)
+            or star == 1 + m * n,
+            mut checks, mut failures);
+        // P10: growing either dimension by two
+        // (or doubling both) is always
+        // unreachable.
+        expect(min_cost(m + 2, n) == -1,
+            mut checks, mut failures);
+        expect(min_cost(m, n + 2) == -1,
+            mut checks, mut failures);
+        expect(min_cost(2 * m, 2 * n) == -1,
+            mut checks, mut failures);
+        // P11: a grid with both dimensions at
+        // least 2 is unreachable, however
+        // small.
+        expect(m < 2 or n < 2 or star == -1,
+            mut checks, mut failures);
+        // P12: growing a one-step grid (answer
+        // 3) by one in either dimension makes
+        // it unreachable -- the destination
+        // leaves the s <= 1 corner. (Growing
+        // the 1x1 grid instead reaches the
+        // one-step grids.)
+        expect(star != 3
+            or (min_cost(m + 1, n) == -1
+                and min_cost(m, n + 1) == -1),
+            mut checks, mut failures);
+        // P13: the two one-step grids agree,
+        // and both cost 3.
+        expect(min_cost(1, 2) == 3
+            and min_cost(2, 1) == 3,
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain, m and n in 1..4.
+        expect(m >= 1 and m <= 4 and n >= 1
+            and n <= 4,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: every (m, n) with m and n in
+    // 1..8, all arms against the oracle; and
+    // exactly three of the 64 grids are
+    // reachable (P17).
+    let mut reachable: i64 = 0;
+    for m in 1..9 {
+        for n in 1..9 {
+            check_case(m, n,
+                mut checks, mut failures);
+            if min_cost(m, n) != -1 {
+                reachable += 1;
+            }
+        }
+    }
+    expect(reachable == 3,
+        mut checks, mut failures);
+    // P18 (structured half): the harness
+    // cases, all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [1, 1], [2, 1], [1, 2], [2, 2],
+        [1, 3], [3, 1], [3, 3], [2, 3],
+        [3, 2], [1, 6], [6, 1], [6, 6],
+        [0, 1], [1, 0], [0, 0], [-1, 2],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i][0], cases[i][1],
+            mut checks, mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

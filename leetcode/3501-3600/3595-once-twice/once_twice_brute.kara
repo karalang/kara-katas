@@ -1,0 +1,192 @@
+// LeetCode #3595: Once Twice -- the brute
+// arm: the statement literally. For each
+// position that is the first occurrence of
+// its value, count how many times that
+// value occurs in the whole array by a full
+// scan; the value counted once is the first
+// answer and the value counted twice is the
+// second. No bits are ever looked at and no
+// count is taken modulo anything -- the
+// frequencies themselves, read straight off
+// the definition, are the whole algorithm.
+// O(n^2) time, O(1) space, which is all the
+// harness feeds it. A value with either
+// frequency missing (outside the stated
+// domain) leaves that answer slot at 0.
+
+fn once_twice_brute(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut once: i64 = 0;
+    let mut twice: i64 = 0;
+    for i in 0..nums.len() {
+        let mut first = true;
+        for j in 0..i {
+            if nums[j] == nums[i] {
+                first = false;
+            }
+        }
+        if first {
+            let mut count: i64 = 0;
+            for j in 0..nums.len() {
+                if nums[j] == nums[i] {
+                    count += 1;
+                }
+            }
+            if count == 1 {
+                once = nums[i];
+            } else if count == 2 {
+                twice = nums[i];
+            }
+        }
+    }
+    [once, twice]
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: [2,2,3,2,5,5,5,7,7] answering
+// [3,7] and [4,4,6,4,9,9,9,6,8] answering
+// [8,6]. Then extras, all in the valid
+// domain: [5,7,7] (the minimum length, no
+// thrice value, [5,7]); [0,0,1] ([1,0], a
+// zero twice value); [-1,-1,-2] ([-2,-1]);
+// the two i32 extremes in both roles
+// ([-2147483648,2147483647] and its swap);
+// [-5,-9,-1,-9,-1,-1] ([-5,-9], both
+// exceptional values negative, sharing the
+// high bits); a pair differing only in the
+// sign bit ([0,-2147483648] with 123
+// thrice); a pair differing only in the low
+// bit ([8,9] with 100 thrice); a pair
+// sharing thirty low bits
+// ([1073741823,1073741822] with -7 thrice);
+// [42,-42] with two thrice values; [1,2]
+// with both i32 extremes thrice;
+// [-2147483647,2147483646] with 0 thrice;
+// [-100,100] with 1, 2 and 3 thrice; and
+// [0,-3] with 3 thrice. Answers are printed
+// as bracketed comma-joined lists separated
+// by spaces on the first line. Then a big
+// case folding the answer for every choice
+// of distinct once, twice and thrice values
+// in -4..4 (9 * 8 * 7 = 504 arrays, each
+// [t,a,b,t,b,t]). And 1000 random cases from
+// the LCG (seed 3595): 1..8 thrice groups,
+// the distinct values an arithmetic
+// progression start + k * step with start in
+// [-1000,1000] * 1000003 and step in
+// [1,997] * 7919 (so values reach about
+// 10^9 in magnitude, both signs), the first
+// value once, the second twice, the rest
+// thrice, the whole array shuffled by
+// Fisher-Yates from the same LCG. Every
+// checksum folds an answer pair as check =
+// (check * 131 + 3) % 1000000007 and then,
+// for each of the two values, check =
+// (check * 131 + (value & 4294967295) %
+// 1000000007) % 1000000007, the mask making
+// negative values fold by their 32-bit
+// pattern.
+
+fn fold_pair(check: i64, got: ref Vec[i64])
+        -> i64 {
+    let mut check = (check * 131 + 3)
+        % 1000000007;
+    for value in got.iter() {
+        check = (check * 131
+            + (*value & 4294967295)
+                % 1000000007) % 1000000007;
+    }
+    check
+}
+
+fn show(got: ref Vec[i64]) -> String {
+    let parts: Vec[String] =
+        got.iter().map(|x| f"{*x}").collect();
+    f"[{parts.join(",")}]"
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let groups = 1 + next_random(mut seed) % 8;
+    let start = (next_random(mut seed) % 2001
+        - 1000) * 1000003;
+    let step = (1 + next_random(mut seed) % 997)
+        * 7919;
+    let mut nums: Vec[i64] =
+        [start, start + step, start + step];
+    for i in 0..groups {
+        let value = start + (i + 2) * step;
+        nums.push(value);
+        nums.push(value);
+        nums.push(value);
+    }
+    let mut i = nums.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = nums[i];
+        nums[i] = nums[j];
+        nums[j] = tmp;
+        i -= 1;
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [2, 2, 3, 2, 5, 5, 5, 7, 7],
+        [4, 4, 6, 4, 9, 9, 9, 6, 8],
+        [5, 7, 7],
+        [0, 0, 1],
+        [-1, -1, -2],
+        [-2147483648, 2147483647, 2147483647],
+        [2147483647, -2147483648, -2147483648],
+        [-5, -9, -1, -9, -1, -1],
+        [0, -2147483648, 123, -2147483648,
+            123, 123],
+        [8, 9, 100, 9, 100, 100],
+        [1073741823, 1073741822, -7,
+            1073741822, -7, -7],
+        [42, -42, -42, 1000000, 1000000,
+            1000000, -1000000, -1000000,
+            -1000000],
+        [1, 2, -2147483648, 2, 2147483647,
+            -2147483648, 2147483647,
+            -2147483648, 2147483647],
+        [-2147483647, 2147483646, 0,
+            2147483646, 0, 0],
+        [-100, 1, 100, 2, 3, 100, 1, 2, 3, 1,
+            2, 3],
+        [3, 3, 3, -3, -3, 0],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(show(once_twice_brute(cases[i])));
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for a in -4..5 {
+        for b in -4..5 {
+            for t in -4..5 {
+                if a != b and t != a and t != b {
+                    big = fold_pair(big,
+                        once_twice_brute([t, a, b, t, b, t]));
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3595;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold_pair(check, once_twice_brute(nums));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

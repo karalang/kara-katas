@@ -1,0 +1,518 @@
+// LeetCode #3595: Once Twice --
+// differential. Copies of the three arms are
+// checked against an independent oracle and
+// a battery of properties. The oracle shares
+// no mechanism with any arm: it sorts a copy
+// of the input and reads the run lengths of
+// equal values off the sorted order -- no
+// bit masks, no per-bit counts, no
+// first-occurrence frequency scans. The run
+// of length 1 is the first answer and the
+// run of length 2 the second. Cases are
+// 1000 random cases from the LCG (seed 3595,
+// the same generation as the harness: 1..8
+// thrice groups, distinct values in
+// arithmetic progression reaching about 10^9
+// in magnitude, shuffled), an exhaustive
+// sweep of every choice of distinct once,
+// twice and thrice values in -3..3 in three
+// orderings, the structured harness cases,
+// degenerate extremes, and the n = 99999
+// ceiling. The checksum folds each oracle
+// answer pair as in the harness.
+
+fn to_signed32(pattern: i64) -> i64 {
+    if pattern >= 2147483648 {
+        pattern - 4294967296
+    } else {
+        pattern
+    }
+}
+
+fn once_twice(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut ones: i64 = 0;
+    let mut twos: i64 = 0;
+    for x in nums.iter() {
+        let u = *x & 4294967295;
+        let new_ones = (ones ^ u) & ~twos;
+        twos = (twos ^ u) & ~new_ones;
+        ones = new_ones;
+    }
+    let diff = ones | twos;
+    if diff == 0 {
+        return [0, 0];
+    }
+    let mut bit: i64 = 1;
+    while (diff & bit) == 0 {
+        bit = bit << 1;
+    }
+    let a_in_one = (ones & bit) != 0;
+    let mut ones0: i64 = 0;
+    let mut twos0: i64 = 0;
+    let mut ones1: i64 = 0;
+    let mut twos1: i64 = 0;
+    for x in nums.iter() {
+        let u = *x & 4294967295;
+        if (u & bit) != 0 {
+            let new_ones = (ones1 ^ u) & ~twos1;
+            twos1 = (twos1 ^ u) & ~new_ones;
+            ones1 = new_ones;
+        } else {
+            let new_ones = (ones0 ^ u) & ~twos0;
+            twos0 = (twos0 ^ u) & ~new_ones;
+            ones0 = new_ones;
+        }
+    }
+    let part0 = to_signed32(ones0 | twos0);
+    let part1 = to_signed32(ones1 | twos1);
+    if a_in_one {
+        [part1, part0]
+    } else {
+        [part0, part1]
+    }
+}
+
+fn signed_from_bits(pattern: i64) -> i64 {
+    if pattern >= 2147483648 {
+        pattern - 4294967296
+    } else {
+        pattern
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn once_twice(nums: ref Vec[i64])
+            -> Vec[i64] {
+        let mut counts: Vec[i64] =
+            Vec.filled(32, 0);
+        for x in nums.iter() {
+            let u = *x & 4294967295;
+            for bit in 0..32 {
+                if (u & (1 << bit)) != 0 {
+                    counts[bit] += 1;
+                }
+            }
+        }
+        let mut split: i64 = -1;
+        for bit in 0..32 {
+            if split < 0 and counts[bit] % 3 != 0 {
+                split = bit;
+            }
+        }
+        if split < 0 {
+            return [0, 0];
+        }
+        let a_in_one = counts[split] % 3 == 1;
+        let mask = 1 << split;
+        let mut counts0: Vec[i64] =
+            Vec.filled(32, 0);
+        let mut counts1: Vec[i64] =
+            Vec.filled(32, 0);
+        for x in nums.iter() {
+            let u = *x & 4294967295;
+            for bit in 0..32 {
+                if (u & (1 << bit)) != 0 {
+                    if (u & mask) != 0 {
+                        counts1[bit] += 1;
+                    } else {
+                        counts0[bit] += 1;
+                    }
+                }
+            }
+        }
+        let mut part0: i64 = 0;
+        let mut part1: i64 = 0;
+        for bit in 0..32 {
+            if counts0[bit] % 3 != 0 {
+                part0 |= 1 << bit;
+            }
+            if counts1[bit] % 3 != 0 {
+                part1 |= 1 << bit;
+            }
+        }
+        let value0 = signed_from_bits(part0);
+        let value1 = signed_from_bits(part1);
+        if a_in_one {
+            [value1, value0]
+        } else {
+            [value0, value1]
+        }
+    }
+}
+
+fn once_twice_brute(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut once: i64 = 0;
+    let mut twice: i64 = 0;
+    for i in 0..nums.len() {
+        let mut first = true;
+        for j in 0..i {
+            if nums[j] == nums[i] {
+                first = false;
+            }
+        }
+        if first {
+            let mut count: i64 = 0;
+            for j in 0..nums.len() {
+                if nums[j] == nums[i] {
+                    count += 1;
+                }
+            }
+            if count == 1 {
+                once = nums[i];
+            } else if count == 2 {
+                twice = nums[i];
+            }
+        }
+    }
+    [once, twice]
+}
+
+fn oracle(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut once: i64 = 0;
+    let mut twice: i64 = 0;
+    let mut i: i64 = 0;
+    while i < sorted.len() {
+        let mut j = i;
+        while j < sorted.len()
+                and sorted[j] == sorted[i] {
+            j += 1;
+        }
+        if j - i == 1 {
+            once = sorted[i];
+        } else if j - i == 2 {
+            twice = sorted[i];
+        }
+        i = j;
+    }
+    [once, twice]
+}
+
+fn fold_pair(check: i64, got: ref Vec[i64])
+        -> i64 {
+    let mut check = (check * 131 + 3)
+        % 1000000007;
+    for value in got.iter() {
+        check = (check * 131
+            + (*value & 4294967295)
+                % 1000000007) % 1000000007;
+    }
+    check
+}
+
+fn count_of(nums: ref Vec[i64], value: i64)
+        -> i64 {
+    let mut count: i64 = 0;
+    for x in nums.iter() {
+        if *x == value {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let groups = 1 + next_random(mut seed) % 8;
+    let start = (next_random(mut seed) % 2001
+        - 1000) * 1000003;
+    let step = (1 + next_random(mut seed) % 997)
+        * 7919;
+    let mut nums: Vec[i64] =
+        [start, start + step, start + step];
+    for i in 0..groups {
+        let value = start + (i + 2) * step;
+        nums.push(value);
+        nums.push(value);
+        nums.push(value);
+    }
+    let mut i = nums.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = nums[i];
+        nums[i] = nums[j];
+        nums[j] = tmp;
+        i -= 1;
+    }
+    nums
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(once_twice(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.once_twice(nums) == want,
+        mut checks, mut failures);
+    expect(once_twice_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(once_twice(
+        [2, 2, 3, 2, 5, 5, 5, 7, 7]) == [3, 7],
+        mut checks, mut failures);
+    expect(once_twice(
+        [4, 4, 6, 4, 9, 9, 9, 6, 8]) == [8, 6],
+        mut checks, mut failures);
+    // P18 (degenerate half): the minimum
+    // length with no thrice value, the i32
+    // extremes in both roles, a pair differing
+    // only in the sign bit, and a pair
+    // differing only in the low bit, on the
+    // star and Solution arms.
+    expect(once_twice([5, 7, 7]) == [5, 7],
+        mut checks, mut failures);
+    expect(Solution.once_twice([5, 7, 7])
+        == [5, 7], mut checks, mut failures);
+    expect(once_twice([-2147483648,
+        2147483647, 2147483647])
+        == [-2147483648, 2147483647],
+        mut checks, mut failures);
+    expect(Solution.once_twice([2147483647,
+        -2147483648, -2147483648])
+        == [2147483647, -2147483648],
+        mut checks, mut failures);
+    expect(once_twice([0, -2147483648, 123,
+        -2147483648, 123, 123])
+        == [0, -2147483648],
+        mut checks, mut failures);
+    expect(Solution.once_twice(
+        [8, 9, 100, 9, 100, 100]) == [8, 9],
+        mut checks, mut failures);
+    // P18 (ceiling half): n = 99999, the
+    // largest multiple of 3 under the 10^5
+    // ceiling -- the once value is -2^31, the
+    // twice value is 2^31 - 1, and 33332
+    // thrice values 0..33331 fill the rest.
+    // The star and Solution arms recover the
+    // pair; the brute arm is not fed the
+    // ceiling -- it is O(n^2).
+    let mut ceiling: Vec[i64] =
+        [-2147483648, 2147483647, 2147483647];
+    for v in 0..33332 {
+        ceiling.push(v);
+        ceiling.push(v);
+        ceiling.push(v);
+    }
+    expect(ceiling.len() == 99999,
+        mut checks, mut failures);
+    expect(once_twice(ceiling)
+        == [-2147483648, 2147483647],
+        mut checks, mut failures);
+    expect(Solution.once_twice(ceiling)
+        == [-2147483648, 2147483647],
+        mut checks, mut failures);
+    let mut seed = 3595;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let snapshot = nums.clone();
+        let want = oracle(nums);
+        let star = once_twice(nums);
+        let sol = Solution.once_twice(nums);
+        let brute = once_twice_brute(nums);
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is a pair of distinct
+        // values occurring exactly once and
+        // exactly twice in the input.
+        expect(star.len() == 2
+            and star[0] != star[1]
+            and count_of(nums, star[0]) == 1
+            and count_of(nums, star[1]) == 2,
+            mut checks, mut failures);
+        // P7: removing one copy of the once
+        // value and both copies of the twice
+        // value leaves every remaining value
+        // occurring a multiple of 3 times.
+        let mut rest: Vec[i64] = [];
+        let mut skipped_once = false;
+        let mut skipped_twice: i64 = 0;
+        for i in 0..n {
+            if nums[i] == star[0]
+                    and not skipped_once {
+                skipped_once = true;
+            } else if nums[i] == star[1]
+                    and skipped_twice < 2 {
+                skipped_twice += 1;
+            } else {
+                rest.push(nums[i]);
+            }
+        }
+        let mut multiples = rest.len() % 3 == 0;
+        for i in 0..rest.len() {
+            if count_of(rest, rest[i]) % 3 != 0 {
+                multiples = false;
+            }
+        }
+        expect(multiples, mut checks, mut failures);
+        // P8: reversing the input (a
+        // permutation) leaves the answer
+        // unchanged.
+        let mut reversed: Vec[i64] = [];
+        let mut i = n - 1;
+        while i >= 0 {
+            reversed.push(nums[i]);
+            i -= 1;
+        }
+        expect(once_twice(reversed) == star,
+            mut checks, mut failures);
+        // P9: adding three copies of a fresh
+        // value (2000000000 is above every
+        // generated value) leaves the answer
+        // unchanged.
+        let mut extended = nums.clone();
+        extended.push(2000000000);
+        extended.push(2000000000);
+        extended.push(2000000000);
+        expect(once_twice(extended) == star,
+            mut checks, mut failures);
+        // P10: negating every value negates
+        // the answer (generated values are far
+        // from -2^31, so negation is exact).
+        let mut negated: Vec[i64] = [];
+        for k in 0..n {
+            negated.push(-nums[k]);
+        }
+        expect(once_twice(negated)
+            == [-star[0], -star[1]],
+            mut checks, mut failures);
+        // P11: xoring every value's 32-bit
+        // pattern with a constant xors the
+        // answer patterns with the same
+        // constant.
+        let mut xored: Vec[i64] = [];
+        for k in 0..n {
+            xored.push(to_signed32(
+                (nums[k] & 4294967295)
+                    ^ 1515870810));
+        }
+        expect(once_twice(xored)
+            == [to_signed32(
+                    (star[0] & 4294967295)
+                        ^ 1515870810),
+                to_signed32(
+                    (star[1] & 4294967295)
+                        ^ 1515870810)],
+            mut checks, mut failures);
+        // P12: shifting every value by a
+        // constant shifts the answer by the
+        // same constant.
+        let mut shifted: Vec[i64] = [];
+        for k in 0..n {
+            shifted.push(nums[k] + 12345);
+        }
+        expect(once_twice(shifted)
+            == [star[0] + 12345, star[1] + 12345],
+            mut checks, mut failures);
+        // P13: no arm mutated the input.
+        expect(nums == snapshot,
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain: length a multiple of
+        // 3 between 3 and 27, values inside
+        // the i32 range.
+        let mut domain = n % 3 == 0
+            and n >= 3 and n <= 27;
+        for k in 0..n {
+            if nums[k] < -2147483648
+                    or nums[k] > 2147483647 {
+                domain = false;
+            }
+        }
+        expect(domain, mut checks, mut failures);
+        check_oracle =
+            fold_pair(check_oracle, want);
+        check_star = fold_pair(check_star, star);
+    }
+    // P15: oracle and star checksums agree
+    // (the harness random checksum).
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    // P16: every choice of distinct once,
+    // twice and thrice values in -3..3, in
+    // three orderings, all arms against the
+    // oracle.
+    for a in -3..4 {
+        for b in -3..4 {
+            for t in -3..4 {
+                if a != b and t != a and t != b {
+                    check_case([t, a, b, t, b, t],
+                        mut checks, mut failures);
+                    check_case([a, b, b, t, t, t],
+                        mut checks, mut failures);
+                    check_case([b, t, t, a, t, b],
+                        mut checks, mut failures);
+                }
+            }
+        }
+    }
+    // P17: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [2, 2, 3, 2, 5, 5, 5, 7, 7],
+        [4, 4, 6, 4, 9, 9, 9, 6, 8],
+        [5, 7, 7],
+        [0, 0, 1],
+        [-1, -1, -2],
+        [-2147483648, 2147483647, 2147483647],
+        [2147483647, -2147483648, -2147483648],
+        [-5, -9, -1, -9, -1, -1],
+        [0, -2147483648, 123, -2147483648,
+            123, 123],
+        [8, 9, 100, 9, 100, 100],
+        [1073741823, 1073741822, -7,
+            1073741822, -7, -7],
+        [42, -42, -42, 1000000, 1000000,
+            1000000, -1000000, -1000000,
+            -1000000],
+        [1, 2, -2147483648, 2, 2147483647,
+            -2147483648, 2147483647,
+            -2147483648, 2147483647],
+        [-2147483647, 2147483646, 0,
+            2147483646, 0, 0],
+        [-100, 1, 100, 2, 3, 100, 1, 2, 3, 1,
+            2, 3],
+        [3, 3, 3, -3, -3, 0],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
