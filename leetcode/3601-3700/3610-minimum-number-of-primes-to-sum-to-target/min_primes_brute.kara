@@ -1,0 +1,240 @@
+// LeetCode #3610: Minimum Number of
+// Primes to Sum to Target -- the
+// brute arm: the statement literally,
+// by recursion over multisets. Given
+// n and m, choose primes with
+// repetition from the first m primes
+// so they sum to exactly n, using as
+// few primes as possible; return that
+// count, or -1 when no such choice
+// exists.
+//
+// Nothing about DP tables or BFS
+// levels is assumed. The usable
+// primes are collected by trial
+// division (the first m primes,
+// stopping at n, since a larger prime
+// cannot appear in the sum), and the
+// recursion decides one prime at a
+// time how many copies of it the
+// multiset contains: for the prime at
+// idx it tries every count k with k *
+// p <= rem and recurses on the next
+// prime with the remainder reduced,
+// keeping the smallest total count. A
+// zero remainder costs 0 and running
+// out of primes with remainder left
+// costs infinity, reported as -1 at
+// the top. Every multiset of the
+// usable primes summing to at most n
+// is enumerated, so the cost is
+// combinatorial in n and m -- only
+// the small cases the harness feeds
+// it (large n only with m in {1, 2}).
+// Recursion with a ref Vec[i64]
+// parameter checks and runs as
+// written. No gaps (classification:
+// none in this arm).
+//
+
+fn brute_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn brute_rec(primes: ref Vec[i64],
+        idx: i64, rem: i64) -> i64 {
+    if rem == 0 {
+        return 0;
+    }
+    if idx >= primes.len() {
+        return 1000000;
+    }
+    let p = primes[idx];
+    let mut best: i64 = 1000000;
+    let mut k: i64 = 0;
+    while k * p <= rem {
+        let sub = brute_rec(primes,
+            idx + 1, rem - k * p);
+        if sub + k < best {
+            best = sub + k;
+        }
+        k += 1;
+    }
+    best
+}
+
+fn min_primes_brute(n: i64, m: i64) -> i64 {
+    let mut primes: Vec[i64] = [];
+    let mut cand: i64 = 2;
+    while primes.len() < m and cand <= n {
+        if brute_is_prime(cand) {
+            primes.push(cand);
+        }
+        cand += 1;
+    }
+    let ans = brute_rec(primes, 0, n);
+    if ans >= 1000000 {
+        return -1;
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README: (10, 2) is
+// 4 (2 + 2 + 3 + 3, and three primes
+// from {2, 3} sum to at most 9), (15,
+// 5) is 3 (5 + 5 + 5), and (7, 6) is
+// 1 (7 is the fourth prime, inside
+// the first six). Then extras: n = 1,
+// which no prime can make, at m = 1
+// and at the m ceiling 1000 (both
+// -1); the smallest sums (2, 1) = 1,
+// (3, 1) = -1 (only 2s available),
+// (3, 2) = 1, (4, 1) = (4, 2) = 2,
+// (5, 2) = 2 (2 + 3), (6, 1) = 3, (6,
+// 2) = 2, (7, 2) = 3, (8, 2) = 3 and
+// (9, 2) = 3; the m boundary at a
+// prime itself, (11, 4) = 3 (11 is
+// the fifth prime, just outside the
+// first four) against (11, 5) = 1,
+// and (13, 5) = 2 (11 + 2) against
+// (13, 6) = 1; (27, 3) = 6 (five 5s
+// and a 2); (60, 4) = 10 and (59, 4)
+// = 9 with primes {2, 3, 5, 7}; (100,
+// 3) = 20 (twenty 5s); the n ceiling
+// with the smallest m, (1000, 1) =
+// 500 and (999, 1) = -1 (odd, only
+// 2s), (1000, 2) = 334 and (999, 2) =
+// 333; (2, 1000) = 1; and (17, 1) =
+// -1 against (17, 7) = 1 (17 is the
+// seventh prime). Large n is paired
+// only with small m in the shared
+// harness, because the brute arm
+// enumerates multisets and would not
+// finish (1000, 1000); the m ceiling
+// at large n is covered by the
+// differential's star-arm properties
+// and by the bench. Answers are
+// printed space-separated on the
+// first line. Then a big case: 200
+// cases from the LCG (seed 3610) with
+// n uniform in 200..1000 and m in {1,
+// 2}, so answers run up to 500 and -1
+// recurs whenever m = 1 and n is odd,
+// while the brute arm's count
+// enumeration over {2} or {2, 3}
+// still finishes. And 1000 random
+// cases from the LCG (seed 3610):
+// half with n uniform in 1..36 and m
+// uniform in 1..12, half with n
+// uniform in 1..120 and m uniform in
+// 1..3, so -1, 1 and larger answers
+// all recur and the brute arm stays
+// feasible. Every checksum folds an
+// answer as check = (check * 131 +
+// ans + 1) % 1000000007, the +1
+// keeping the -1 answers in the fold.
+//
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, i64) {
+    let n = 200
+        + next_random(mut seed) % 801;
+    let m = 1 + next_random(mut seed) % 2;
+    (n, m)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64) {
+    if next_random(mut seed) % 2 == 0 {
+        let n = 1
+            + next_random(mut seed) % 36;
+        let m = 1
+            + next_random(mut seed) % 12;
+        return (n, m);
+    }
+    let n = 1 + next_random(mut seed) % 120;
+    let m = 1 + next_random(mut seed) % 3;
+    (n, m)
+}
+
+fn main() {
+    let cases: Vec[(i64, i64)] = [
+        (10, 2),
+        (15, 5),
+        (7, 6),
+        (1, 1),
+        (1, 1000),
+        (2, 1),
+        (3, 1),
+        (3, 2),
+        (4, 1),
+        (4, 2),
+        (5, 2),
+        (6, 1),
+        (6, 2),
+        (7, 2),
+        (8, 2),
+        (9, 2),
+        (11, 4),
+        (11, 5),
+        (13, 5),
+        (13, 6),
+        (27, 3),
+        (60, 4),
+        (59, 4),
+        (100, 3),
+        (1000, 1),
+        (999, 1),
+        (1000, 2),
+        (999, 2),
+        (2, 1000),
+        (17, 1),
+        (17, 7),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let c = cases[i];
+        let ans = min_primes_brute(c.0, c.1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3610;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold(big, min_primes_brute(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3610;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        check = fold(check,
+            min_primes_brute(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

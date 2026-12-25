@@ -1,0 +1,314 @@
+// LeetCode #3614: Process String
+// with Special Operations II --
+// the Solution template's arm,
+// by recursion on the last
+// operation instead of the star
+// arm's backward index walk.
+// Build a result from s
+// (lowercase letters and '*',
+// '#', '%') by appending each
+// letter, popping the last
+// character on '*', duplicating
+// the whole result on '#', and
+// reversing it on '%'; return
+// the k-th character (0-indexed)
+// of the final result, or '.'
+// when k is out of bounds.
+//
+// The prefix lengths are
+// recorded first (capped at
+// 10^18, so a doubling never
+// overflows i64; under the
+// constraints every true length
+// is at most 10^15 + 10^5, so
+// the cap never binds). Then
+// sol_at(cs, lens, i, idx)
+// answers for the prefix of the
+// first i operations by
+// recursing on the last one: a
+// '*' is simply skipped (idx
+// already names a surviving
+// position), a '#' recurses
+// into the first copy, shifting
+// idx down by the prefix length
+// when it fell in the second
+// copy, a '%' recurses with the
+// mirrored index prev - 1 - idx,
+// and a letter either is the
+// wanted character (idx == prev,
+// the position it was appended
+// at) or is skipped. Each call
+// strips one operation, so the
+// recursion is O(|s|) deep --
+// fine for the harness and the
+// differential's huge-length
+// cases (short s, enormous
+// result), where the star arm's
+// iterative walk is the one
+// that scales to |s| = 10^5.
+// Idiomatic probing:
+// s.chars().collect() into a
+// Vec[char] passed by ref
+// through the recursion, char
+// literals, and ans as i64 all
+// checked and ran as written.
+// No gaps (classification:
+// none in this arm).
+
+fn sol_lengths(cs: ref Vec[char])
+        -> Vec[i64] {
+    let mut lens: Vec[i64] = [0];
+    let mut len: i64 = 0;
+    for i in 0..cs.len() {
+        let c = cs[i];
+        if c == '*' {
+            if len > 0 {
+                len -= 1;
+            }
+        } else if c == '#' {
+            if len > 500000000000000000 {
+                len = 1000000000000000000;
+            } else {
+                len *= 2;
+            }
+        } else if c == '%' {
+            len = len;
+        } else if len < 1000000000000000000 {
+            len += 1;
+        }
+        lens.push(len);
+    }
+    lens
+}
+
+fn sol_at(cs: ref Vec[char],
+        lens: ref Vec[i64], i: i64,
+        idx: i64) -> char {
+    if i == 0 {
+        return '.';
+    }
+    let c = cs[i - 1];
+    let prev = lens[i - 1];
+    if c == '*' {
+        return sol_at(cs, lens, i - 1, idx);
+    }
+    if c == '#' {
+        if idx >= prev {
+            return sol_at(cs, lens, i - 1,
+                idx - prev);
+        }
+        return sol_at(cs, lens, i - 1, idx);
+    }
+    if c == '%' {
+        return sol_at(cs, lens, i - 1,
+            prev - 1 - idx);
+    }
+    if idx == prev {
+        return c;
+    }
+    sol_at(cs, lens, i - 1, idx)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn process_str_k(s: String,
+            k: i64) -> char {
+        let cs: Vec[char] =
+            s.chars().collect();
+        let lens = sol_lengths(cs);
+        if k < 0 or k >= lens[cs.len()] {
+            return '.';
+        }
+        sol_at(cs, lens, cs.len(), k)
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README:
+// ("a#b%*", 1) = 'a' (a -> aa ->
+// aab -> baa -> ba), ("cd%#*#", 3) =
+// 'd' (cd -> dc -> dcdc -> dcd
+// -> dcddcd), and ("z*#", 0) =
+// '.' (z -> empty -> empty ->
+// empty). Then extras: the empty
+// string and a single letter in
+// and out of bounds, popping the
+// last character and popping an
+// empty result, '#' and '%' on
+// an empty result, duplicating
+// and reversing "ab", a reversed
+// duplicate "abc%#" at index 4,
+// a pop after a reversal, one
+// duplication of a single letter,
+// "ab##" at its last index, in
+// its second half and one past
+// the end, "ab%#*" (baba popped
+// to bab), "abcd%#" in the
+// duplicated reversed half,
+// appending after a pop and
+// reversing the result, "ab"
+// duplicated ten times (length
+// 2048) at its last index, at
+// index 1024 and one past the
+// end -- materializable, so the
+// brute arm runs it too --
+// "abc##%" at both ends, a letter
+// appended after popping the
+// only character, a letter
+// appended after a pop, a double
+// reversal, and a
+// reverse-duplicate-reverse-
+// duplicate chain. Answers are
+// printed space-separated on the
+// first line. Then a big case:
+// 200 cases built by construction
+// from the LCG (seed 3614) --
+// strings of 60 operations drawn
+// as letters, '*', '#' and '%',
+// a '#' that would push the
+// tracked result length past
+// 2048 turned into a '%' instead
+// so the result stays
+// materializable (at most about
+// 4096 characters) for the brute
+// arm, and k mostly uniform in
+// 0..len+2 (so out-of-bounds
+// indices recur) but one time in
+// four uniform in 0..99999.
+// And 1000 random cases from the
+// LCG (seed 3614): strings of
+// 0..12 operations drawn the
+// same way with the tracked
+// length capped at 512 before a
+// '#' becomes a '%', and k drawn
+// the same way, so '.' and
+// letters both recur. Every
+// checksum folds an answer's
+// character code as check =
+// (check * 131 + code) %
+// 1000000007.
+
+fn fold(check: i64, ans: char) -> i64 {
+    (check * 131 + (ans as i64))
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64,
+        n_ops: i64, cap_len: i64)
+        -> (String, i64) {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut s: String = "";
+    let mut len: i64 = 0;
+    for _i in 0..n_ops {
+        let v = next_random(mut seed) % 32;
+        if v < 20 {
+            let n = next_random(mut seed)
+                % 26;
+            s.push(alpha.char_at(n).unwrap());
+            len += 1;
+        } else if v < 24 {
+            s.push('*');
+            if len > 0 {
+                len -= 1;
+            }
+        } else if v < 28 {
+            if len > cap_len {
+                s.push('%');
+            } else {
+                s.push('#');
+                len *= 2;
+            }
+        } else {
+            s.push('%');
+        }
+    }
+    let mut k: i64 = 0;
+    if next_random(mut seed) % 4 == 0 {
+        k = next_random(mut seed) % 100000;
+    } else {
+        k = next_random(mut seed)
+            % (len + 3);
+    }
+    (s, k)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (String, i64) {
+    gen_case(mut seed, 60, 2048)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let n = next_random(mut seed) % 13;
+    gen_case(mut seed, n, 512)
+}
+
+fn main() {
+    let cases: Vec[(String, i64)] = [
+        ("a#b%*", 1),
+        ("cd%#*#", 3),
+        ("z*#", 0),
+        ("", 0),
+        ("a", 0),
+        ("a", 1),
+        ("ab", 1),
+        ("ab*", 0),
+        ("ab*", 1),
+        ("*", 0),
+        ("#%", 0),
+        ("ab#", 2),
+        ("ab#", 3),
+        ("ab%", 0),
+        ("ab%", 1),
+        ("abc%#", 4),
+        ("abc%*", 0),
+        ("a#", 1),
+        ("ab##", 7),
+        ("ab##", 8),
+        ("ab%#*", 2),
+        ("abcd%#", 5),
+        ("a#b", 1),
+        ("a#b%", 0),
+        ("ab##########", 2047),
+        ("ab##########", 1024),
+        ("ab##########", 2048),
+        ("abc##%", 0),
+        ("abc##%", 11),
+        ("a*b", 0),
+        ("ab*c", 1),
+        ("ab%%", 0),
+        ("ab%#%#", 5),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.process_str_k(cases[i].0.clone(),
+            cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3614;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold(big, Solution.process_str_k(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3614;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        check = fold(check, Solution.process_str_k(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

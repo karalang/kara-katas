@@ -1,0 +1,591 @@
+// LeetCode #3614: Process String
+// with Special Operations II --
+// differential. Copies of the
+// three arms are checked against
+// an independent oracle and a
+// battery of properties. The
+// oracle shares no mechanism
+// with the length arms: it
+// materializes the result as a
+// String literally -- push a
+// letter, pop on '*', r = r + r
+// on '#', reverse through
+// chars().rev().collect() on
+// '%' -- and reads the answer
+// off with char_at; it differs
+// from the brute arm's
+// Vec[char] push/pop/extend/
+// reverse-in-place. Cases are
+// 1000 random cases from the LCG
+// (seed 3614, the same
+// generation as the harness),
+// the 200 constructed big cases,
+// the structured harness cases,
+// an exhaustive sweep of every
+// string over {a, b, *, #, %}
+// of length at most 5 at every
+// k up to one past the result
+// length, and huge-length cases
+// (short s, result length over
+// 10^12, and past the 10^18
+// length cap) where only the
+// star and Solution arms run --
+// the brute arm and the oracle
+// would materialize the result.
+// The checksum folds each oracle
+// answer's character code as in
+// the harness.
+
+fn star_lengths(cs: ref Vec[char])
+        -> Vec[i64] {
+    let mut lens: Vec[i64] = [0];
+    let mut len: i64 = 0;
+    for i in 0..cs.len() {
+        let c = cs[i];
+        if c == '*' {
+            if len > 0 {
+                len -= 1;
+            }
+        } else if c == '#' {
+            if len > 500000000000000000 {
+                len = 1000000000000000000;
+            } else {
+                len *= 2;
+            }
+        } else if c == '%' {
+            len = len;
+        } else if len < 1000000000000000000 {
+            len += 1;
+        }
+        lens.push(len);
+    }
+    lens
+}
+
+fn process_str_k(s: String,
+        k: i64) -> char {
+    let cs: Vec[char] = s.chars().collect();
+    let lens = star_lengths(cs);
+    if k < 0 or k >= lens[cs.len()] {
+        return '.';
+    }
+    let mut idx = k;
+    let mut i = cs.len();
+    while i > 0 {
+        i -= 1;
+        let c = cs[i];
+        let prev = lens[i];
+        if c == '*' {
+            idx = idx;
+        } else if c == '#' {
+            if idx >= prev {
+                idx -= prev;
+            }
+        } else if c == '%' {
+            idx = prev - 1 - idx;
+        } else if idx == prev {
+            return c;
+        }
+    }
+    '.'
+}
+
+fn sol_lengths(cs: ref Vec[char])
+        -> Vec[i64] {
+    let mut lens: Vec[i64] = [0];
+    let mut len: i64 = 0;
+    for i in 0..cs.len() {
+        let c = cs[i];
+        if c == '*' {
+            if len > 0 {
+                len -= 1;
+            }
+        } else if c == '#' {
+            if len > 500000000000000000 {
+                len = 1000000000000000000;
+            } else {
+                len *= 2;
+            }
+        } else if c == '%' {
+            len = len;
+        } else if len < 1000000000000000000 {
+            len += 1;
+        }
+        lens.push(len);
+    }
+    lens
+}
+
+fn sol_at(cs: ref Vec[char],
+        lens: ref Vec[i64], i: i64,
+        idx: i64) -> char {
+    if i == 0 {
+        return '.';
+    }
+    let c = cs[i - 1];
+    let prev = lens[i - 1];
+    if c == '*' {
+        return sol_at(cs, lens, i - 1, idx);
+    }
+    if c == '#' {
+        if idx >= prev {
+            return sol_at(cs, lens, i - 1,
+                idx - prev);
+        }
+        return sol_at(cs, lens, i - 1, idx);
+    }
+    if c == '%' {
+        return sol_at(cs, lens, i - 1,
+            prev - 1 - idx);
+    }
+    if idx == prev {
+        return c;
+    }
+    sol_at(cs, lens, i - 1, idx)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn process_str_k(s: String,
+            k: i64) -> char {
+        let cs: Vec[char] =
+            s.chars().collect();
+        let lens = sol_lengths(cs);
+        if k < 0 or k >= lens[cs.len()] {
+            return '.';
+        }
+        sol_at(cs, lens, cs.len(), k)
+    }
+}
+
+fn process_str_k_brute(s: String,
+        k: i64) -> char {
+    let cs: Vec[char] = s.chars().collect();
+    let mut result: Vec[char] = [];
+    for i in 0..cs.len() {
+        let c = cs[i];
+        if c == '*' {
+            result.pop();
+        } else if c == '#' {
+            let copy = result.clone();
+            result.extend(copy);
+        } else if c == '%' {
+            result.reverse();
+        } else {
+            result.push(c);
+        }
+    }
+    if k < 0 or k >= result.len() {
+        return '.';
+    }
+    result[k]
+}
+
+fn fold(check: i64, ans: char) -> i64 {
+    (check * 131 + (ans as i64))
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64,
+        n_ops: i64, cap_len: i64)
+        -> (String, i64) {
+    let alpha: String =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut s: String = "";
+    let mut len: i64 = 0;
+    for _i in 0..n_ops {
+        let v = next_random(mut seed) % 32;
+        if v < 20 {
+            let n = next_random(mut seed)
+                % 26;
+            s.push(alpha.char_at(n).unwrap());
+            len += 1;
+        } else if v < 24 {
+            s.push('*');
+            if len > 0 {
+                len -= 1;
+            }
+        } else if v < 28 {
+            if len > cap_len {
+                s.push('%');
+            } else {
+                s.push('#');
+                len *= 2;
+            }
+        } else {
+            s.push('%');
+        }
+    }
+    let mut k: i64 = 0;
+    if next_random(mut seed) % 4 == 0 {
+        k = next_random(mut seed) % 100000;
+    } else {
+        k = next_random(mut seed)
+            % (len + 3);
+    }
+    (s, k)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (String, i64) {
+    gen_case(mut seed, 60, 2048)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let n = next_random(mut seed) % 13;
+    gen_case(mut seed, n, 512)
+}
+
+
+fn oracle_result(s: String) -> String {
+    let mut r: String = "";
+    for c in s.chars() {
+        if c == '*' {
+            r.pop();
+        } else if c == '#' {
+            r = r + r;
+        } else if c == '%' {
+            r = r.chars().rev().collect();
+        } else {
+            r.push(c);
+        }
+    }
+    r
+}
+
+fn oracle(s: String, k: i64) -> char {
+    let r = oracle_result(s);
+    if k < 0 or k >= r.len() {
+        return '.';
+    }
+    r.char_at(k).unwrap()
+}
+
+fn oracle_len(s: String) -> i64 {
+    oracle_result(s).len()
+}
+
+fn is_answer(ans: char) -> bool {
+    let code = ans as i64;
+    ans == '.' or (code >= 97
+        and code <= 122)
+}
+
+fn valid_case(s: String, k: i64) -> bool {
+    if k < 0 {
+        return false;
+    }
+    for c in s.chars() {
+        let code = c as i64;
+        if not ((code >= 97 and code <= 122)
+                or c == '*' or c == '#'
+                or c == '%') {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: String, k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s, k);
+    expect(process_str_k(s, k) == want,
+        mut checks, mut failures);
+    expect(Solution.process_str_k(s, k)
+        == want, mut checks,
+        mut failures);
+    expect(process_str_k_brute(s, k)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(process_str_k("a#b%*", 1) == 'a',
+        mut checks, mut failures);
+    expect(process_str_k("cd%#*#", 3) == 'd',
+        mut checks, mut failures);
+    expect(process_str_k("z*#", 0) == '.',
+        mut checks, mut failures);
+    // P11: operations on an empty
+    // result stay empty, at any k.
+    expect(process_str_k("*#%*#%", 0) == '.',
+        mut checks, mut failures);
+    expect(process_str_k("###", 100) == '.',
+        mut checks, mut failures);
+    expect(process_str_k("", 1000000000000000)
+        == '.', mut checks,
+        mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[(String, i64)] = [
+        ("a#b%*", 1),
+        ("cd%#*#", 3),
+        ("z*#", 0),
+        ("", 0),
+        ("a", 0),
+        ("a", 1),
+        ("ab", 1),
+        ("ab*", 0),
+        ("ab*", 1),
+        ("*", 0),
+        ("#%", 0),
+        ("ab#", 2),
+        ("ab#", 3),
+        ("ab%", 0),
+        ("ab%", 1),
+        ("abc%#", 4),
+        ("abc%*", 0),
+        ("a#", 1),
+        ("ab##", 7),
+        ("ab##", 8),
+        ("ab%#*", 2),
+        ("abcd%#", 5),
+        ("a#b", 1),
+        ("a#b%", 0),
+        ("ab##########", 2047),
+        ("ab##########", 1024),
+        ("ab##########", 2048),
+        ("abc##%", 0),
+        ("abc##%", 11),
+        ("a*b", 0),
+        ("ab*c", 1),
+        ("ab%%", 0),
+        ("ab%#%#", 5),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0.clone(),
+            cases[i].1, mut checks,
+            mut failures);
+    }
+    // P17: the 200 constructed big
+    // cases, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3614;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        check_case(c.0, c.1, mut checks,
+            mut failures);
+        big_fold = fold(big_fold,
+            oracle(c.0, c.1));
+    }
+    expect(big_fold == 740964367,
+        mut checks, mut failures);
+    // P18: exhaustive -- every
+    // string over {a, b, *, #, %}
+    // of length at most 5, at
+    // every k from 0 to one past
+    // the result length, all three
+    // arms against the oracle.
+    let alpha: Vec[char] =
+        ['a', 'b', '*', '#', '%'];
+    for n in 0..6 {
+        let mut total: i64 = 1;
+        for _j in 0..n {
+            total *= 5;
+        }
+        for code in 0..total {
+            let mut s: String = "";
+            let mut t = code;
+            for _pos in 0..n {
+                s.push(alpha[t % 5]);
+                t /= 5;
+            }
+            let len = oracle_len(s);
+            for k in 0..len + 2 {
+                let want = oracle(s, k);
+                expect(process_str_k(s, k)
+                    == want
+                    and Solution
+                        .process_str_k(s, k)
+                        == want
+                    and process_str_k_brute(
+                        s, k) == want,
+                    mut checks,
+                    mut failures);
+            }
+        }
+    }
+    // P20: huge lengths, star
+    // against Solution only. "ab"
+    // with 40 '#' (a '%' after
+    // every third) has result
+    // length 2 * 2^40 =
+    // 2199023255552; queries at
+    // both ends, the middle, one
+    // past the end and 10^15.
+    let mut huge: String = "ab";
+    for i in 0..40 {
+        huge.push('#');
+        if i % 3 == 0 {
+            huge.push('%');
+        }
+    }
+    let huge_ks: Vec[i64] = [
+        0, 1, 2, 123456789,
+        1099511627776, 2199023255551,
+        2199023255552, 1000000000000000,
+    ];
+    for i in 0..huge_ks.len() {
+        let k = huge_ks[i];
+        let star = process_str_k(huge, k);
+        expect(star
+            == Solution.process_str_k(
+                huge, k),
+            mut checks, mut failures);
+        expect(is_answer(star),
+            mut checks, mut failures);
+        expect(k < 2199023255552
+            or star == '.', mut checks,
+            mut failures);
+    }
+    // P21: past the length cap --
+    // "ab" with 70 '#' has true
+    // length 2^71, over the 10^18
+    // cap; the capped lengths must
+    // not overflow, and star and
+    // Solution still agree at
+    // k = 10^15, with 'a' at 0.
+    let mut capped: String = "ab";
+    for _i in 0..70 {
+        capped.push('#');
+    }
+    expect(process_str_k(capped, 0) == 'a',
+        mut checks, mut failures);
+    expect(process_str_k(capped,
+            1000000000000000)
+        == Solution.process_str_k(capped,
+            1000000000000000),
+        mut checks, mut failures);
+    expect(is_answer(process_str_k(capped,
+            1000000000000000)),
+        mut checks, mut failures);
+    let mut seed2 = 3614;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut dots: i64 = 0;
+    let mut letters: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        let s = c.0;
+        let k = c.1;
+        let want = oracle(s, k);
+        let star = process_str_k(s, k);
+        let sol = Solution.process_str_k(
+            s, k);
+        let brute = process_str_k_brute(
+            s, k);
+        if star == '.' {
+            dots += 1;
+        } else {
+            letters += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is '.' or a
+        // lowercase letter.
+        expect(is_answer(star),
+            mut checks, mut failures);
+        // P7: k at or past the result
+        // length is '.'.
+        let len = oracle_len(s);
+        expect(process_str_k(s, len) == '.'
+            and process_str_k(s,
+                len + 1000) == '.',
+            mut checks, mut failures);
+        // P8: a double reversal
+        // changes nothing.
+        expect(process_str_k(s.clone()
+                + "%%", k) == star,
+            mut checks, mut failures);
+        // P9: duplicating shifts the
+        // second copy by the length.
+        expect(process_str_k(s.clone()
+                + "#", k + len) == star,
+            mut checks, mut failures);
+        // P10: popping removes
+        // exactly the last index.
+        expect(len == 0
+            or (process_str_k(s.clone()
+                    + "*", len - 1) == '.'
+                and (k >= len - 1
+                    or process_str_k(
+                        s.clone() + "*",
+                        k) == star)),
+            mut checks, mut failures);
+        // P12: a single letter
+        // appended to an emptied
+        // result is at index 0.
+        expect(process_str_k("z*#q", 0)
+            == 'q', mut checks,
+            mut failures);
+        // P13: reversing twice around
+        // a duplication mirrors the
+        // index within the length.
+        expect(len == 0 or k >= len
+            or process_str_k(s.clone()
+                    + "%", len - 1 - k)
+                == star,
+            mut checks, mut failures);
+        // P14: the generated case is
+        // in the valid domain.
+        expect(valid_case(s, k),
+            mut checks, mut failures);
+        // P19: the star arm is
+        // deterministic.
+        expect(process_str_k(s, k) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P15: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 314557963,
+        mut checks, mut failures);
+    // P22: '.' and letter answers
+    // both actually occur among
+    // the random cases.
+    expect(dots > 0,
+        mut checks, mut failures);
+    expect(letters > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

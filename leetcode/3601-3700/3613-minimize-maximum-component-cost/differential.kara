@@ -1,0 +1,1159 @@
+// LeetCode #3613: Minimize
+// Maximum Component Cost --
+// differential. Copies of the
+// three arms are checked against
+// an independent oracle and a
+// battery of properties. The
+// oracle shares no mechanism
+// with any arm: it grows a
+// minimum spanning forest by
+// Prim's algorithm -- repeatedly
+// adding the cheapest edge from
+// the grown tree to a node
+// outside it, restarting at each
+// unreached node -- with no edge
+// sort and no union-find as in
+// the star arm, no binary search
+// or threshold component count
+// as in the Solution arm, and no
+// subset enumeration as in the
+// brute arm. It then sorts only
+// the forest's own edge weights:
+// keeping the n - k cheapest of
+// them leaves k components whose
+// maximum cost is the (n - k)-th
+// smallest, and no kept set can
+// beat that, since a minimum
+// spanning forest's sorted
+// weights are componentwise
+// minimal. Cases are 1000 random
+// cases from the LCG (seed 3613,
+// the same generation as the
+// harness), the 200 big-case
+// graphs, the structured harness
+// cases, degenerate inputs, and
+// long paths of 2000 nodes (star
+// and Solution arms only -- the
+// brute arm enumerates subsets).
+// The checksum folds each oracle
+// answer as in the harness.
+
+// LeetCode #3613: Minimize
+// Maximum Component Cost -- the
+// star arm. An undirected
+// connected graph has n nodes
+// 0..n-1 and edges [u, v, w].
+// Remove edges so at most k
+// connected components remain; a
+// component's cost is the
+// maximum edge weight inside it
+// (0 for an isolated node).
+// Return the smallest possible
+// value of the maximum component
+// cost.
+//
+// Keep a cheapest possible set
+// of edges that leaves at most k
+// components. Any kept set with
+// at most k components contains
+// a spanning forest of its
+// components, and dropping the
+// other kept edges cannot raise
+// any component's cost, so an
+// optimal kept set is a forest
+// with exactly k components
+// (when k < n), i.e. n - k
+// edges, and its cost is its
+// largest edge weight. So the
+// problem is: pick n - k edges
+// forming a forest minimizing
+// the largest picked weight.
+// Kruskal's algorithm picks
+// edges in increasing weight
+// whenever they join two
+// components; the first n - k
+// picks are the n - k cheapest
+// edges of a minimum spanning
+// tree, and no forest of n - k
+// edges can have a smaller
+// largest edge, since at the
+// moment Kruskal picks its (n -
+// k)-th edge of weight W, every
+// cheaper edge lies inside the
+// current components, so any
+// forest using only edges below
+// W has more than k components.
+// The answer is therefore the
+// weight of the last union
+// Kruskal makes before the
+// component count reaches k, and
+// 0 when k >= n (remove every
+// edge). Sorting dominates: O(m
+// log m) time, O(n + m) space.
+// Outside the constraints every
+// arm agrees: k below 1 is
+// treated as 1, self-loops and
+// edges with an endpoint outside
+// 0..n-1 are ignored, and a
+// disconnected graph that cannot
+// reach k components answers its
+// largest edge weight (0 when it
+// has none).
+
+fn star_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn min_cost(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n <= 0 or k >= n {
+        return 0;
+    }
+    let target = if k < 1 { 1 }
+        else { k };
+    let mut sorted: Vec[Vec[i64]] = [];
+    let mut max_w: i64 = 0;
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        let w = edges[i][2];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v {
+            sorted.push([u, v, w]);
+            if w > max_w {
+                max_w = w;
+            }
+        }
+    }
+    sorted.sort_by_key(|e| e[2]);
+    let mut parent: Vec[i64] = [];
+    for i in 0..n {
+        parent.push(i);
+    }
+    let mut size: Vec[i64] =
+        Vec.filled(n, 1);
+    let mut comps = n;
+    let mut ans: i64 = 0;
+    for i in 0..sorted.len() {
+        if comps <= target {
+            break;
+        }
+        let ru = star_find(mut parent,
+            sorted[i][0]);
+        let rv = star_find(mut parent,
+            sorted[i][1]);
+        if ru != rv {
+            if size[ru] < size[rv] {
+                parent[ru] = rv;
+                size[rv] += size[ru];
+            } else {
+                parent[rv] = ru;
+                size[ru] += size[rv];
+            }
+            comps -= 1;
+            ans = sorted[i][2];
+        }
+    }
+    if comps > target {
+        return max_w;
+    }
+    ans
+}
+
+// LeetCode #3613: Minimize
+// Maximum Component Cost -- the
+// Solution template's arm, by
+// binary search on the answer
+// instead of the star arm's
+// Kruskal scan. An undirected
+// connected graph has n nodes
+// 0..n-1 and edges [u, v, w].
+// Remove edges so at most k
+// connected components remain; a
+// component's cost is the
+// maximum edge weight inside it
+// (0 for an isolated node).
+// Return the smallest possible
+// value of the maximum component
+// cost.
+//
+// For a threshold T, keeping
+// only edges of weight at most T
+// gives every component cost at
+// most T, and any kept set whose
+// maximum component cost is at
+// most T is a subset of those
+// edges, so it has at least as
+// many components. Hence T is
+// achievable exactly when the
+// graph of edges with weight at
+// most T already has at most k
+// components. That predicate is
+// monotone in T -- raising T
+// only adds edges, so components
+// merge but never split -- and
+// it holds at the largest edge
+// weight, where the whole
+// connected graph survives.
+// Binary-search the smallest
+// such T in [0, max weight],
+// counting components at each
+// step by depth-first search
+// over an adjacency list built
+// once, following only edges of
+// weight at most T and stopping
+// as soon as the count passes k.
+// O((n + m) log max weight)
+// time, O(n + m) space. Outside
+// the constraints every arm
+// agrees: k below 1 is treated
+// as 1, k >= n answers 0, self-
+// loops and edges with an
+// endpoint outside 0..n-1 are
+// ignored, and a disconnected
+// graph that cannot reach k
+// components answers its largest
+// edge weight (0 when it has
+// none) -- the binary search
+// never sees the predicate hold
+// and keeps its initial answer.
+
+fn sol_components(
+        adj: ref Vec[Vec[(i64, i64)]],
+        n: i64, t: i64,
+        target: i64) -> i64 {
+    let mut seen: Vec[bool] =
+        Vec.filled(n, false);
+    let mut comps: i64 = 0;
+    for s in 0..n {
+        if seen[s] {
+            continue;
+        }
+        comps += 1;
+        if comps > target {
+            return comps;
+        }
+        seen[s] = true;
+        let mut stack: Vec[i64] = [s];
+        while stack.len() > 0 {
+            let x = stack[stack.len() - 1];
+            stack.pop();
+            for e in 0..adj[x].len() {
+                let y = adj[x][e].0;
+                if adj[x][e].1 <= t
+                        and not seen[y] {
+                    seen[y] = true;
+                    stack.push(y);
+                }
+            }
+        }
+    }
+    comps
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(n: i64,
+            edges: ref Vec[Vec[i64]],
+            k: i64) -> i64 {
+        if n <= 0 or k >= n {
+            return 0;
+        }
+        let target = if k < 1 { 1 }
+            else { k };
+        let mut adj: Vec[Vec[(i64,
+                i64)]] = [];
+        for _i in 0..n {
+            adj.push([]);
+        }
+        let mut max_w: i64 = 0;
+        for i in 0..edges.len() {
+            let u = edges[i][0];
+            let v = edges[i][1];
+            let w = edges[i][2];
+            if u >= 0 and u < n
+                    and v >= 0 and v < n
+                    and u != v {
+                adj[u].push((v, w));
+                adj[v].push((u, w));
+                if w > max_w {
+                    max_w = w;
+                }
+            }
+        }
+        let mut lo: i64 = 0;
+        let mut hi = max_w;
+        let mut ans = max_w;
+        while lo <= hi {
+            let mid = lo + (hi - lo) / 2;
+            if sol_components(adj, n,
+                    mid, target)
+                    <= target {
+                ans = mid;
+                hi = mid - 1;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        ans
+    }
+}
+
+// LeetCode #3613: Minimize
+// Maximum Component Cost -- the
+// brute arm: the statement
+// literally. An undirected
+// connected graph has n nodes
+// 0..n-1 and edges [u, v, w].
+// Remove edges so at most k
+// connected components remain; a
+// component's cost is the
+// maximum edge weight inside it
+// (0 for an isolated node).
+// Return the smallest possible
+// value of the maximum component
+// cost.
+//
+// Enumerate every subset of
+// edges to keep -- a bitmask
+// over the valid edges -- and
+// for each subset compute its
+// components exactly as the
+// statement says: union the kept
+// edges, count the distinct
+// roots, and take each
+// component's cost as the
+// largest kept edge weight
+// inside it (0 when it has
+// none). A subset with at most k
+// components is a legal removal
+// outcome, and the answer is the
+// smallest maximum component
+// cost over all legal subsets.
+// Nothing about spanning
+// forests, Kruskal, thresholds
+// or monotonicity is assumed.
+// The subset count is 2^m, so
+// this arm is only for the small
+// harness graphs (at most 12
+// edges there). Outside the
+// constraints every arm agrees:
+// k below 1 is treated as 1, k
+// >= n answers 0 (the empty
+// subset), self-loops and edges
+// with an endpoint outside
+// 0..n-1 are ignored, and a
+// disconnected graph that cannot
+// reach k components answers its
+// largest edge weight (0 when it
+// has none) -- no subset is
+// legal and the initial best
+// stands.
+
+fn brute_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn min_cost_brute(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n <= 0 or k >= n {
+        return 0;
+    }
+    let target = if k < 1 { 1 }
+        else { k };
+    let mut clean: Vec[Vec[i64]] = [];
+    let mut max_w: i64 = 0;
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        let w = edges[i][2];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v {
+            clean.push([u, v, w]);
+            if w > max_w {
+                max_w = w;
+            }
+        }
+    }
+    let m = clean.len();
+    let mut best = max_w;
+    for mask in 0..(1 << m) {
+        let mut parent: Vec[i64] = [];
+        for i in 0..n {
+            parent.push(i);
+        }
+        for e in 0..m {
+            if mask & (1 << e) != 0 {
+                let ru = brute_find(
+                    mut parent,
+                    clean[e][0]);
+                let rv = brute_find(
+                    mut parent,
+                    clean[e][1]);
+                if ru != rv {
+                    parent[rv] = ru;
+                }
+            }
+        }
+        let mut comps: i64 = 0;
+        for i in 0..n {
+            if brute_find(mut parent, i)
+                    == i {
+                comps += 1;
+            }
+        }
+        if comps > target {
+            continue;
+        }
+        let mut comp_cost: Vec[i64] =
+            Vec.filled(n, 0);
+        for e in 0..m {
+            if mask & (1 << e) != 0 {
+                let r = brute_find(
+                    mut parent,
+                    clean[e][0]);
+                if clean[e][2]
+                        > comp_cost[r] {
+                    comp_cost[r] =
+                        clean[e][2];
+                }
+            }
+        }
+        let mut worst: i64 = 0;
+        for i in 0..n {
+            if comp_cost[i] > worst {
+                worst = comp_cost[i];
+            }
+        }
+        if worst < best {
+            best = worst;
+        }
+    }
+    best
+}
+
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if n <= 0 or k >= n {
+        return 0;
+    }
+    let target = if k < 1 { 1 }
+        else { k };
+    let mut adj: Vec[Vec[(i64,
+            i64)]] = [];
+    for _i in 0..n {
+        adj.push([]);
+    }
+    let mut max_w: i64 = 0;
+    for i in 0..edges.len() {
+        let u = edges[i][0];
+        let v = edges[i][1];
+        let w = edges[i][2];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v {
+            adj[u].push((v, w));
+            adj[v].push((u, w));
+            if w > max_w {
+                max_w = w;
+            }
+        }
+    }
+    let mut in_tree: Vec[bool] =
+        Vec.filled(n, false);
+    let mut weights: Vec[i64] = [];
+    let mut forest: i64 = 0;
+    for s in 0..n {
+        if in_tree[s] {
+            continue;
+        }
+        forest += 1;
+        let mut dist: Vec[i64] =
+            Vec.filled(n, 1000000000);
+        dist[s] = 0;
+        while true {
+            let mut x: i64 = -1;
+            let mut best: i64 = 1000000000;
+            for i in 0..n {
+                if not in_tree[i]
+                        and dist[i] < best {
+                    best = dist[i];
+                    x = i;
+                }
+            }
+            if x < 0 {
+                break;
+            }
+            in_tree[x] = true;
+            if x != s {
+                weights.push(dist[x]);
+            }
+            for e in 0..adj[x].len() {
+                let y = adj[x][e].0;
+                if not in_tree[y]
+                        and adj[x][e].1
+                            < dist[y] {
+                    dist[y] = adj[x][e].1;
+                }
+            }
+        }
+    }
+    if forest > target {
+        return max_w;
+    }
+    weights.sort();
+    weights[n - target - 1]
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64, n: i64,
+        wmod: i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let parent =
+            next_random(mut seed) % i;
+        let w = 1
+            + next_random(mut seed) % wmod;
+        edges.push([i, parent, w]);
+    }
+    let extra = next_random(mut seed) % 5;
+    for _e in 0..extra {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        let w = 1
+            + next_random(mut seed) % wmod;
+        if u != v {
+            edges.push([u, v, w]);
+        }
+    }
+    let k = 1 + next_random(mut seed) % n;
+    (n, edges, k)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    gen_case(mut seed, 9, 1000000)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    gen_case(mut seed, n, 10)
+}
+
+fn max_weight(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> i64 {
+    let mut best: i64 = 0;
+    for e in 0..edges.len() {
+        let u = edges[e][0];
+        let v = edges[e][1];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v
+                and edges[e][2] > best {
+            best = edges[e][2];
+        }
+    }
+    best
+}
+
+fn is_edge_weight(n: i64,
+        edges: ref Vec[Vec[i64]],
+        ans: i64) -> bool {
+    for e in 0..edges.len() {
+        let u = edges[e][0];
+        let v = edges[e][1];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v
+                and edges[e][2] == ans {
+            return true;
+        }
+    }
+    false
+}
+
+fn count_components_le(n: i64,
+        edges: ref Vec[Vec[i64]],
+        t: i64) -> i64 {
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        adj.push([]);
+    }
+    for e in 0..edges.len() {
+        let u = edges[e][0];
+        let v = edges[e][1];
+        if u >= 0 and u < n and v >= 0
+                and v < n and u != v
+                and edges[e][2] <= t {
+            adj[u].push(v);
+            adj[v].push(u);
+        }
+    }
+    let mut seen: Vec[bool] =
+        Vec.filled(n, false);
+    let mut comps: i64 = 0;
+    for s in 0..n {
+        if seen[s] {
+            continue;
+        }
+        comps += 1;
+        seen[s] = true;
+        let mut queue: Vec[i64] = [s];
+        let mut head: i64 = 0;
+        while head < queue.len() {
+            let x = queue[head];
+            head += 1;
+            for e in 0..adj[x].len() {
+                let y = adj[x][e];
+                if not seen[y] {
+                    seen[y] = true;
+                    queue.push(y);
+                }
+            }
+        }
+    }
+    comps
+}
+
+fn reversed_edges(
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len() - 1;
+    while i >= 0 {
+        out.push([edges[i][0],
+            edges[i][1], edges[i][2]]);
+        i -= 1;
+    }
+    out
+}
+
+fn swapped_edges(
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in 0..edges.len() {
+        out.push([edges[e][1],
+            edges[e][0], edges[e][2]]);
+    }
+    out
+}
+
+fn duplicated_edges(
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in 0..edges.len() {
+        out.push([edges[e][0],
+            edges[e][1], edges[e][2]]);
+        out.push([edges[e][0],
+            edges[e][1], edges[e][2]]);
+    }
+    out
+}
+
+fn with_self_loop(
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] =
+        [[0, 0, 1000000]];
+    for e in 0..edges.len() {
+        out.push([edges[e][0],
+            edges[e][1], edges[e][2]]);
+    }
+    out
+}
+
+fn with_extra_edge(n: i64,
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in 0..edges.len() {
+        out.push([edges[e][0],
+            edges[e][1], edges[e][2]]);
+    }
+    if n > 1 {
+        out.push([0, n - 1, 1]);
+    }
+    out
+}
+
+fn scaled_edges(
+        edges: ref Vec[Vec[i64]],
+        factor: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in 0..edges.len() {
+        out.push([edges[e][0],
+            edges[e][1],
+            edges[e][2] * factor]);
+    }
+    out
+}
+
+fn shifted_edges(
+        edges: ref Vec[Vec[i64]],
+        delta: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in 0..edges.len() {
+        out.push([edges[e][0],
+            edges[e][1],
+            edges[e][2] + delta]);
+    }
+    out
+}
+
+fn valid_case(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if n < 1 or n > 9 {
+        return false;
+    }
+    if k < 1 or k > n {
+        return false;
+    }
+    if edges.len() > 12 {
+        return false;
+    }
+    for e in 0..edges.len() {
+        if edges[e][0] < 0
+                or edges[e][0] > n - 1
+                or edges[e][1] < 0
+                or edges[e][1] > n - 1
+                or edges[e][0]
+                    == edges[e][1]
+                or edges[e][2] < 1
+                or edges[e][2] > 10 {
+            return false;
+        }
+    }
+    count_components_le(n, edges, 10)
+        == 1
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        edges: ref Vec[Vec[i64]],
+        k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, edges, k);
+    expect(min_cost(n, edges, k) == want,
+        mut checks, mut failures);
+    expect(Solution.min_cost(n, edges, k)
+        == want, mut checks, mut failures);
+    expect(min_cost_brute(n, edges, k)
+        == want, mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    let ex1: Vec[Vec[i64]] = [[0, 1, 4],
+        [1, 2, 3], [1, 3, 2],
+        [3, 4, 6]];
+    expect(min_cost(5, ex1, 2) == 4,
+        mut checks, mut failures);
+    let ex2: Vec[Vec[i64]] = [[0, 1, 5],
+        [1, 2, 5], [2, 3, 5]];
+    expect(min_cost(4, ex2, 1) == 5,
+        mut checks, mut failures);
+    // P19 (structured part): the
+    // harness cases, all arms against
+    // the oracle.
+    let cases: Vec[(i64,
+            Vec[Vec[i64]], i64)] = [
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            2),
+        (4, [[0, 1, 5], [1, 2, 5],
+            [2, 3, 5]], 1),
+        (1, [], 1),
+        (2, [[0, 1, 7]], 2),
+        (2, [[0, 1, 7]], 1),
+        (3, [[0, 1, 1], [1, 2, 100],
+            [0, 2, 50]], 2),
+        (3, [[0, 1, 1], [1, 2, 100],
+            [0, 2, 50]], 1),
+        (3, [[0, 1, 5], [1, 2, 5],
+            [0, 2, 5]], 2),
+        (3, [[0, 1, 5], [1, 2, 5],
+            [0, 2, 5]], 3),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 2),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 3),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 4),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 1),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]],
+            3),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]],
+            2),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]],
+            5),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 2),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 1),
+        (3, [[0, 1, 1000000], [1, 2,
+            999999]], 2),
+        (3, [[0, 1, 1000000], [1, 2,
+            999999]], 1),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 2),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 3),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 4),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 6),
+        (2, [[0, 1, 3], [0, 1, 9]],
+            1),
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            1),
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            3),
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            5),
+        (4, [[0, 1, 7], [1, 2, 7],
+            [2, 3, 7]], 2),
+        (4, [[0, 1, 7], [1, 2, 7],
+            [2, 3, 7]], 4),
+        (3, [[0, 1, 2], [1, 2, 2],
+            [0, 2, 2]], 2),
+        (6, [[0, 1, 10], [1, 2, 1],
+            [2, 3, 10], [3, 4, 1],
+            [4, 5, 10]], 3),
+        (6, [[0, 1, 10], [1, 2, 1],
+            [2, 3, 10], [3, 4, 1],
+            [4, 5, 10]], 5),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0,
+            cases[i].1, cases[i].2,
+            mut checks, mut failures);
+    }
+    // P19 (degenerate part): no nodes,
+    // k below 1 (treated as 1), k
+    // above n (answers 0), a
+    // self-loop, an out-of-range
+    // endpoint, a zero-weight edge,
+    // and a disconnected graph at
+    // k = 1 (unreachable, answers the
+    // largest weight), k = 2 and
+    // k = 3, in every arm and the
+    // oracle.
+    let degenerate: Vec[(i64,
+            Vec[Vec[i64]], i64)] = [
+        (0, [], 1),
+        (0, [], 5),
+        (2, [[0, 1, 3]], 0),
+        (2, [[0, 1, 3]], -2),
+        (2, [[0, 1, 3]], 5),
+        (3, [[0, 1, 2], [1, 2, 4]], 99),
+        (2, [[0, 0, 9], [0, 1, 4]], 1),
+        (2, [[0, 5, 9], [0, 1, 4]], 1),
+        (2, [[0, 1, 0]], 1),
+        (1, [[0, 0, 9]], 1),
+        (4, [[0, 1, 3], [2, 3, 7]], 1),
+        (4, [[0, 1, 3], [2, 3, 7]], 2),
+        (4, [[0, 1, 3], [2, 3, 7]], 3),
+    ];
+    for i in 0..degenerate.len() {
+        check_case(degenerate[i].0,
+            degenerate[i].1,
+            degenerate[i].2,
+            mut checks, mut failures);
+    }
+    // P19 (ceiling part): long paths,
+    // star and Solution arms only. A
+    // path on 2000 nodes with edge
+    // weights 1..1999 answers 1999
+    // at k = 1, 1000 at k = 1000
+    // (keep the 1000 cheapest edges),
+    // 1 at k = 1999 and 0 at
+    // k = 2000. A path whose edges
+    // all share the weight ceiling
+    // answers the ceiling at any
+    // k below n and 0 at k = n.
+    let mut path: Vec[Vec[i64]] = [];
+    for i in 0..1999 {
+        path.push([i, i + 1, i + 1]);
+    }
+    expect(min_cost(2000, path, 1)
+        == 1999, mut checks,
+        mut failures);
+    expect(Solution.min_cost(2000, path,
+        1) == 1999, mut checks,
+        mut failures);
+    expect(min_cost(2000, path, 1000)
+        == 1000, mut checks,
+        mut failures);
+    expect(Solution.min_cost(2000, path,
+        1000) == 1000, mut checks,
+        mut failures);
+    expect(min_cost(2000, path, 1999)
+        == 1, mut checks, mut failures);
+    expect(Solution.min_cost(2000, path,
+        1999) == 1, mut checks,
+        mut failures);
+    expect(min_cost(2000, path, 2000)
+        == 0, mut checks, mut failures);
+    expect(Solution.min_cost(2000, path,
+        2000) == 0, mut checks,
+        mut failures);
+    let mut flat: Vec[Vec[i64]] = [];
+    for i in 0..1999 {
+        flat.push([i, i + 1, 1000000]);
+    }
+    expect(min_cost(2000, flat, 1)
+        == 1000000, mut checks,
+        mut failures);
+    expect(Solution.min_cost(2000, flat,
+        1) == 1000000, mut checks,
+        mut failures);
+    expect(min_cost(2000, flat, 1999)
+        == 1000000, mut checks,
+        mut failures);
+    expect(Solution.min_cost(2000, flat,
+        1999) == 1000000, mut checks,
+        mut failures);
+    expect(min_cost(2000, flat, 2000)
+        == 0, mut checks, mut failures);
+    expect(Solution.min_cost(2000, flat,
+        2000) == 0, mut checks,
+        mut failures);
+    // P20: the 200 big-case graphs,
+    // star arm against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_seed = 3613;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut big_seed);
+        let want = oracle(c.0, c.1, c.2);
+        expect(min_cost(c.0, c.1, c.2)
+            == want, mut checks,
+            mut failures);
+        big_fold = fold(big_fold, want);
+    }
+    expect(big_fold == 510514923,
+        mut checks, mut failures);
+    let mut seed = 3613;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut k_one: i64 = 0;
+    let mut k_full: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let n = c.0;
+        let edges = c.1;
+        let k = c.2;
+        let want = oracle(n, edges, k);
+        let star = min_cost(n, edges, k);
+        let sol = Solution.min_cost(n,
+            edges, k);
+        let brute = min_cost_brute(n,
+            edges, k);
+        let top = max_weight(n, edges);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        if k == 1 {
+            k_one += 1;
+        }
+        if k == n {
+            k_full += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is 0 or an edge
+        // weight, never above the
+        // largest.
+        expect(star >= 0 and star <= top
+            and (star == 0
+                or is_edge_weight(n,
+                    edges, star)),
+            mut checks, mut failures);
+        // P7: edges of weight at most
+        // the answer already leave at
+        // most k components, and edges
+        // below a positive answer leave
+        // more than k.
+        expect(count_components_le(n,
+                edges, star) <= k
+            and (star == 0
+                or count_components_le(n,
+                    edges, star - 1) > k),
+            mut checks, mut failures);
+        // P8: allowing one more
+        // component never raises the
+        // answer.
+        expect(min_cost(n, edges, k + 1)
+            <= star, mut checks,
+            mut failures);
+        // P9: k = n removes every edge.
+        expect(min_cost(n, edges, n)
+            == 0, mut checks,
+            mut failures);
+        // P10: k = 1 keeps a spanning
+        // tree, so it costs at least the
+        // answer and agrees with the
+        // oracle there.
+        expect(min_cost(n, edges, 1)
+                >= star
+            and min_cost(n, edges, 1)
+                == oracle(n, edges, 1),
+            mut checks, mut failures);
+        // P11: reversing the edge order
+        // changes nothing.
+        expect(min_cost(n,
+            reversed_edges(edges), k)
+            == star, mut checks,
+            mut failures);
+        // P12: swapping every edge's
+        // endpoints changes nothing.
+        expect(min_cost(n,
+            swapped_edges(edges), k)
+            == star, mut checks,
+            mut failures);
+        // P13: duplicating every edge
+        // changes nothing.
+        expect(min_cost(n,
+            duplicated_edges(edges), k)
+            == star, mut checks,
+            mut failures);
+        // P14: a self-loop at the weight
+        // ceiling changes nothing.
+        expect(min_cost(n,
+            with_self_loop(edges), k)
+            == star, mut checks,
+            mut failures);
+        // P15: one more isolated node,
+        // with one more component
+        // allowed for it, changes
+        // nothing.
+        expect(min_cost(n + 1, edges,
+            k + 1) == star, mut checks,
+            mut failures);
+        // P16: one more edge to choose
+        // from never raises the answer.
+        expect(min_cost(n,
+            with_extra_edge(n, edges), k)
+            <= star, mut checks,
+            mut failures);
+        // P17: scaling every weight by 3
+        // scales the answer by 3, and
+        // shifting every weight up by 5
+        // shifts a positive answer by 5
+        // and leaves a 0 answer at 0.
+        expect(min_cost(n,
+            scaled_edges(edges, 3), k)
+            == star * 3, mut checks,
+            mut failures);
+        let shifted_want = if star == 0 {
+            0
+        } else {
+            star + 5
+        };
+        expect(min_cost(n,
+            shifted_edges(edges, 5), k)
+            == shifted_want, mut checks,
+            mut failures);
+        // P18: the generated case is in
+        // the valid domain: connected,
+        // n in 1..9, at most 12 edges,
+        // weights in 1..10, k in 1..n.
+        expect(valid_case(n, edges, k),
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P20 (continued): the oracle and
+    // star checksums over the random
+    // cases agree, at the harness
+    // random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 961788792,
+        mut checks, mut failures);
+    // P21: answers 0 and positive,
+    // and k = 1 and k = n, all
+    // actually occur.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    expect(k_one > 0,
+        mut checks, mut failures);
+    expect(k_full > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

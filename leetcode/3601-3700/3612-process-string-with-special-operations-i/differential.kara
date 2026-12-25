@@ -1,0 +1,500 @@
+// LeetCode #3612: Process String
+// with Special Operations I --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery
+// of properties. The oracle shares
+// no mechanism with any arm: it
+// rebuilds a fresh Vec[char] from
+// scratch at every step -- copying
+// the current characters and
+// appending for a letter, copying
+// all but the last for '*', copying
+// the sequence twice for '#',
+// copying it backwards for '%' --
+// with no deque, no reversal flag,
+// no in-place reverse and no string
+// concatenation. Cases are 1000
+// random cases from the LCG (seed
+// 3612, the same generation as the
+// harness), the 200 big cases, the
+// structured harness cases,
+// operations-only strings, and an
+// exhaustive sweep of every string
+// over {a, b, *, #, %} of length
+// 1..6. The checksum folds each
+// oracle result as in the harness.
+
+fn process_str(s: ref String) -> String {
+    let mut d: VecDeque[char] =
+        VecDeque.new();
+    let mut rev = false;
+    for c in s.chars() {
+        if c == '*' {
+            if d.len() > 0 {
+                if rev {
+                    d.pop_front();
+                } else {
+                    d.pop_back();
+                }
+            }
+        } else if c == '#' {
+            if rev {
+                let mut e: VecDeque[char] =
+                    VecDeque.new();
+                e.extend(d.iter().rev()
+                    .map(|x| *x));
+                e.extend(e.clone());
+                d = e;
+                rev = false;
+            } else {
+                d.extend(d.clone());
+            }
+        } else if c == '%' {
+            rev = not rev;
+        } else if rev {
+            d.push_front(c);
+        } else {
+            d.push_back(c);
+        }
+    }
+    let out: String = if rev {
+        d.iter().rev().map(|x| *x)
+            .collect()
+    } else {
+        d.iter().map(|x| *x).collect()
+    };
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn process_str(s: ref String)
+            -> String {
+        let mut buf: Vec[char] = [];
+        for c in s.chars() {
+            if c == '*' {
+                if buf.len() > 0 {
+                    buf.pop();
+                }
+            } else if c == '#' {
+                buf.extend(buf.clone());
+            } else if c == '%' {
+                buf.reverse();
+            } else {
+                buf.push(c);
+            }
+        }
+        let out: String = buf.iter()
+            .map(|x| *x).collect();
+        out
+    }
+}
+
+fn process_str_brute(s: ref String)
+        -> String {
+    let mut result: String = "";
+    for c in s.chars() {
+        if c == '*' {
+            if result.len() > 0 {
+                result = result.substring(0,
+                    result.len() - 1);
+            }
+        } else if c == '#' {
+            result = result
+                + result.clone();
+        } else if c == '%' {
+            result = result.chars().rev()
+                .collect();
+        } else {
+            result = result + f"{c}";
+        }
+    }
+    result
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_result(check0: i64,
+        ans: ref String) -> i64 {
+    let mut check = fold(check0,
+        ans.len());
+    for c in ans.chars() {
+        check = fold(check, c as i64);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64,
+        len: i64, hash_cap: i64)
+        -> String {
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e', 'f', 'g', 'h',
+        'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't',
+        'u', 'v', 'w', 'x', 'y', 'z'];
+    let mut cs: Vec[char] = [];
+    let mut hashes: i64 = 0;
+    for _i in 0..len {
+        let d = next_random(mut seed);
+        let r = d % 32;
+        if r < 26 {
+            cs.push(alphabet[r]);
+        } else if r < 28 {
+            cs.push('*');
+        } else if r < 30 {
+            cs.push('%');
+        } else if hashes < hash_cap {
+            hashes += 1;
+            cs.push('#');
+        } else {
+            cs.push(alphabet[d % 26]);
+        }
+    }
+    let s: String = cs.iter()
+        .map(|c| *c).collect();
+    s
+}
+
+fn big_case(seed: mut ref i64) -> String {
+    gen_case(mut seed, 20, 7)
+}
+
+fn random_case(seed: mut ref i64)
+        -> String {
+    let len = 1 + next_random(mut seed)
+        % 12;
+    gen_case(mut seed, len, 4)
+}
+
+
+fn oracle(s: ref String) -> String {
+    let mut cur: Vec[char] = [];
+    for c in s.chars() {
+        let mut next: Vec[char] = [];
+        if c == '*' {
+            if cur.len() > 0 {
+                for i in 0..cur.len() - 1 {
+                    next.push(cur[i]);
+                }
+            }
+        } else if c == '#' {
+            for _copy in 0..2 {
+                for i in 0..cur.len() {
+                    next.push(cur[i]);
+                }
+            }
+        } else if c == '%' {
+            let mut i = cur.len() - 1;
+            while i >= 0 {
+                next.push(cur[i]);
+                i -= 1;
+            }
+        } else {
+            for i in 0..cur.len() {
+                next.push(cur[i]);
+            }
+            next.push(c);
+        }
+        cur = next;
+    }
+    let out: String = cur.iter()
+        .map(|x| *x).collect();
+    out
+}
+
+fn all_lowercase(ans: ref String) -> bool {
+    ans.chars().all(|c|
+        c.is_ascii_lowercase())
+}
+
+fn length_bound(s: ref String) -> i64 {
+    let mut letters: i64 = 0;
+    let mut hashes: i64 = 0;
+    for c in s.chars() {
+        if c == '#' {
+            hashes += 1;
+        } else if c != '*' and c != '%' {
+            letters += 1;
+        }
+    }
+    let mut bound = letters;
+    for _i in 0..hashes {
+        bound *= 2;
+    }
+    bound
+}
+
+fn valid_input(s: ref String) -> bool {
+    if s.len() < 1 or s.len() > 12 {
+        return false;
+    }
+    s.chars().all(|c|
+        c.is_ascii_lowercase()
+            or c == '*' or c == '#'
+            or c == '%')
+}
+
+fn reversed_str(ans: ref String) -> String {
+    let out: String = ans.chars().rev()
+        .collect();
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s);
+    expect(process_str(s) == want,
+        mut checks, mut failures);
+    expect(Solution.process_str(s)
+        == want, mut checks,
+        mut failures);
+    expect(process_str_brute(s) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(process_str("a#b%*") == "ba",
+        mut checks, mut failures);
+    expect(process_str("z*#") == "",
+        mut checks, mut failures);
+    // P13: operations alone, with no
+    // letter ever appended, stay empty.
+    let ops_only: Vec[String] = [
+        "*", "#", "%", "*#%", "%%##**",
+        "#%#%***",
+    ];
+    for i in 0..ops_only.len() {
+        expect(process_str(ops_only[i])
+            == "", mut checks,
+            mut failures);
+    }
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[String] = [
+        "a#b%*",
+        "z*#",
+        "a",
+        "*",
+        "#",
+        "%",
+        "***",
+        "abc",
+        "abc%",
+        "abc%%",
+        "abc*",
+        "abc**",
+        "ab#",
+        "ab##",
+        "ab#%",
+        "ab%#",
+        "a#b",
+        "ab%c",
+        "ab%*",
+        "ab%**c",
+        "*a",
+        "#a",
+        "%a#",
+        "abc#*",
+        "abc#%*",
+        "abcd%#*",
+        "a##",
+        "ab*c#",
+        "ab#cd%",
+        "xyz%*#",
+        "a*b*c",
+        "##%%**",
+        "ab%%#",
+        "abc%def",
+        "zz%*z",
+        "abcd%*%",
+        "a#b#c",
+        "ab#*%c"
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P17: the 200 big cases, star arm
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut seed = 3612;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let s = big_case(mut seed);
+        let want = oracle(s);
+        expect(process_str(s) == want,
+            mut checks, mut failures);
+        expect(want.len()
+            <= length_bound(s),
+            mut checks, mut failures);
+        big_fold = fold_result(big_fold,
+            want);
+    }
+    expect(big_fold == 452364309,
+        mut checks, mut failures);
+    // P18: exhaustive -- every string
+    // over {a, b, *, #, %} of length
+    // 1..6, all three arms against
+    // the oracle.
+    let alphabet5: Vec[char] = ['a', 'b',
+        '*', '#', '%'];
+    let mut pow5: i64 = 5;
+    for len in 1..7 {
+        for code in 0..pow5 {
+            let mut cs: Vec[char] = [];
+            let mut n = code;
+            for _i in 0..len {
+                cs.push(alphabet5[n % 5]);
+                n /= 5;
+            }
+            let s: String = cs.iter()
+                .map(|c| *c).collect();
+            let want = oracle(s);
+            expect(process_str(s) == want
+                and Solution
+                    .process_str(s)
+                    == want
+                and process_str_brute(s)
+                    == want,
+                mut checks,
+                mut failures);
+        }
+        pow5 *= 5;
+    }
+    let mut seed2 = 3612;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut empties: i64 = 0;
+    let mut nonempty: i64 = 0;
+    let mut long_results: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed2);
+        let want = oracle(s);
+        let star = process_str(s);
+        let sol = Solution.process_str(s);
+        let brute = process_str_brute(s);
+        if star.len() == 0 {
+            empties += 1;
+        } else {
+            nonempty += 1;
+        }
+        if star.len() >= 8 {
+            long_results += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the result is all
+        // lowercase letters.
+        expect(all_lowercase(star),
+            mut checks, mut failures);
+        // P7: the result is no longer
+        // than the letter count doubled
+        // once per '#'.
+        expect(star.len()
+            <= length_bound(s),
+            mut checks, mut failures);
+        // P8: appending "%%" changes
+        // nothing -- two reversals
+        // cancel.
+        expect(process_str(s.clone()
+                + "%%") == star,
+            mut checks, mut failures);
+        // P9: appending '#' duplicates
+        // the result.
+        expect(process_str(s.clone()
+                + "#")
+            == star.clone() + star.clone(),
+            mut checks, mut failures);
+        // P10: appending '%' reverses
+        // the result.
+        expect(process_str(s.clone()
+                + "%")
+            == reversed_str(star),
+            mut checks, mut failures);
+        // P11: appending '*' drops the
+        // last character, or stays
+        // empty.
+        let dropped: String =
+            if star.len() == 0 {
+                ""
+            } else {
+                star.substring(0,
+                    star.len() - 1)
+            };
+        expect(process_str(s.clone()
+                + "*") == dropped,
+            mut checks, mut failures);
+        // P12: appending a letter
+        // appends it.
+        expect(process_str(s.clone()
+                + "q")
+            == star.clone() + "q",
+            mut checks, mut failures);
+        // P14: the generated case is in
+        // the valid domain.
+        expect(valid_input(s),
+            mut checks, mut failures);
+        // P19: processing the result
+        // itself (letters only) returns
+        // it unchanged.
+        expect(process_str(star) == star,
+            mut checks, mut failures);
+        check_oracle = fold_result(
+            check_oracle, want);
+        check_star = fold_result(
+            check_star, star);
+    }
+    // P15: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 6987322,
+        mut checks, mut failures);
+    // P20: empty, nonempty and long
+    // (at least 8 characters) results
+    // all actually occur among the
+    // random cases.
+    expect(empties > 0,
+        mut checks, mut failures);
+    expect(nonempty > 0,
+        mut checks, mut failures);
+    expect(long_results > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

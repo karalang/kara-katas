@@ -1,0 +1,550 @@
+// LeetCode #3610: Minimum Number of
+// Primes to Sum to Target --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// loop order with the star arm: where
+// the star relaxes coin-outer (each
+// prime against every sum), the
+// oracle is sum-outer -- for each sum
+// s from 1 to n it tries every usable
+// prime p <= s against the already-
+// final dp[s - p] -- and it collects
+// its primes by trial division, not
+// by sieve. It is also neither the
+// Solution arm's BFS levels over
+// reachable sums nor the brute arm's
+// enumeration of multiset counts.
+// Cases are 1000 random cases from
+// the LCG (seed 3610, the same
+// generation as the harness), the 200
+// big cases, the structured harness
+// cases, an exhaustive sweep of n in
+// 1..30 and m in 1..10, and a
+// Goldbach sweep of the star arm at m
+// = 1000. The checksum folds each
+// oracle answer as in the harness.
+//
+
+fn min_primes(n: i64, m: i64) -> i64 {
+    let mut is_prime: Vec[bool] =
+        Vec.filled(n + 1, true);
+    is_prime[0] = false;
+    is_prime[1] = false;
+    let mut p: i64 = 2;
+    while p * p <= n {
+        if is_prime[p] {
+            let mut j = p * p;
+            while j <= n {
+                is_prime[j] = false;
+                j += p;
+            }
+        }
+        p += 1;
+    }
+    let inf: i64 = 1000000;
+    let mut dp: Vec[i64] =
+        Vec.filled(n + 1, inf);
+    dp[0] = 0;
+    let mut taken: i64 = 0;
+    let mut q: i64 = 2;
+    while q <= n and taken < m {
+        if is_prime[q] {
+            taken += 1;
+            for s in q..=n {
+                if dp[s - q] + 1 < dp[s] {
+                    dp[s] = dp[s - q] + 1;
+                }
+            }
+        }
+        q += 1;
+    }
+    if dp[n] >= inf {
+        return -1;
+    }
+    dp[n]
+}
+
+fn sol_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_primes(n: i64, m: i64) -> i64 {
+        let mut primes: Vec[i64] = [];
+        let mut cand: i64 = 2;
+        while primes.len() < m
+                and cand <= n {
+            if sol_is_prime(cand) {
+                primes.push(cand);
+            }
+            cand += 1;
+        }
+        let mut visited: Vec[bool] =
+            Vec.filled(n + 1, false);
+        visited[0] = true;
+        let mut frontier: Vec[i64] = [0];
+        let mut dist: i64 = 0;
+        while frontier.len() > 0 {
+            if frontier.contains(n) {
+                return dist;
+            }
+            let mut next: Vec[i64] = [];
+            for i in 0..frontier.len() {
+                let s = frontier[i];
+                for j in 0..primes.len() {
+                    let t = s + primes[j];
+                    if t <= n
+                            and not visited[t] {
+                        visited[t] = true;
+                        next.push(t);
+                    }
+                }
+            }
+            frontier = next;
+            dist += 1;
+        }
+        -1
+    }
+}
+
+fn brute_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn brute_rec(primes: ref Vec[i64],
+        idx: i64, rem: i64) -> i64 {
+    if rem == 0 {
+        return 0;
+    }
+    if idx >= primes.len() {
+        return 1000000;
+    }
+    let p = primes[idx];
+    let mut best: i64 = 1000000;
+    let mut k: i64 = 0;
+    while k * p <= rem {
+        let sub = brute_rec(primes,
+            idx + 1, rem - k * p);
+        if sub + k < best {
+            best = sub + k;
+        }
+        k += 1;
+    }
+    best
+}
+
+fn min_primes_brute(n: i64, m: i64) -> i64 {
+    let mut primes: Vec[i64] = [];
+    let mut cand: i64 = 2;
+    while primes.len() < m and cand <= n {
+        if brute_is_prime(cand) {
+            primes.push(cand);
+        }
+        cand += 1;
+    }
+    let ans = brute_rec(primes, 0, n);
+    if ans >= 1000000 {
+        return -1;
+    }
+    ans
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, i64) {
+    let n = 200
+        + next_random(mut seed) % 801;
+    let m = 1 + next_random(mut seed) % 2;
+    (n, m)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64) {
+    if next_random(mut seed) % 2 == 0 {
+        let n = 1
+            + next_random(mut seed) % 36;
+        let m = 1
+            + next_random(mut seed) % 12;
+        return (n, m);
+    }
+    let n = 1 + next_random(mut seed) % 120;
+    let m = 1 + next_random(mut seed) % 3;
+    (n, m)
+}
+
+fn oracle_is_prime(x: i64) -> bool {
+    if x < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= x {
+        if x % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn oracle_primes(n: i64, m: i64)
+        -> Vec[i64] {
+    let mut primes: Vec[i64] = [];
+    let mut cand: i64 = 2;
+    while primes.len() < m and cand <= n {
+        if oracle_is_prime(cand) {
+            primes.push(cand);
+        }
+        cand += 1;
+    }
+    primes
+}
+
+fn oracle(n: i64, m: i64) -> i64 {
+    let primes = oracle_primes(n, m);
+    let inf: i64 = 1000000;
+    let mut dp: Vec[i64] =
+        Vec.filled(n + 1, inf);
+    dp[0] = 0;
+    for s in 1..=n {
+        for j in 0..primes.len() {
+            let p = primes[j];
+            if p <= s
+                    and dp[s - p] + 1 < dp[s] {
+                dp[s] = dp[s - p] + 1;
+            }
+        }
+    }
+    if dp[n] >= inf {
+        return -1;
+    }
+    dp[n]
+}
+
+fn pi_count(n: i64) -> i64 {
+    let mut count: i64 = 0;
+    for cand in 2..=n {
+        if oracle_is_prime(cand) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn valid_case(n: i64, m: i64) -> bool {
+    n >= 1 and n <= 120
+        and m >= 1 and m <= 12
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64, m: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, m);
+    expect(min_primes(n, m) == want,
+        mut checks, mut failures);
+    expect(Solution.min_primes(n, m)
+        == want, mut checks,
+        mut failures);
+    expect(min_primes_brute(n, m)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(min_primes(10, 2) == 4,
+        mut checks, mut failures);
+    expect(min_primes(15, 5) == 3,
+        mut checks, mut failures);
+    expect(min_primes(7, 6) == 1,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[(i64, i64)] = [
+        (10, 2),
+        (15, 5),
+        (7, 6),
+        (1, 1),
+        (1, 1000),
+        (2, 1),
+        (3, 1),
+        (3, 2),
+        (4, 1),
+        (4, 2),
+        (5, 2),
+        (6, 1),
+        (6, 2),
+        (7, 2),
+        (8, 2),
+        (9, 2),
+        (11, 4),
+        (11, 5),
+        (13, 5),
+        (13, 6),
+        (27, 3),
+        (60, 4),
+        (59, 4),
+        (100, 3),
+        (1000, 1),
+        (999, 1),
+        (1000, 2),
+        (999, 2),
+        (2, 1000),
+        (17, 1),
+        (17, 7),
+    ];
+    for i in 0..cases.len() {
+        let c = cases[i];
+        check_case(c.0, c.1,
+            mut checks, mut failures);
+    }
+    // P17: the 200 big cases, star arm
+    // against the oracle, each answer
+    // -1 or a count up to 500, folding
+    // to the harness big checksum.
+    let mut seed = 3610;
+    let mut big_fold: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        let want = oracle(c.0, c.1);
+        expect(min_primes(c.0, c.1)
+            == want,
+            mut checks, mut failures);
+        expect(want == -1
+            or (want >= 1 and want <= 500),
+            mut checks, mut failures);
+        big_fold = fold(big_fold, want);
+    }
+    expect(big_fold == 772977397,
+        mut checks, mut failures);
+    // P18: exhaustive -- n in 1..30,
+    // m in 1..10, all three arms
+    // against the oracle.
+    for n in 1..=30 {
+        for m in 1..=10 {
+            let want = oracle(n, m);
+            expect(min_primes(n, m)
+                == want
+                and Solution
+                    .min_primes(n, m)
+                    == want
+                and min_primes_brute(n, m)
+                    == want,
+                mut checks,
+                mut failures);
+        }
+    }
+    // P20: Goldbach in range -- every
+    // even n in 4..200 is a sum of two
+    // primes, and not one prime, so
+    // at m = 1000 the answer is
+    // exactly 2.
+    let mut even_n: i64 = 4;
+    while even_n <= 200 {
+        expect(min_primes(even_n, 1000)
+            == 2,
+            mut checks, mut failures);
+        even_n += 2;
+    }
+    // P21: weak Goldbach in range --
+    // every odd n in 9..199 is a sum
+    // of at most three primes (n - 3
+    // is even and at least 6), so at
+    // m = 1000 the answer is 1, 2 or
+    // 3, and it is 1 exactly when n
+    // is prime.
+    let mut odd_n: i64 = 9;
+    while odd_n <= 199 {
+        let ans = min_primes(odd_n, 1000);
+        expect(ans >= 1 and ans <= 3
+            and (ans == 1)
+                == oracle_is_prime(odd_n),
+            mut checks, mut failures);
+        odd_n += 2;
+    }
+    let mut seed2 = 3610;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut neg: i64 = 0;
+    let mut ones: i64 = 0;
+    let mut big_ans: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        let n = c.0;
+        let m = c.1;
+        let want = oracle(n, m);
+        let star = min_primes(n, m);
+        let sol = Solution.min_primes(n, m);
+        let brute = min_primes_brute(n, m);
+        if star < 0 {
+            neg += 1;
+        } else if star == 1 {
+            ones += 1;
+        } else if star >= 3 {
+            big_ans += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is -1, or a
+        // count between the ceiling of
+        // n over the largest usable
+        // prime and n / 2 (every prime
+        // is at least 2); with no usable
+        // prime (n = 1) it is -1.
+        let primes = oracle_primes(n, m);
+        let mut bounded = star == -1;
+        if primes.len() > 0 {
+            let pmax =
+                primes[primes.len() - 1];
+            let low = (n + pmax - 1) / pmax;
+            bounded = star == -1
+                or (star >= low
+                    and 2 * star <= n);
+        }
+        expect(bounded,
+            mut checks, mut failures);
+        // P7: one more prime to choose
+        // from never hurts -- a reachable
+        // case stays reachable with no
+        // larger count, and an
+        // unreachable case at m + 1 was
+        // already unreachable at m.
+        let next_ans = min_primes(n, m + 1);
+        expect(star == -1
+            or (next_ans >= 0
+                and next_ans <= star),
+            mut checks, mut failures);
+        expect(next_ans >= 0 or star == -1,
+            mut checks, mut failures);
+        // P8: m saturates at pi(n) --
+        // every prime up to n is among
+        // the first pi(n) primes, so
+        // m = 1000 answers as m = pi(n)
+        // does (m = 1 when pi(n) = 0).
+        let pi = pi_count(n);
+        let sat_m = if pi > 0 { pi } else { 1 };
+        expect(min_primes(n, 1000)
+            == min_primes(n, sat_m),
+            mut checks, mut failures);
+        // P9: the answer is 1 exactly
+        // when n is itself prime and
+        // among the first m primes.
+        expect((star == 1)
+            == (oracle_is_prime(n)
+                and pi <= m),
+            mut checks, mut failures);
+        // P10: with only the prime 2
+        // available the answer is n / 2
+        // for even n and -1 for odd n.
+        let only_two = if n % 2 == 0 {
+            n / 2
+        } else {
+            -1
+        };
+        expect(min_primes(n, 1) == only_two,
+            mut checks, mut failures);
+        // P11: with primes {2, 3} every
+        // n except 1 is reachable.
+        expect((min_primes(n, 2) == -1)
+            == (n == 1),
+            mut checks, mut failures);
+        // P12: adding a 2 to a solution
+        // for n - 2 bounds the answer
+        // for n.
+        let mut prev: i64 = -1;
+        if n >= 3 {
+            prev = min_primes(n - 2, m);
+        }
+        expect(prev < 0
+            or (star >= 0
+                and star <= prev + 1),
+            mut checks, mut failures);
+        // P13: doubling n at most doubles
+        // the count, when reachable.
+        expect(star < 0
+            or (min_primes(2 * n, m) >= 0
+                and min_primes(2 * n, m)
+                    <= 2 * star),
+            mut checks, mut failures);
+        // P14: the generated case is in
+        // the valid domain.
+        expect(valid_case(n, m),
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star,
+            star);
+    }
+    // P15: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 50692115,
+        mut checks, mut failures);
+    // P19: answers -1, 1 and at least
+    // 3 all actually occur among the
+    // random cases.
+    expect(neg > 0,
+        mut checks, mut failures);
+    expect(ones > 0,
+        mut checks, mut failures);
+    expect(big_ans > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

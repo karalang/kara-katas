@@ -1,0 +1,366 @@
+// LeetCode #3613: Minimize
+// Maximum Component Cost -- the
+// Solution template's arm, by
+// binary search on the answer
+// instead of the star arm's
+// Kruskal scan. An undirected
+// connected graph has n nodes
+// 0..n-1 and edges [u, v, w].
+// Remove edges so at most k
+// connected components remain; a
+// component's cost is the
+// maximum edge weight inside it
+// (0 for an isolated node).
+// Return the smallest possible
+// value of the maximum component
+// cost.
+//
+// For a threshold T, keeping
+// only edges of weight at most T
+// gives every component cost at
+// most T, and any kept set whose
+// maximum component cost is at
+// most T is a subset of those
+// edges, so it has at least as
+// many components. Hence T is
+// achievable exactly when the
+// graph of edges with weight at
+// most T already has at most k
+// components. That predicate is
+// monotone in T -- raising T
+// only adds edges, so components
+// merge but never split -- and
+// it holds at the largest edge
+// weight, where the whole
+// connected graph survives.
+// Binary-search the smallest
+// such T in [0, max weight],
+// counting components at each
+// step by depth-first search
+// over an adjacency list built
+// once, following only edges of
+// weight at most T and stopping
+// as soon as the count passes k.
+// O((n + m) log max weight)
+// time, O(n + m) space. Outside
+// the constraints every arm
+// agrees: k below 1 is treated
+// as 1, k >= n answers 0, self-
+// loops and edges with an
+// endpoint outside 0..n-1 are
+// ignored, and a disconnected
+// graph that cannot reach k
+// components answers its largest
+// edge weight (0 when it has
+// none) -- the binary search
+// never sees the predicate hold
+// and keeps its initial answer.
+
+fn sol_components(
+        adj: ref Vec[Vec[(i64, i64)]],
+        n: i64, t: i64,
+        target: i64) -> i64 {
+    let mut seen: Vec[bool] =
+        Vec.filled(n, false);
+    let mut comps: i64 = 0;
+    for s in 0..n {
+        if seen[s] {
+            continue;
+        }
+        comps += 1;
+        if comps > target {
+            return comps;
+        }
+        seen[s] = true;
+        let mut stack: Vec[i64] = [s];
+        while stack.len() > 0 {
+            let x = stack[stack.len() - 1];
+            stack.pop();
+            for e in 0..adj[x].len() {
+                let y = adj[x][e].0;
+                if adj[x][e].1 <= t
+                        and not seen[y] {
+                    seen[y] = true;
+                    stack.push(y);
+                }
+            }
+        }
+    }
+    comps
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(n: i64,
+            edges: ref Vec[Vec[i64]],
+            k: i64) -> i64 {
+        if n <= 0 or k >= n {
+            return 0;
+        }
+        let target = if k < 1 { 1 }
+            else { k };
+        let mut adj: Vec[Vec[(i64,
+                i64)]] = [];
+        for _i in 0..n {
+            adj.push([]);
+        }
+        let mut max_w: i64 = 0;
+        for i in 0..edges.len() {
+            let u = edges[i][0];
+            let v = edges[i][1];
+            let w = edges[i][2];
+            if u >= 0 and u < n
+                    and v >= 0 and v < n
+                    and u != v {
+                adj[u].push((v, w));
+                adj[v].push((u, w));
+                if w > max_w {
+                    max_w = w;
+                }
+            }
+        }
+        let mut lo: i64 = 0;
+        let mut hi = max_w;
+        let mut ans = max_w;
+        while lo <= hi {
+            let mid = lo + (hi - lo) / 2;
+            if sol_components(adj, n,
+                    mid, target)
+                    <= target {
+                ans = mid;
+                hi = mid - 1;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------ The
+// first two cases are the
+// examples in the README: the
+// 5-node graph at k = 2 (4: the
+// edges of weight 2 and 3 alone
+// leave 3 components, so a third
+// edge must stay and the
+// cheapest third edge is the
+// weight-4 one), and the path of
+// three weight-5 edges at k = 1
+// (5). Then extras: a lone node
+// (0), a single edge at k = 2
+// and k = 1 (0 and 7), a
+// triangle of weights 1, 100, 50
+// at k = 2 and k = 1 (1 and 50:
+// the weight-100 edge is never
+// kept), a triangle of weight 5
+// throughout at k = 2 and k = 3
+// (5 and 0), a path of weights
+// 1, 2, 3 at k = 2, 3, 4, 1 (2,
+// 1, 0, 3), a star with arms 5,
+// 4, 3, 2 at k = 3, 2, 5 (3, 4,
+// 0), a 4-cycle of weight 4 with
+// a diagonal of weight 9 at k =
+// 2 and k = 1 (4 and 4), a path
+// at the weight ceiling, 1000000
+// and 999999, at k = 2 and k = 1
+// (999999 and 1000000), two
+// triangles of weights 8 and 2
+// joined by a bridge of weight 5
+// at k = 2, 3, 4, 6 (8, 5, 2,
+// 0), parallel edges of weights
+// 3 and 9 at k = 1 (3: keep the
+// cheaper), the example graph
+// again at k = 1, 3, 5 (6, 3,
+// 0), a path of weight 7
+// throughout at k = 2 and k = 4
+// (7 and 0), a triangle of
+// weight 2 throughout at k = 2
+// (2), and a path alternating 10
+// and 1 at k = 3 and k = 5 (10
+// and 1). Answers are printed
+// space-separated on the first
+// line. Then a big case: 200
+// connected graphs on 9 nodes
+// from the LCG (seed 3613) -- a
+// random spanning tree (node i
+// joined to a uniform earlier
+// node) plus 0..4 extra edges
+// between uniform endpoints,
+// weights uniform in 1..1000000,
+// k uniform in 1..9. And 1000
+// random cases from the LCG
+// (seed 3613): the same
+// construction with n uniform in
+// 1..9 and weights uniform in
+// 1..10, so equal weights are
+// common and answers 0 (k = n),
+// positive, and at the largest
+// edge weight all recur. The
+// graphs stay small -- at most
+// 12 edges -- so the brute arm's
+// subset enumeration is at most
+// 4096 subsets a case. Every
+// checksum folds an answer as
+// check = (check * 131 + ans +
+// 1) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64, n: i64,
+        wmod: i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let parent =
+            next_random(mut seed) % i;
+        let w = 1
+            + next_random(mut seed) % wmod;
+        edges.push([i, parent, w]);
+    }
+    let extra = next_random(mut seed) % 5;
+    for _e in 0..extra {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        let w = 1
+            + next_random(mut seed) % wmod;
+        if u != v {
+            edges.push([u, v, w]);
+        }
+    }
+    let k = 1 + next_random(mut seed) % n;
+    (n, edges, k)
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    gen_case(mut seed, 9, 1000000)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    gen_case(mut seed, n, 10)
+}
+
+fn main() {
+    let cases: Vec[(i64,
+            Vec[Vec[i64]], i64)] = [
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            2),
+        (4, [[0, 1, 5], [1, 2, 5],
+            [2, 3, 5]], 1),
+        (1, [], 1),
+        (2, [[0, 1, 7]], 2),
+        (2, [[0, 1, 7]], 1),
+        (3, [[0, 1, 1], [1, 2, 100],
+            [0, 2, 50]], 2),
+        (3, [[0, 1, 1], [1, 2, 100],
+            [0, 2, 50]], 1),
+        (3, [[0, 1, 5], [1, 2, 5],
+            [0, 2, 5]], 2),
+        (3, [[0, 1, 5], [1, 2, 5],
+            [0, 2, 5]], 3),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 2),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 3),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 4),
+        (4, [[0, 1, 1], [1, 2, 2],
+            [2, 3, 3]], 1),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]],
+            3),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]],
+            2),
+        (5, [[0, 1, 5], [0, 2, 4],
+            [0, 3, 3], [0, 4, 2]],
+            5),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 2),
+        (4, [[0, 1, 4], [1, 2, 4],
+            [2, 3, 4], [3, 0, 4],
+            [0, 2, 9]], 1),
+        (3, [[0, 1, 1000000], [1, 2,
+            999999]], 2),
+        (3, [[0, 1, 1000000], [1, 2,
+            999999]], 1),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 2),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 3),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 4),
+        (6, [[0, 1, 8], [1, 2, 8],
+            [0, 2, 8], [3, 4, 2],
+            [4, 5, 2], [3, 5, 2],
+            [2, 3, 5]], 6),
+        (2, [[0, 1, 3], [0, 1, 9]],
+            1),
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            1),
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            3),
+        (5, [[0, 1, 4], [1, 2, 3],
+            [1, 3, 2], [3, 4, 6]],
+            5),
+        (4, [[0, 1, 7], [1, 2, 7],
+            [2, 3, 7]], 2),
+        (4, [[0, 1, 7], [1, 2, 7],
+            [2, 3, 7]], 4),
+        (3, [[0, 1, 2], [1, 2, 2],
+            [0, 2, 2]], 2),
+        (6, [[0, 1, 10], [1, 2, 1],
+            [2, 3, 10], [3, 4, 1],
+            [4, 5, 10]], 3),
+        (6, [[0, 1, 10], [1, 2, 1],
+            [2, 3, 10], [3, 4, 1],
+            [4, 5, 10]], 5),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.min_cost(cases[i].0,
+            cases[i].1, cases[i].2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3613;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold(big, Solution.min_cost(c.0,
+            c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3613;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        check = fold(check,
+            Solution.min_cost(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
