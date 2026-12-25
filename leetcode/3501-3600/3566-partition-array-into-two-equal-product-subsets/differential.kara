@@ -1,0 +1,601 @@
+// LeetCode #3566: Partition Array into
+// Two Equal Product Subsets --
+// differential test of the three arms
+// against an independent oracle, with
+// thirteen more properties. The oracle
+// uses neither assignment recursion nor
+// mask enumeration: it is subset-
+// product-set dynamic programming plus
+// total-product reasoning. A partition
+// exists exactly when the total product
+// is target squared and some subset has
+// product target -- the complement of
+// such a subset then has product target
+// too, and it is nonempty and proper
+// because with at least two elements
+// and total product target squared, a
+// subset of product target can be
+// neither empty (product 1, forcing
+// target 1 and total 1, impossible for
+// distinct positives with n >= 2 unless
+// the subset is a genuine [1] with a
+// [1] complement) nor the whole array
+// unless target is 1, the same case.
+// The total product is computed in i128
+// (at most 10^24 under the constraints)
+// and compared with target squared in
+// i128. The subset products are a
+// Set[i64] grown element by element,
+// keeping only products that divide
+// target (hence at most target, so
+// multiplying by an element of at most
+// 100 stays inside i64 for target up to
+// 10^15); each step iterates a snapshot
+// Vec collected from the set so
+// insertions do not disturb the
+// iteration. Cases are 1000 random
+// cases from the LCG (seed 3566),
+// generated exactly as in the arms'
+// harness (constructive, near-miss and
+// unstructured modes), plus an
+// exhaustive sweep of every subset of
+// [1, 2, 3, 4, 5, 6, 8, 10] of size at
+// least 3 at nine targets, and the
+// structured harness cases, each
+// checked on all three arms.
+
+// ---- check_equal_partitions.kara ----
+// LeetCode #3566: Partition Array into
+// Two Equal Product Subsets -- the star
+// arm: recursive depth-first
+// assignment. Elements are taken in
+// array order and each is assigned to
+// side A first, then side B, carrying
+// both running products and both
+// element counts. The only pruning is
+// the product bound: a side whose
+// product would exceed target can never
+// come back down (every element is
+// positive), so that assignment is
+// skipped, tested as prod <= target / x
+// before multiplying so no intermediate
+// overflows however large target is. At
+// the leaf both products must equal
+// target and both counts must be
+// positive -- the counts matter when a
+// side is exactly [1], whose product
+// equals the empty product. Worst case
+// is 2^n leaves, n <= 12 in the
+// statement; the bound cuts most
+// branches once a side's product passes
+// target. Fewer than two elements or a
+// target below 1 answer false, as
+// generalities outside the constraints.
+
+fn a0_assign(nums: ref Vec[i64], target: i64,
+        i: i64, prod_a: i64, prod_b: i64,
+        count_a: i64, count_b: i64) -> bool {
+    if i == nums.len() {
+        return prod_a == target
+            and prod_b == target
+            and count_a > 0 and count_b > 0;
+    }
+    let x = nums[i];
+    if prod_a <= target / x {
+        if a0_assign(nums, target, i + 1,
+                prod_a * x, prod_b,
+                count_a + 1, count_b) {
+            return true;
+        }
+    }
+    if prod_b <= target / x {
+        if a0_assign(nums, target, i + 1,
+                prod_a, prod_b * x,
+                count_a, count_b + 1) {
+            return true;
+        }
+    }
+    false
+}
+
+fn a0_check_equal_partitions(
+        nums: ref Vec[i64], target: i64)
+        -> bool {
+    if nums.len() < 2 or target < 1 {
+        return false;
+    }
+    a0_assign(nums, target, 0, 1, 1, 0, 0)
+}
+
+// ---- check_equal_partitions_solution.kara ----
+// LeetCode #3566: Partition Array into
+// Two Equal Product Subsets -- the
+// Solution arm: subset-mask
+// enumeration. Every mask from 1 to 2^n
+// - 2 names a nonempty proper subset
+// (side A) and its complement (side B);
+// both products are computed in full
+// and compared with target. There is no
+// recursion and no pruning: all 2^n - 2
+// masks are enumerated until one
+// matches. Products are i128, because
+// twelve elements of at most 100
+// multiply to at most 10^24, past i64
+// but well inside i128, so the literal
+// products need no capping. Fewer than
+// two elements or a target below 1
+// answer false, as generalities outside
+// the constraints.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn check_equal_partitions(
+            nums: ref Vec[i64], target: i64)
+            -> bool {
+        if nums.len() < 2 or target < 1 {
+            return false;
+        }
+        let n = nums.len();
+        let want: i128 = target;
+        for mask in 1..((1 << n) - 1) {
+            let mut prod_a: i128 = 1;
+            let mut prod_b: i128 = 1;
+            for i in 0..n {
+                if mask & (1 << i) != 0 {
+                    prod_a *= nums[i];
+                } else {
+                    prod_b *= nums[i];
+                }
+            }
+            if prod_a == want
+                    and prod_b == want {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+// ---- check_equal_partitions_brute.kara ----
+// LeetCode #3566: Partition Array into
+// Two Equal Product Subsets -- the
+// brute arm: the statement literally. A
+// recursion assigns every element to
+// side A or side B in array order with
+// no pruning of any kind -- branches
+// whose product already exceeds target
+// are still explored to the leaf -- and
+// only a complete assignment is
+// checked: both products equal to
+// target and both sides nonempty.
+// Products are i128 so the literal
+// products (at most 10^24 under the
+// constraints) never overflow. This
+// enumerates all 2^n assignments
+// wholesale, which n <= 12 keeps cheap.
+// Fewer than two elements or a target
+// below 1 answer false, as generalities
+// outside the constraints.
+
+fn a2_assign_all(nums: ref Vec[i64], i: i64,
+        prod_a: i128, prod_b: i128,
+        count_a: i64, count_b: i64,
+        target: i128) -> bool {
+    if i == nums.len() {
+        return prod_a == target
+            and prod_b == target
+            and count_a > 0 and count_b > 0;
+    }
+    let x: i128 = nums[i];
+    if a2_assign_all(nums, i + 1, prod_a * x,
+            prod_b, count_a + 1, count_b,
+            target) {
+        return true;
+    }
+    a2_assign_all(nums, i + 1, prod_a,
+        prod_b * x, count_a, count_b + 1,
+        target)
+}
+
+fn a2_check_equal_partitions_brute(
+        nums: ref Vec[i64], target: i64)
+        -> bool {
+    if nums.len() < 2 or target < 1 {
+        return false;
+    }
+    a2_assign_all(nums, 0, 1, 1, 0, 0,
+        target)
+}
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    (check * 131 + (got as i64) + 1)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn distinct_from(nums: ref Vec[i64],
+        elems: ref Vec[i64]) -> bool {
+    for i in 0..elems.len() {
+        if elems[i] > 100 {
+            return false;
+        }
+        for j in 0..elems.len() {
+            if i < j and elems[i] == elems[j] {
+                return false;
+            }
+        }
+        if nums.contains(elems[i]) {
+            return false;
+        }
+    }
+    true
+}
+
+fn constructed_case(seed: mut ref i64,
+        n: i64) -> (Vec[i64], i64) {
+    let mut nums: Vec[i64] = [];
+    let mut target: i64 = 1;
+    let mut rem = n;
+    while rem > 0 {
+        if rem == 5 {
+            nums.push(1);
+            rem -= 1;
+            continue;
+        }
+        let size = if rem == 3 or rem == 6 {
+            3
+        } else if rem == 4 {
+            4
+        } else if next_random(mut seed) % 2
+                == 0 {
+            3
+        } else {
+            4
+        };
+        let mut elems: Vec[i64] = [];
+        let mut factor: i64 = 1;
+        let mut ok = false;
+        while not ok {
+            if size == 3 {
+                let x = 2
+                    + next_random(mut seed) % 11;
+                let y = 2
+                    + next_random(mut seed) % 11;
+                elems = [x * y, x, y];
+                factor = x * y;
+            } else {
+                let a = 2
+                    + next_random(mut seed) % 11;
+                let b = 2
+                    + next_random(mut seed) % 11;
+                let c = 2
+                    + next_random(mut seed) % 5;
+                elems = [a, b * c, b, a * c];
+                factor = a * b * c;
+            }
+            ok = distinct_from(nums, elems);
+        }
+        for i in 0..elems.len() {
+            nums.push(elems[i]);
+        }
+        target *= factor;
+        rem -= size;
+    }
+    let mut i = nums.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = nums[i];
+        nums[i] = nums[j];
+        nums[j] = tmp;
+        i -= 1;
+    }
+    (nums, target)
+}
+
+fn make_case(seed: mut ref i64, n: i64)
+        -> (Vec[i64], i64) {
+    let mode = next_random(mut seed) % 3;
+    if mode == 2 {
+        let mut nums: Vec[i64] = [];
+        while nums.len() < n {
+            let v = 1
+                + next_random(mut seed) % 100;
+            if not nums.contains(v) {
+                nums.push(v);
+            }
+        }
+        return (nums,
+            1 + next_random(mut seed) % 100000);
+    }
+    let (nums, target) =
+        constructed_case(mut seed, n);
+    if mode == 1 {
+        (nums, target + 1)
+    } else {
+        (nums, target)
+    }
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 3 + next_random(mut seed) % 10;
+    make_case(mut seed, n)
+}
+
+// ---- oracle and helpers ----
+
+fn total_is_target_squared(
+        nums: ref Vec[i64], target: i64)
+        -> bool {
+    let mut total: i128 = 1;
+    for i in 0..nums.len() {
+        total *= nums[i];
+    }
+    let want: i128 = target;
+    total == want * want
+}
+
+fn oracle(nums: ref Vec[i64], target: i64)
+        -> bool {
+    if nums.len() < 2 or target < 1 {
+        return false;
+    }
+    if not total_is_target_squared(nums,
+            target) {
+        return false;
+    }
+    let mut reachable: Set[i64] = Set.new();
+    reachable.insert(1);
+    for i in 0..nums.len() {
+        let snapshot: Vec[i64] =
+            reachable.iter().collect();
+        for j in 0..snapshot.len() {
+            let p = snapshot[j] * nums[i];
+            if p <= target and target % p == 0 {
+                reachable.insert(p);
+            }
+        }
+    }
+    reachable.contains(target)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn reversed(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len();
+    while i > 0 {
+        i -= 1;
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn rotated(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..nums.len() {
+        out.push(nums[i]);
+    }
+    out.push(nums[0]);
+    out
+}
+
+fn without_one(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if nums[i] != 1 {
+            out.push(nums[i]);
+        }
+    }
+    out
+}
+
+fn check_case(t: mut ref Tally,
+        nums: ref Vec[i64], target: i64) {
+    let exists = oracle(nums, target);
+    let r0 = a0_check_equal_partitions(nums,
+        target);
+    let r1 = Solution1.check_equal_partitions(
+        nums, target);
+    let r2 = a2_check_equal_partitions_brute(
+        nums, target);
+    // P1 every arm agrees with the
+    // subset-product-set oracle.
+    t.yes(r0 == exists);
+    t.yes(r1 == exists);
+    t.yes(r2 == exists);
+    // P2 the arms agree with each other.
+    t.yes(r0 == r1);
+    t.yes(r0 == r2);
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every subset
+    // of [1, 2, 3, 4, 5, 6, 8, 10] of
+    // size at least 3, at nine targets,
+    // plus the structured harness cases,
+    // each on all three arms against the
+    // oracle (check_case).
+    let pool: Vec[i64] =
+        [1, 2, 3, 4, 5, 6, 8, 10];
+    let targets: Vec[i64] =
+        [1, 2, 3, 4, 6, 8, 12, 24, 60];
+    for mask in 0..256 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..8 {
+            if mask & (1 << i) != 0 {
+                nums.push(pool[i]);
+            }
+        }
+        if nums.len() >= 3 {
+            for j in 0..targets.len() {
+                check_case(mut t, nums,
+                    targets[j]);
+            }
+        }
+    }
+    let structured: Vec[(Vec[i64], i64)] = [
+        ([3, 1, 6, 8, 4], 24),
+        ([2, 5, 3, 7], 15),
+        ([1, 2, 3, 6], 6),
+        ([2, 3, 7, 42], 42),
+        ([2, 3, 7, 41], 42),
+        ([8, 9, 6, 12], 72),
+        ([8, 9, 6, 13], 72),
+        ([2, 4, 8, 16], 32),
+        ([3, 9, 27, 81], 243),
+        ([100, 99, 98, 97], 9900),
+        ([1, 100, 2, 50], 100),
+        ([1, 2, 4, 8, 16, 32], 256),
+        ([7, 11, 13, 17], 77),
+        ([6, 35, 10, 21], 210),
+        ([6, 35, 10, 22], 210),
+        ([1, 3, 5, 15], 15),
+        ([2, 6, 3, 4], 12),
+        ([1, 2, 3], 1),
+        ([2, 3, 6], 6),
+        ([2, 3, 7], 6),
+    ];
+    for i in 0..structured.len() {
+        check_case(mut t, structured[i].0,
+            structured[i].1);
+    }
+    let mut seed = 3566;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, target) =
+            random_case(mut seed);
+        let exists = oracle(nums, target);
+        let r0 = a0_check_equal_partitions(
+            nums, target);
+        check_case(mut t, nums, target);
+        // P3 the two examples, on the star
+        // arm.
+        let ex1: Vec[i64] = [3, 1, 6, 8, 4];
+        let ex2: Vec[i64] = [2, 5, 3, 7];
+        t.yes(a0_check_equal_partitions(
+            ex1, 24));
+        t.yes(not a0_check_equal_partitions(
+            ex2, 15));
+        // P4 reversing the array preserves
+        // the answer, by oracle and by the
+        // star arm.
+        let flipped = reversed(nums);
+        t.yes(oracle(flipped, target)
+            == exists);
+        t.yes(a0_check_equal_partitions(
+            flipped, target) == r0);
+        // P5 rotating the array preserves
+        // the answer.
+        t.yes(a0_check_equal_partitions(
+            rotated(nums), target) == r0);
+        // P6 appending a 1 (when absent)
+        // preserves the answer: the 1 joins
+        // either side without changing its
+        // product, and a side that was
+        // exactly [1] would force target 1
+        // and total product 1, impossible
+        // here.
+        if nums.contains(1) {
+            t.yes(true);
+        } else {
+            let mut with_one = nums.clone();
+            with_one.push(1);
+            t.yes(a0_check_equal_partitions(
+                with_one, target) == r0);
+        }
+        // P7 multiplying target by 101, a
+        // prime above every element, is
+        // always false: no side product of
+        // elements at most 100 has a prime
+        // factor 101.
+        t.yes(not a0_check_equal_partitions(
+            nums, target * 101));
+        // P8 if some element does not
+        // divide target, the answer is
+        // false: that element's side has
+        // product target.
+        let mut all_divide = true;
+        for i in 0..nums.len() {
+            if target % nums[i] != 0 {
+                all_divide = false;
+            }
+        }
+        t.yes(all_divide or not r0);
+        // P9 if the total product is not
+        // target squared, the answer is
+        // false.
+        t.yes(total_is_target_squared(nums,
+            target) or not r0);
+        // P10 target 1 is always false for
+        // distinct positives with n >= 3:
+        // each side of product 1 could hold
+        // only the single 1.
+        t.yes(not a0_check_equal_partitions(
+            nums, 1));
+        // P11 the generated case is in the
+        // valid domain: n in 3..12,
+        // distinct values in 1..100, target
+        // in 1..10^15.
+        let mut domain = nums.len() >= 3
+            and nums.len() <= 12
+            and target >= 1
+            and target <= 1000000000000000;
+        for i in 0..nums.len() {
+            if nums[i] < 1 or nums[i] > 100 {
+                domain = false;
+            }
+            for j in 0..nums.len() {
+                if i < j
+                        and nums[i] == nums[j] {
+                    domain = false;
+                }
+            }
+        }
+        t.yes(domain);
+        // P12 a true answer at target is
+        // false at twice the target: the
+        // total product is fixed at target
+        // squared.
+        if r0 {
+            t.yes(not a0_check_equal_partitions(
+                nums, target * 2));
+        } else {
+            t.yes(true);
+        }
+        // P13 sorting the array preserves
+        // the answer.
+        let mut sorted = nums.clone();
+        sorted.sort();
+        t.yes(a0_check_equal_partitions(
+            sorted, target) == r0);
+        // P14 removing a 1 (when present)
+        // preserves the answer, the
+        // converse of P6.
+        if nums.contains(1) {
+            t.yes(a0_check_equal_partitions(
+                without_one(nums), target)
+                == r0);
+        } else {
+            t.yes(true);
+        }
+        check = fold_check(check, exists);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

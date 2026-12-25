@@ -1,0 +1,219 @@
+// LeetCode #3567: Minimum Absolute
+// Difference in Sliding Submatrix --
+// the brute arm: the statement
+// literally. For each k x k
+// submatrix, every pair of cells in
+// the window is compared in turn;
+// pairs with equal values are skipped
+// (the difference must be between
+// distinct values) and the smallest
+// absolute difference over the rest
+// is the answer, staying 0 when no
+// distinct pair exists, which is
+// exactly the all-equal window. No
+// sorting, no set, no adjacency
+// argument, and no early exit even at
+// a difference of 1: every pair is
+// examined whatever has been seen.
+// O((m-k+1)*(n-k+1)*(k*k)^2) time,
+// O(1) extra space beyond the answer;
+// answers reach 200000, inside i64.
+
+fn min_abs_diff_brute(grid: ref Vec[Vec[i64]], k: i64)
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ans: Vec[Vec[i64]] = [];
+    for i in 0..m - k + 1 {
+        let mut row: Vec[i64] = [];
+        for j in 0..n - k + 1 {
+            let mut best: i64 = 0;
+            for a in 0..k * k {
+                for b in a + 1..k * k {
+                    let va = grid[i + a / k]
+                        [j + a % k];
+                    let vb = grid[i + b / k]
+                        [j + b % k];
+                    if va != vb {
+                        let mut d = va - vb;
+                        if d < 0 {
+                            d = 0 - d;
+                        }
+                        if best == 0 or d < best {
+                            best = d;
+                        }
+                    }
+                }
+            }
+            row.push(best);
+        }
+        ans.push(row);
+    }
+    ans
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples, then extras: an
+// all-equal 2x2 window, a single
+// cell, the value extremes -100000
+// and 100000 in one window (answer
+// 200000), k = 1 across a row and
+// down a column (every window one
+// cell, all zeros), a 3x3 of 0..8 at
+// k = 3 and at k = 2, duplicates
+// beside far values, a closest pair
+// straddling the middle of the sorted
+// order, a negative cluster beside a
+// positive one, a lone 4 among 3s, an
+// all-equal 3x3 at k = 3, columns a
+// decade apart, a 2x4 and its 4x2
+// transpose shape at k = 2, k = 2 on
+// a 2x3, a closest pair across the
+// diagonal, and a repeated -3/7
+// column pair, in order, answers
+// flattened row by row: 2 0 0 1 2 0 0
+// 200000 0 0 0 0 0 0 0 1 1 1 1 1 1 1
+// 2 1 1 1 0 1 2 1 5 2 1 5 1 1 1 10.
+// Then a big case (below) and 1000
+// random cases from the LCG (seed
+// 3567). Every answer cell folds into
+// the checksums in row-major order:
+// check = (check * 131 + got) %
+// 1000000007.
+
+fn fold_grid(check: i64,
+        ans: ref Vec[Vec[i64]]) -> i64 {
+    let mut c = check;
+    for i in 0..ans.len() {
+        for j in 0..ans[i].len() {
+            c = (c * 131 + ans[i][j])
+                % 1000000007;
+        }
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One random case: m and n in 2..=8
+// drawn first, then k in 2..=min(m,
+// n) (k = 1 is covered by the
+// examples and extras above, and
+// keeping k >= 2 keeps the random
+// answers from being mostly the
+// trivial all-zero row), then m * n
+// entries in row-major order, each
+// -10..=10, so duplicates are common
+// and gaps of 1, larger gaps, and the
+// odd all-equal window all occur (1
+// zero cell among the 8528 answer
+// cells).
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let m = 2 + next_random(mut seed) % 7;
+    let n = 2 + next_random(mut seed) % 7;
+    let mut mn = m;
+    if n < mn {
+        mn = n;
+    }
+    let k = 2 + next_random(mut seed) % (mn - 1);
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(
+                next_random(mut seed) % 21 - 10);
+        }
+        grid.push(row);
+    }
+    (grid, k)
+}
+
+// The big case: 12 grids of 30x30
+// (the constraint maximum) at k = 6,
+// entries -1000..=1000 from the LCG
+// (seed 1234567, one stream across
+// all 12), sparse enough that the
+// closest pair in a 36-cell window is
+// usually a few apart rather than
+// always 1. Large enough that the
+// brute arm compares all 630 pairs in
+// each of 625 windows per grid, small
+// enough for it to finish.
+fn big_grid(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..30 {
+        let mut row: Vec[i64] = [];
+        for _j in 0..30 {
+            row.push(
+                next_random(mut seed) % 2001 - 1000);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 8], [3, -2]],
+        [[3, -1]],
+        [[1, -2, 3], [2, 3, 5]],
+        [[5, 5], [5, 5]],
+        [[7]],
+        [[-100000, 100000],
+            [100000, -100000]],
+        [[1, 2, 4, 8]],
+        [[10], [0], [-10]],
+        [[0, 3, 6], [1, 4, 7], [2, 5, 8]],
+        [[0, 3, 6], [1, 4, 7], [2, 5, 8]],
+        [[1, 1, 10], [2, 2, 20]],
+        [[0, 100], [49, 51]],
+        [[-5, -4], [100, 101]],
+        [[3, 3, 3], [3, 4, 3]],
+        [[4, 4, 4], [4, 4, 4], [4, 4, 4]],
+        [[1, 10, 20], [2, 11, 21],
+            [3, 12, 22]],
+        [[0, 5, 9, 20], [3, 8, 14, 25]],
+        [[0, 3], [5, 8], [9, 14], [20, 25]],
+        [[1, 100, 2], [50, 51, 52]],
+        [[0, 60], [59, 120]],
+        [[-3, 7], [-3, 7]],
+    ];
+    let ks: Vec[i64] = [
+        2, 1, 2, 2, 1, 2, 1, 1, 3, 2, 2,
+        2, 2, 2, 3, 3, 2, 2, 2, 2, 2,
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        let ans = min_abs_diff_brute(cases[i], ks[i]);
+        for r in 0..ans.len() {
+            for c in 0..ans[r].len() {
+                shown.push(ans[r][c]);
+            }
+        }
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big_seed = 1234567;
+    let mut big: i64 = 0;
+    for _idx in 0..12 {
+        let grid = big_grid(mut big_seed);
+        big = fold_grid(big, min_abs_diff_brute(grid, 6));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3567;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (grid, k) = random_case(mut seed);
+        check = fold_grid(check,
+            min_abs_diff_brute(grid, k));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

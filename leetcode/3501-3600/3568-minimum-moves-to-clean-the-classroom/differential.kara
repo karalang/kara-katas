@@ -1,0 +1,841 @@
+// LeetCode #3568 differential
+// validator: the three arms (a0 star
+// BFS with best-energy dominance, a1
+// Solution BFS over exact states, a2
+// brute iterative-deepening walk
+// enumeration) against an independent
+// oracle and fifteen properties. The
+// oracle is a level-by-level frontier
+// expansion over exact states encoded
+// the other way round -- ((mask *
+// cells + cell) * (capacity + 1) +
+// energy) -- expanding directions in
+// reverse order, with the distance
+// kept as the frontier level rather
+// than stored per state: no dominance
+// table (the star arm), no queue of
+// tuples with a visited Set keyed
+// cell-first (the Solution arm), no
+// walk enumeration (the brute arm).
+// Cases are the structured harness
+// cases, the big-case sweep (every
+// 3x3 with centre start, one litter,
+// one obstacle, one reset on distinct
+// other cells, energies 1..4), two
+// sealed- litter cases, and 1000
+// random cases from the LCG (seed
+// 3568, the same generation as the
+// harness). The checksum folds each
+// oracle answer as check = (check *
+// 131 + got + 1) % 1000000007,
+// matching the harness.
+
+fn a0_step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+fn a0_min_moves(classroom: ref Vec[String],
+        energy: i64) -> i64 {
+    if classroom.is_empty()
+            or classroom[0].is_empty() {
+        return -1;
+    }
+    let m = classroom.len();
+    let n = classroom[0].len();
+    let mut kind: Vec[i64] =
+        Vec.filled(m * n, 0);
+    let mut litter: Vec[i64] =
+        Vec.filled(m * n, -1);
+    let mut start: i64 = -1;
+    let mut nl: i64 = 0;
+    for i in 0..m {
+        let row: Vec[char] =
+            classroom[i].chars().collect();
+        for j in 0..n {
+            let cell = i * n + j;
+            if row[j] == 'S' {
+                kind[cell] = 1;
+                start = cell;
+            } else if row[j] == 'L' {
+                kind[cell] = 2;
+                litter[cell] = nl;
+                nl += 1;
+            } else if row[j] == 'R' {
+                kind[cell] = 3;
+            } else if row[j] == 'X' {
+                kind[cell] = 4;
+            }
+        }
+    }
+    if nl == 0 {
+        return 0;
+    }
+    if start < 0 {
+        return -1;
+    }
+    let full = (1 << nl) - 1;
+    let mut best: Vec[i64] =
+        Vec.filled((m * n) << nl, -1);
+    let mut queue:
+        VecDeque[(i64, i64, i64, i64)] =
+        VecDeque.new();
+    best[start << nl] = energy;
+    queue.push_back((start, 0, energy, 0));
+    while not queue.is_empty() {
+        let (cell, mask, e, d) =
+            queue.pop_front().unwrap();
+        if mask == full {
+            return d;
+        }
+        if e == 0 {
+            continue;
+        }
+        let r = cell / n;
+        let c = cell % n;
+        for t in 0..4 {
+            let (dr, dc) = a0_step(t);
+            let x = r + dr;
+            let y = c + dc;
+            if x >= 0 and x < m and y >= 0
+                    and y < n {
+                let v = x * n + y;
+                if kind[v] == 4 {
+                    continue;
+                }
+                let mut nmask = mask;
+                if kind[v] == 2 {
+                    nmask = mask
+                        | (1 << litter[v]);
+                }
+                let ne = if kind[v] == 3 {
+                    energy
+                } else {
+                    e - 1
+                };
+                let idx = (v << nl) | nmask;
+                if best[idx] >= ne {
+                    continue;
+                }
+                best[idx] = ne;
+                queue.push_back(
+                    (v, nmask, ne, d + 1));
+            }
+        }
+    }
+    -1
+}
+
+fn a1_step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_moves(classroom: ref Vec[String],
+            energy: i64) -> i64 {
+        if classroom.is_empty()
+                or classroom[0].is_empty() {
+            return -1;
+        }
+        let m = classroom.len();
+        let n = classroom[0].len();
+        let mut kind: Vec[i64] =
+            Vec.filled(m * n, 0);
+        let mut litter: Vec[i64] =
+            Vec.filled(m * n, -1);
+        let mut start: i64 = -1;
+        let mut nl: i64 = 0;
+        for i in 0..m {
+            let row: Vec[char] =
+                classroom[i].chars().collect();
+            for j in 0..n {
+                let cell = i * n + j;
+                if row[j] == 'S' {
+                    kind[cell] = 1;
+                    start = cell;
+                } else if row[j] == 'L' {
+                    kind[cell] = 2;
+                    litter[cell] = nl;
+                    nl += 1;
+                } else if row[j] == 'R' {
+                    kind[cell] = 3;
+                } else if row[j] == 'X' {
+                    kind[cell] = 4;
+                }
+            }
+        }
+        if nl == 0 {
+            return 0;
+        }
+        if start < 0 {
+            return -1;
+        }
+        let full = (1 << nl) - 1;
+        let mut visited: Set[i64] = Set.new();
+        let mut queue:
+            VecDeque[(i64, i64, i64, i64)] =
+            VecDeque.new();
+        visited.insert(
+            (start * (energy + 1) + energy)
+                << nl);
+        queue.push_back((start, 0, energy, 0));
+        while not queue.is_empty() {
+            let (cell, mask, e, d) =
+                queue.pop_front().unwrap();
+            if mask == full {
+                return d;
+            }
+            if e == 0 {
+                continue;
+            }
+            let r = cell / n;
+            let c = cell % n;
+            for t in 0..4 {
+                let (dr, dc) = a1_step(t);
+                let x = r + dr;
+                let y = c + dc;
+                if x >= 0 and x < m and y >= 0
+                        and y < n {
+                    let v = x * n + y;
+                    if kind[v] == 4 {
+                        continue;
+                    }
+                    let mut nmask = mask;
+                    if kind[v] == 2 {
+                        nmask = mask
+                            | (1 << litter[v]);
+                    }
+                    let ne = if kind[v] == 3 {
+                        energy
+                    } else {
+                        e - 1
+                    };
+                    let id = ((v * (energy + 1)
+                        + ne) << nl) | nmask;
+                    if visited.contains(id) {
+                        continue;
+                    }
+                    visited.insert(id);
+                    queue.push_back(
+                        (v, nmask, ne, d + 1));
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn a2_step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+fn a2_state_id(cell: i64, e: i64,
+        mask: i64, cap: i64, nl: i64)
+        -> i64 {
+    ((cell * (cap + 1) + e) << nl) | mask
+}
+
+fn a2_dfs(kind: ref Vec[i64],
+        litter: ref Vec[i64], m: i64,
+        n: i64, full: i64, cap: i64,
+        nl: i64, cell: i64, mask: i64,
+        e: i64, depth: i64, limit: i64,
+        path: mut ref Set[i64]) -> bool {
+    if mask == full {
+        return true;
+    }
+    if depth == limit or e == 0 {
+        return false;
+    }
+    let r = cell / n;
+    let c = cell % n;
+    for t in 0..4 {
+        let (dr, dc) = a2_step(t);
+        let x = r + dr;
+        let y = c + dc;
+        if x >= 0 and x < m and y >= 0
+                and y < n {
+            let v = x * n + y;
+            if kind[v] == 4 {
+                continue;
+            }
+            let mut nmask = mask;
+            if kind[v] == 2 {
+                nmask = mask
+                    | (1 << litter[v]);
+            }
+            let ne = if kind[v] == 3 {
+                cap
+            } else {
+                e - 1
+            };
+            let id = a2_state_id(v, ne,
+                nmask, cap, nl);
+            if path.contains(id) {
+                continue;
+            }
+            path.insert(id);
+            if a2_dfs(kind, litter, m, n,
+                    full, cap, nl, v, nmask,
+                    ne, depth + 1, limit,
+                    mut path) {
+                return true;
+            }
+            path.remove(id);
+        }
+    }
+    false
+}
+
+fn a2_min_moves_brute(classroom: ref Vec[String],
+        energy: i64) -> i64 {
+    if classroom.is_empty()
+            or classroom[0].is_empty() {
+        return -1;
+    }
+    let m = classroom.len();
+    let n = classroom[0].len();
+    let mut kind: Vec[i64] =
+        Vec.filled(m * n, 0);
+    let mut litter: Vec[i64] =
+        Vec.filled(m * n, -1);
+    let mut start: i64 = -1;
+    let mut nl: i64 = 0;
+    for i in 0..m {
+        let row: Vec[char] =
+            classroom[i].chars().collect();
+        for j in 0..n {
+            let cell = i * n + j;
+            if row[j] == 'S' {
+                kind[cell] = 1;
+                start = cell;
+            } else if row[j] == 'L' {
+                kind[cell] = 2;
+                litter[cell] = nl;
+                nl += 1;
+            } else if row[j] == 'R' {
+                kind[cell] = 3;
+            } else if row[j] == 'X' {
+                kind[cell] = 4;
+            }
+        }
+    }
+    if nl == 0 {
+        return 0;
+    }
+    if start < 0 {
+        return -1;
+    }
+    let full = (1 << nl) - 1;
+    let max_limit =
+        m * n * (energy + 1) * (1 << nl);
+    for limit in 0..(max_limit + 1) {
+        let mut path: Set[i64] = Set.new();
+        path.insert(a2_state_id(start, energy,
+            0, energy, nl));
+        if a2_dfs(kind, litter, m, n, full,
+                energy, nl, start, 0,
+                energy, 0, limit, mut path) {
+            return limit;
+        }
+    }
+    -1
+}
+
+fn oracle(classroom: ref Vec[String],
+        energy: i64) -> i64 {
+    if classroom.is_empty()
+            or classroom[0].is_empty() {
+        return -1;
+    }
+    let m = classroom.len();
+    let n = classroom[0].len();
+    let mut kind: Vec[i64] =
+        Vec.filled(m * n, 0);
+    let mut litter: Vec[i64] =
+        Vec.filled(m * n, -1);
+    let mut start: i64 = -1;
+    let mut nl: i64 = 0;
+    for i in 0..m {
+        let row: Vec[char] =
+            classroom[i].chars().collect();
+        for j in 0..n {
+            let cell = i * n + j;
+            if row[j] == 'S' {
+                kind[cell] = 1;
+                start = cell;
+            } else if row[j] == 'L' {
+                kind[cell] = 2;
+                litter[cell] = nl;
+                nl += 1;
+            } else if row[j] == 'R' {
+                kind[cell] = 3;
+            } else if row[j] == 'X' {
+                kind[cell] = 4;
+            }
+        }
+    }
+    if nl == 0 {
+        return 0;
+    }
+    if start < 0 {
+        return -1;
+    }
+    let full = (1 << nl) - 1;
+    let cells = m * n;
+    let span = cells * (energy + 1);
+    let mut seen: Set[i64] = Set.new();
+    let mut frontier: Vec[i64] =
+        [start * (energy + 1) + energy];
+    seen.insert(frontier[0]);
+    let mut dist: i64 = 0;
+    while not frontier.is_empty() {
+        for i in 0..frontier.len() {
+            if frontier[i] / span == full {
+                return dist;
+            }
+        }
+        let mut next: Vec[i64] = [];
+        for i in 0..frontier.len() {
+            let code = frontier[i];
+            let e = code % (energy + 1);
+            if e == 0 {
+                continue;
+            }
+            let cell = (code / (energy + 1))
+                % cells;
+            let mask = code / span;
+            let r = cell / n;
+            let c = cell % n;
+            for t in 0..4 {
+                let (dr, dc) = a0_step(3 - t);
+                let x = r + dr;
+                let y = c + dc;
+                if x >= 0 and x < m and y >= 0
+                        and y < n {
+                    let v = x * n + y;
+                    if kind[v] == 4 {
+                        continue;
+                    }
+                    let mut nmask = mask;
+                    if kind[v] == 2 {
+                        nmask = mask
+                            | (1 << litter[v]);
+                    }
+                    let ne = if kind[v] == 3 {
+                        energy
+                    } else {
+                        e - 1
+                    };
+                    let ncode = nmask * span
+                        + v * (energy + 1) + ne;
+                    if seen.contains(ncode) {
+                        continue;
+                    }
+                    seen.insert(ncode);
+                    next.push(ncode);
+                }
+            }
+        }
+        frontier = next;
+        dist += 1;
+    }
+    -1
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn rows_of(grid: ref Vec[Vec[char]])
+        -> Vec[String] {
+    grid.iter()
+        .map(|r| r.iter().collect())
+        .collect()
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], i64) {
+    let shapes: Vec[(i64, i64)] = [
+        (2, 2), (2, 3), (3, 2), (3, 3),
+        (2, 4), (4, 2), (1, 5), (5, 1),
+    ];
+    let shape = shapes[next_random(mut seed) % 8];
+    let m = shape.0;
+    let n = shape.1;
+    let total = m * n;
+    let cap = if total - 1 < 3 {
+        total - 1
+    } else {
+        3
+    };
+    let nl = next_random(mut seed) % (cap + 1);
+    let energy = 1 + next_random(mut seed) % 6;
+    let mut cells: Vec[i64] = [];
+    for i in 0..total {
+        cells.push(i);
+    }
+    let mut i = total - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = cells[i];
+        cells[i] = cells[j];
+        cells[j] = tmp;
+        i -= 1;
+    }
+    let mut grid: Vec[Vec[char]] = [];
+    for _r in 0..m {
+        grid.push(Vec.filled(n, '.'));
+    }
+    grid[cells[0] / n][cells[0] % n] = 'S';
+    for v in 0..nl {
+        let cell = cells[1 + v];
+        grid[cell / n][cell % n] = 'L';
+    }
+    for idx in (1 + nl)..total {
+        let cell = cells[idx];
+        let draw = next_random(mut seed) % 10;
+        if draw < 2 {
+            grid[cell / n][cell % n] = 'X';
+        } else if draw == 2 {
+            grid[cell / n][cell % n] = 'R';
+        }
+    }
+    (rows_of(grid), energy)
+}
+
+fn char_grid(classroom: ref Vec[String])
+        -> Vec[Vec[char]] {
+    classroom.iter()
+        .map(|r| r.chars().collect())
+        .collect()
+}
+
+fn transposed(classroom: ref Vec[String])
+        -> Vec[String] {
+    let grid = char_grid(classroom);
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[char]] = [];
+    for _j in 0..n {
+        out.push(Vec.filled(m, '.'));
+    }
+    for i in 0..m {
+        for j in 0..n {
+            out[j][i] = grid[i][j];
+        }
+    }
+    rows_of(out)
+}
+
+fn replaced(classroom: ref Vec[String],
+        from: char, to: char) -> Vec[String] {
+    let mut grid = char_grid(classroom);
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            if grid[i][j] == from {
+                grid[i][j] = to;
+            }
+        }
+    }
+    rows_of(grid)
+}
+
+fn extra_litter(classroom: ref Vec[String])
+        -> Vec[String] {
+    let mut grid = char_grid(classroom);
+    let mut done = false;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            if grid[i][j] == '.' and not done {
+                grid[i][j] = 'L';
+                done = true;
+            }
+        }
+    }
+    rows_of(grid)
+}
+
+fn count_char(classroom: ref Vec[String],
+        want: char) -> i64 {
+    let grid = char_grid(classroom);
+    let mut total: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            if grid[i][j] == want {
+                total += 1;
+            }
+        }
+    }
+    total
+}
+
+fn domain_ok(classroom: ref Vec[String],
+        energy: i64) -> bool {
+    if classroom.is_empty()
+            or classroom[0].is_empty() {
+        return false;
+    }
+    if energy < 1 or energy > 6 {
+        return false;
+    }
+    if count_char(classroom, 'S') != 1 {
+        return false;
+    }
+    if count_char(classroom, 'L') > 3 {
+        return false;
+    }
+    let grid = char_grid(classroom);
+    let n = grid[0].len();
+    for i in 0..grid.len() {
+        if grid[i].len() != n {
+            return false;
+        }
+        for j in 0..n {
+            let ch = grid[i][j];
+            if ch != 'S' and ch != 'L'
+                    and ch != 'R' and ch != 'X'
+                    and ch != '.' {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn manhattan_lb(classroom: ref Vec[String])
+        -> i64 {
+    let grid = char_grid(classroom);
+    let mut sr: i64 = 0;
+    let mut sc: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            if grid[i][j] == 'S' {
+                sr = i;
+                sc = j;
+            }
+        }
+    }
+    let mut lb: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            if grid[i][j] == 'L' {
+                let d = (i - sr).abs()
+                    + (j - sc).abs();
+                if d > lb {
+                    lb = d;
+                }
+            }
+        }
+    }
+    lb
+}
+
+fn check_case(t: mut ref Tally,
+        grid: ref Vec[String], energy: i64)
+        -> i64 {
+    let want = oracle(grid, energy);
+    // P1 every arm agrees with the
+    // frontier oracle.
+    t.eq(a0_min_moves(grid, energy), want);
+    t.eq(Solution1.min_moves(grid, energy),
+        want);
+    t.eq(a2_min_moves_brute(grid, energy),
+        want);
+    // P2 the arms agree with each other.
+    t.yes(a0_min_moves(grid, energy)
+        == Solution1.min_moves(grid, energy));
+    want
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P3 the three examples, exactly.
+    t.eq(a0_min_moves(["S.", "XL"], 2), 2);
+    t.eq(a0_min_moves(["LS", "RL"], 4), 3);
+    t.eq(a0_min_moves(["L.S", "RXL"], 3), -1);
+    // P4 sealed litter is unreachable at
+    // any energy, on every arm.
+    let sealed: Vec[(Vec[String], i64)] = [
+        (["SXL", "XXX", "..."], 50),
+        (["S.X", "XXL", "..X"], 50),
+    ];
+    for i in 0..sealed.len() {
+        let want = check_case(mut t,
+            sealed[i].0, sealed[i].1);
+        t.eq(want, -1);
+    }
+    // P5 the structured harness cases,
+    // all arms against the oracle.
+    let structured: Vec[(Vec[String], i64)] = [
+        (["S.", "XL"], 2),
+        (["LS", "RL"], 4),
+        (["L.S", "RXL"], 3),
+        (["S"], 1),
+        (["SL"], 1),
+        (["S.L"], 2),
+        (["S.L"], 1),
+        (["SRL"], 1),
+        (["LS", "RL"], 1),
+        (["LS", "RL"], 2),
+        (["S.R.L"], 2),
+        (["S.R.L"], 1),
+        (["S", "L"], 1),
+        (["SX", "XL"], 5),
+        (["S..", "XX.", "L.."], 6),
+        (["S..", "XX.", "L.."], 5),
+        (["LSL"], 3),
+        (["LSL"], 2),
+        (["S."], 3),
+        (["LRSRL"], 2),
+    ];
+    for i in 0..structured.len() {
+        check_case(mut t, structured[i].0,
+            structured[i].1);
+    }
+    // P6 the big-case sweep, all arms
+    // against the oracle, folding the
+    // oracle answers to the harness big
+    // checksum.
+    let mut big: i64 = 0;
+    for energy in 1..5 {
+        for a in 0..9 {
+            for b in 0..9 {
+                for c in 0..9 {
+                    if a == 4 or b == 4 or c == 4
+                            or a == b or a == c
+                            or b == c {
+                        continue;
+                    }
+                    let mut grid:
+                        Vec[Vec[char]] = [];
+                    for _r in 0..3 {
+                        grid.push(
+                            Vec.filled(3, '.'));
+                    }
+                    grid[1][1] = 'S';
+                    grid[a / 3][a % 3] = 'L';
+                    grid[b / 3][b % 3] = 'X';
+                    grid[c / 3][c % 3] = 'R';
+                    let rows = rows_of(grid);
+                    big = fold_check(big,
+                        check_case(mut t, rows,
+                            energy));
+                }
+            }
+        }
+    }
+    t.eq(big, 735338332);
+    let mut seed = 3568;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (grid, energy) =
+            random_case(mut seed);
+        let want = check_case(mut t, grid,
+            energy);
+        check = fold_check(check, want);
+        // P7 transposing the grid
+        // preserves the answer.
+        let flip = transposed(grid);
+        t.eq(a0_min_moves(flip, energy), want);
+        t.eq(oracle(flip, energy), want);
+        // P8 with no litter the answer
+        // is 0.
+        t.eq(a0_min_moves(
+            replaced(grid, 'L', '.'), energy),
+            0);
+        // P9 more energy never hurts:
+        // one more unit, and capacity 50.
+        let up = oracle(grid, energy + 1);
+        t.yes(want == -1
+            or (up >= 0 and up <= want));
+        let huge = oracle(grid, 50);
+        t.yes(want == -1
+            or (huge >= 0 and huge <= want));
+        // P10 removing obstacles never
+        // hurts.
+        let open = oracle(
+            replaced(grid, 'X', '.'), energy);
+        t.yes(want == -1
+            or (open >= 0 and open <= want));
+        // P11 removing resets never
+        // helps.
+        let dry = oracle(
+            replaced(grid, 'R', '.'), energy);
+        t.yes(dry == -1
+            or (want >= 0 and want <= dry));
+        // P12 one more litter never
+        // helps (when a free cell
+        // exists to hold it).
+        if count_char(grid, '.') > 0 {
+            let more = oracle(
+                extra_litter(grid), energy);
+            t.yes(more == -1
+                or (want >= 0
+                    and want <= more));
+        }
+        // P13 bounds: at least the
+        // farthest litter's Manhattan
+        // distance, at most the number
+        // of exact states.
+        t.yes(want == -1
+            or want >= manhattan_lb(grid));
+        let nl = count_char(grid, 'L');
+        let cells = grid.len() * grid[0].len();
+        t.yes(want == -1 or want
+            <= cells * (energy + 1)
+                * (1 << nl));
+        // P14 each generated case is in
+        // the valid domain.
+        t.yes(domain_ok(grid, energy));
+    }
+    // P15 the oracle checksum is the
+    // harness checksum.
+    t.eq(check, 578824038);
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

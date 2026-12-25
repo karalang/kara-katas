@@ -1,0 +1,782 @@
+// LeetCode #3569: Maximize Count of
+// Distinct Primes After Split --
+// differential test of the three arms
+// against an independent oracle, with
+// eleven more properties. The oracle
+// shares no mechanism with any arm:
+// after applying each query to its own
+// clone, it builds the distinct-prime
+// count of every prefix nums[0..k] and
+// of every suffix nums[k..n] by
+// incremental Set insertion from each
+// end (primality by its own trial
+// division), then answers the maximum
+// of prefix[k] + suffix[k] over 1 <= k
+// < n. No intervals or difference array
+// (the Solution arm), no occurrence
+// sets or segment tree (the star arm),
+// and no per-split fresh sets (the
+// brute arm). Cases are 1000 random
+// cases from the LCG (seed 3569),
+// generated exactly as in the arms'
+// harness (n in 2..10, q in 1..8,
+// values in 1..12), plus an exhaustive
+// sweep of every length-3 array over
+// [1,2,3,4] under fixed queries and the
+// structured harness cases, each
+// checked on all three arms. The
+// checksum folds the oracle's answers
+// as check = (check * 131 + got) %
+// 1000000007, as in the harness.
+
+// ---- maximum_count.kara ----
+
+// LeetCode #3569: Maximize Count of
+// Distinct Primes After Split -- the
+// star arm: sieve, per-prime occurrence
+// SortedSets, and a lazy segment tree
+// over split positions. For a prime
+// value present in the array, it
+// contributes 1 to the distinct count
+// of the two sides wherever the split
+// falls, plus one extra exactly when it
+// occurs on both sides. Writing the
+// split position as p = k - 1 for a
+// split after index p (prefix
+// nums[0..k], suffix nums[k..n], 1 <= k
+// < n, so 0 <= p < n - 1), a prime
+// whose first occurrence is f and last
+// is l occurs on both sides exactly for
+// p in [f, l). So the answer after each
+// query is (distinct prime values
+// present) + (maximum over p of the
+// number of prime intervals [f, l)
+// covering p). The segment tree stores
+// that covering count with range-add
+// and root maximum; each point update
+// removes the old value's interval,
+// updates its occurrence set and the
+// distinct count, re-adds its interval,
+// and likewise for the new value: O(log
+// n) segment work per query after an
+// O(maxV log log maxV + n log n) build.
+// The caller's nums is cloned first and
+// never mutated. An array of length at
+// most 1 has no split and answers 0 per
+// query, as a generality.
+
+fn a0_sieve(maxv: i64) -> Vec[bool] {
+    let mut is_prime: Vec[bool] =
+        Vec.filled(maxv + 1, true);
+    is_prime[0] = false;
+    if maxv >= 1 {
+        is_prime[1] = false;
+    }
+    let mut i: i64 = 2;
+    while i * i <= maxv {
+        if is_prime[i] {
+            let mut j = i * i;
+            while j <= maxv {
+                is_prime[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    is_prime
+}
+
+fn a0_seg_add(mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64], node: i64,
+        lo: i64, hi: i64, ql: i64,
+        qr: i64, delta: i64) {
+    if qr <= lo or hi <= ql {
+        return;
+    }
+    if ql <= lo and hi <= qr {
+        mx[node] += delta;
+        lz[node] += delta;
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    a0_seg_add(mut mx, mut lz, node * 2,
+        lo, mid, ql, qr, delta);
+    a0_seg_add(mut mx, mut lz, node * 2 + 1,
+        mid, hi, ql, qr, delta);
+    let left = mx[node * 2];
+    let right = mx[node * 2 + 1];
+    mx[node] = (if left > right {
+        left
+    } else {
+        right
+    }) + lz[node];
+}
+
+fn a0_bump(occ: ref Vec[SortedSet[i64]],
+        mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64], splits: i64,
+        value: i64, delta: i64) {
+    if occ[value].len() >= 2 {
+        let first =
+            occ[value].min().unwrap();
+        let last =
+            occ[value].max().unwrap();
+        if first < last {
+            a0_seg_add(mut mx, mut lz, 1, 0,
+                splits, first, last, delta);
+        }
+    }
+}
+
+fn a0_maximum_count(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n <= 1 {
+        return Vec.filled(queries.len(), 0);
+    }
+    let mut a = nums.clone();
+    let mut maxv: i64 = 2;
+    for i in 0..n {
+        if a[i] > maxv {
+            maxv = a[i];
+        }
+    }
+    for i in 0..queries.len() {
+        if queries[i][1] > maxv {
+            maxv = queries[i][1];
+        }
+    }
+    let is_prime = a0_sieve(maxv);
+    let mut occ: Vec[SortedSet[i64]] = [];
+    for _v in 0..(maxv + 1) {
+        occ.push(SortedSet.new());
+    }
+    for i in 0..n {
+        if a[i] >= 2 and is_prime[a[i]] {
+            occ[a[i]].insert(i);
+        }
+    }
+    let splits = n - 1;
+    let mut mx: Vec[i64] =
+        Vec.filled(4 * splits + 4, 0);
+    let mut lz: Vec[i64] =
+        Vec.filled(4 * splits + 4, 0);
+    let mut distinct: i64 = 0;
+    for v in 2..(maxv + 1) {
+        if is_prime[v]
+                and not occ[v].is_empty() {
+            distinct += 1;
+            a0_bump(occ, mut mx, mut lz,
+                splits, v, 1);
+        }
+    }
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let idx = queries[qi][0];
+        let val = queries[qi][1];
+        let old = a[idx];
+        if old != val {
+            if old >= 2 and is_prime[old] {
+                a0_bump(occ, mut mx, mut lz,
+                    splits, old, 0 - 1);
+                let _gone =
+                    occ[old].remove(idx);
+                if occ[old].is_empty() {
+                    distinct -= 1;
+                } else {
+                    a0_bump(occ, mut mx, mut lz,
+                        splits, old, 1);
+                }
+            }
+            a[idx] = val;
+            if val >= 2 and is_prime[val] {
+                if occ[val].is_empty() {
+                    distinct += 1;
+                } else {
+                    a0_bump(occ, mut mx, mut lz,
+                        splits, val, 0 - 1);
+                }
+                occ[val].insert(idx);
+                a0_bump(occ, mut mx, mut lz,
+                    splits, val, 1);
+            }
+        }
+        ans.push(distinct + mx[1]);
+    }
+    ans
+}
+
+// ---- maximum_count_solution.kara ----
+
+// LeetCode #3569: Maximize Count of
+// Distinct Primes After Split -- the
+// Solution arm: recompute from scratch
+// after every query, but with the
+// interval observation instead of
+// trying every split. A prime present
+// in the array contributes 1 wherever
+// the split falls, plus one extra when
+// the split position p = k - 1 lies in
+// [first, last), the span between its
+// first and last occurrences. So after
+// applying the query to a clone of nums
+// (the caller's array is never
+// mutated), one scan records each prime
+// value's first and last occurrence, a
+// difference array over split positions
+// accumulates +1 at first and -1 at
+// last for every prime with first <
+// last, and a sweep takes the maximum
+// prefix sum; the answer is the
+// distinct prime count plus that
+// maximum. First/last tables are sized
+// maxV + 1 once and only the touched
+// values are reset after each query, so
+// each query costs O(n + distinct).
+// Primality is by sieve up to the
+// largest value in nums or any query.
+// An array of length at most 1 has no
+// split and answers 0 per query, as a
+// generality.
+
+fn a1_sieve(maxv: i64) -> Vec[bool] {
+    let mut is_prime: Vec[bool] =
+        Vec.filled(maxv + 1, true);
+    is_prime[0] = false;
+    if maxv >= 1 {
+        is_prime[1] = false;
+    }
+    let mut i: i64 = 2;
+    while i * i <= maxv {
+        if is_prime[i] {
+            let mut j = i * i;
+            while j <= maxv {
+                is_prime[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    is_prime
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn maximum_count(nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = nums.len();
+        if n <= 1 {
+            return Vec.filled(
+                queries.len(), 0);
+        }
+        let mut a = nums.clone();
+        let mut maxv: i64 = 2;
+        for i in 0..n {
+            if a[i] > maxv {
+                maxv = a[i];
+            }
+        }
+        for i in 0..queries.len() {
+            if queries[i][1] > maxv {
+                maxv = queries[i][1];
+            }
+        }
+        let is_prime = a1_sieve(maxv);
+        let mut first: Vec[i64] =
+            Vec.filled(maxv + 1, 0 - 1);
+        let mut last: Vec[i64] =
+            Vec.filled(maxv + 1, 0 - 1);
+        let mut ans: Vec[i64] = [];
+        for qi in 0..queries.len() {
+            a[queries[qi][0]] = queries[qi][1];
+            let mut touched: Vec[i64] = [];
+            for i in 0..n {
+                let v = a[i];
+                if v >= 2 and is_prime[v] {
+                    if first[v] == 0 - 1 {
+                        first[v] = i;
+                        touched.push(v);
+                    }
+                    last[v] = i;
+                }
+            }
+            let mut diff: Vec[i64] =
+                Vec.filled(n, 0);
+            for t in 0..touched.len() {
+                let v = touched[t];
+                if first[v] < last[v] {
+                    diff[first[v]] += 1;
+                    diff[last[v]] -= 1;
+                }
+            }
+            let mut running: i64 = 0;
+            let mut best: i64 = 0;
+            for p in 0..(n - 1) {
+                running += diff[p];
+                if running > best {
+                    best = running;
+                }
+            }
+            ans.push(touched.len() + best);
+            for t in 0..touched.len() {
+                first[touched[t]] = 0 - 1;
+                last[touched[t]] = 0 - 1;
+            }
+        }
+        ans
+    }
+}
+
+// ---- maximum_count_brute.kara ----
+
+// LeetCode #3569: Maximize Count of
+// Distinct Primes After Split -- the
+// brute arm: the statement literally.
+// Queries are applied one at a time to
+// a clone of nums (the caller's array
+// is never mutated); after each query,
+// every split k with 1 <= k < n is
+// tried, the distinct prime values of
+// the prefix and of the suffix are
+// collected into two fresh Sets, and
+// the largest sum of the two set sizes
+// is the answer. Primality is by trial
+// division, with no sieve, no intervals
+// and no segment tree, so this arm
+// shares no mechanism with the other
+// two. It costs O(q * n^2) set
+// insertions with a trial division per
+// element per split. An array of length
+// at most 1 has no split and answers 0
+// per query, as a generality.
+
+fn a2_is_prime_trial(v: i64) -> bool {
+    if v < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= v {
+        if v % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn a2_maximum_count_brute(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n <= 1 {
+        return Vec.filled(queries.len(), 0);
+    }
+    let mut a = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        a[queries[qi][0]] = queries[qi][1];
+        let mut best: i64 = 0;
+        for k in 1..n {
+            let mut prefix: Set[i64] =
+                Set.new();
+            for i in 0..k {
+                if a2_is_prime_trial(a[i]) {
+                    let _added =
+                        prefix.insert(a[i]);
+                }
+            }
+            let mut suffix: Set[i64] =
+                Set.new();
+            for i in k..n {
+                if a2_is_prime_trial(a[i]) {
+                    let _added =
+                        suffix.insert(a[i]);
+                }
+            }
+            let total =
+                prefix.len() + suffix.len();
+            if total > best {
+                best = total;
+            }
+        }
+        ans.push(best);
+    }
+    ans
+}
+
+// ---- oracle and helpers ----
+
+fn oracle_is_prime(v: i64) -> bool {
+    if v < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= v {
+        if v % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn oracle_maximum_count(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n <= 1 {
+        return Vec.filled(queries.len(), 0);
+    }
+    let mut a = nums.clone();
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        a[queries[qi][0]] = queries[qi][1];
+        let mut pref: Vec[i64] =
+            Vec.filled(n + 1, 0);
+        let mut seen: Set[i64] = Set.new();
+        for k in 0..n {
+            if oracle_is_prime(a[k]) {
+                let _added = seen.insert(a[k]);
+            }
+            pref[k + 1] = seen.len();
+        }
+        let mut suff: Vec[i64] =
+            Vec.filled(n + 1, 0);
+        let mut seen2: Set[i64] = Set.new();
+        let mut k = n - 1;
+        while k >= 0 {
+            if oracle_is_prime(a[k]) {
+                let _added =
+                    seen2.insert(a[k]);
+            }
+            suff[k] = seen2.len();
+            k -= 1;
+        }
+        let mut best: i64 = 0;
+        for split in 1..n {
+            let total =
+                pref[split] + suff[split];
+            if total > best {
+                best = total;
+            }
+        }
+        ans.push(best);
+    }
+    ans
+}
+
+fn vec_eq(a: ref Vec[i64],
+        b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 9;
+    let q = 1 + next_random(mut seed) % 8;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 12);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let idx = next_random(mut seed) % n;
+        let val = 1 + next_random(mut seed)
+            % 12;
+        queries.push([idx, val]);
+    }
+    (nums, queries)
+}
+
+fn check_case(t: mut ref Tally,
+        nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]]) {
+    let snapshot = nums.clone();
+    let p0 = a0_maximum_count(nums, queries);
+    // P9 the caller's nums is not mutated,
+    // checked after every arm.
+    t.yes(vec_eq(nums, snapshot));
+    let p1 = Solution1.maximum_count(nums,
+        queries);
+    t.yes(vec_eq(nums, snapshot));
+    let p2 = a2_maximum_count_brute(nums,
+        queries);
+    t.yes(vec_eq(nums, snapshot));
+    let oracle =
+        oracle_maximum_count(nums, queries);
+    // P1/P2/P3 each arm's answers agree
+    // with the oracle, answer by answer.
+    t.eq(p0.len(), oracle.len());
+    t.eq(p1.len(), oracle.len());
+    t.eq(p2.len(), oracle.len());
+    for i in 0..oracle.len() {
+        t.eq(p0[i], oracle[i]);
+        t.eq(p1[i], oracle[i]);
+        t.eq(p2[i], oracle[i]);
+        // P4 the arms agree with each
+        // other.
+        t.eq(p0[i], p1[i]);
+        t.eq(p0[i], p2[i]);
+    }
+    // P6 every answer lies between the
+    // distinct prime count D of the whole
+    // array after that query and 2 * D
+    // (each present prime contributes 1,
+    // plus at most one extra for occurring
+    // on both sides); a length-1 array
+    // answers 0.
+    let mut a = nums.clone();
+    for qi in 0..queries.len() {
+        a[queries[qi][0]] = queries[qi][1];
+        if a.len() <= 1 {
+            t.eq(p0[qi], 0);
+        } else {
+            let mut seen: Set[i64] =
+                Set.new();
+            for i in 0..a.len() {
+                if oracle_is_prime(a[i]) {
+                    let _added =
+                        seen.insert(a[i]);
+                }
+            }
+            let d = seen.len();
+            t.yes(p0[qi] >= d
+                and p0[qi] <= 2 * d);
+        }
+    }
+}
+
+fn reversed_case(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = nums.len();
+    let mut out: Vec[i64] = [];
+    for i in 0..n {
+        out.push(nums[n - 1 - i]);
+    }
+    let mut qs: Vec[Vec[i64]] = [];
+    for i in 0..queries.len() {
+        qs.push([n - 1 - queries[i][0],
+            queries[i][1]]);
+    }
+    (out, qs)
+}
+
+fn nonprime_to_one(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        if oracle_is_prime(nums[i]) {
+            out.push(nums[i]);
+        } else {
+            out.push(1);
+        }
+    }
+    let mut qs: Vec[Vec[i64]] = [];
+    for i in 0..queries.len() {
+        let v = queries[i][1];
+        if oracle_is_prime(v) {
+            qs.push([queries[i][0], v]);
+        } else {
+            qs.push([queries[i][0], 1]);
+        }
+    }
+    (out, qs)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P5 the two examples, on the star
+    // arm: [3, 4] and [0].
+    let ex1: Vec[i64] = [2, 1, 3, 1, 2];
+    let ex1q: Vec[Vec[i64]] =
+        [[1, 2], [3, 3]];
+    let ex1a = a0_maximum_count(ex1, ex1q);
+    t.eq(ex1a.len(), 2);
+    t.eq(ex1a[0], 3);
+    t.eq(ex1a[1], 4);
+    let ex2: Vec[i64] = [2, 1, 4];
+    let ex2q: Vec[Vec[i64]] = [[0, 1]];
+    let ex2a = a0_maximum_count(ex2, ex2q);
+    t.eq(ex2a.len(), 1);
+    t.eq(ex2a[0], 0);
+    // P15 exhaustive sweep: every length-3
+    // array over [1, 2, 3, 4] under the
+    // fixed queries [[0,2],[2,3],[1,5]],
+    // plus the structured harness cases,
+    // each on all three arms against the
+    // oracle (check_case).
+    let vals: Vec[i64] = [1, 2, 3, 4];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                let nums: Vec[i64] =
+                    [vals[a], vals[b], vals[c]];
+                let queries: Vec[Vec[i64]] =
+                    [[0, 2], [2, 3], [1, 5]];
+                check_case(mut t, nums,
+                    queries);
+            }
+        }
+    }
+    let structured: Vec[(Vec[i64],
+            Vec[Vec[i64]])] = [
+        ([2, 1, 3, 1, 2],
+            [[1, 2], [3, 3]]),
+        ([2, 1, 4], [[0, 1]]),
+        ([2, 3], [[0, 5]]),
+        ([1, 1], [[0, 2], [1, 2]]),
+        ([2, 2, 2], [[1, 3], [1, 4]]),
+        ([6, 10, 15], [[0, 2], [2, 2]]),
+        ([7], [[0, 2]]),
+        ([2, 3, 5, 7], [[3, 2]]),
+        ([4, 6, 8, 9], [[0, 11], [3, 11]]),
+        ([2, 1, 2, 1, 2], [[2, 3]]),
+        ([3, 1, 3], [[0, 3], [2, 1]]),
+        ([97, 89, 97], [[1, 83]]),
+        ([2, 4, 3], [[1, 3]]),
+    ];
+    for i in 0..structured.len() {
+        check_case(mut t, structured[i].0,
+            structured[i].1);
+    }
+    let mut seed = 3569;
+    let mut check: i64 = 0;
+    let mut star_check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, queries) =
+            random_case(mut seed);
+        check_case(mut t, nums, queries);
+        let p0 =
+            a0_maximum_count(nums, queries);
+        let oracle =
+            oracle_maximum_count(nums, queries);
+        for i in 0..oracle.len() {
+            check = (check * 131 + oracle[i])
+                % 1000000007;
+            star_check = (star_check * 131
+                + p0[i]) % 1000000007;
+        }
+        // P7 reversing the array (and
+        // mirroring every query index)
+        // preserves every answer: a split
+        // and its mirror swap prefix and
+        // suffix.
+        let (rnums, rqueries) =
+            reversed_case(nums, queries);
+        t.yes(vec_eq(
+            a0_maximum_count(rnums, rqueries),
+            p0));
+        // P8 replacing every non-prime
+        // value (in nums and in queries)
+        // with 1 preserves every answer:
+        // only prime values ever count.
+        let (onums, oqueries) =
+            nonprime_to_one(nums, queries);
+        t.yes(vec_eq(
+            a0_maximum_count(onums, oqueries),
+            p0));
+        // P10 the generated case is in the
+        // valid domain: n in 2..10, q in
+        // 1..8, values in 1..12, query
+        // indices in range.
+        let mut domain = nums.len() >= 2
+            and nums.len() <= 10
+            and queries.len() >= 1
+            and queries.len() <= 8;
+        for i in 0..nums.len() {
+            if nums[i] < 1 or nums[i] > 12 {
+                domain = false;
+            }
+        }
+        for i in 0..queries.len() {
+            if queries[i][0] < 0
+                    or queries[i][0]
+                        >= nums.len()
+                    or queries[i][1] < 1
+                    or queries[i][1] > 12 {
+                domain = false;
+            }
+        }
+        t.yes(domain);
+        // P11 appending a 1 preserves every
+        // answer: the new split position
+        // lies outside every prime interval
+        // [first, last), and the distinct
+        // count is unchanged.
+        let mut appended = nums.clone();
+        appended.push(1);
+        t.yes(vec_eq(a0_maximum_count(
+            appended, queries), p0));
+        // P12 prepending a 1 (query indices
+        // shifted by one) likewise preserves
+        // every answer: every interval
+        // shifts with the split positions,
+        // and the new first position lies
+        // outside every interval.
+        let mut prepended: Vec[i64] = [1];
+        for i in 0..nums.len() {
+            prepended.push(nums[i]);
+        }
+        let mut shifted: Vec[Vec[i64]] = [];
+        for i in 0..queries.len() {
+            shifted.push([queries[i][0] + 1,
+                queries[i][1]]);
+        }
+        t.yes(vec_eq(a0_maximum_count(
+            prepended, shifted), p0));
+        // P13 repeating the last query is a
+        // no-op: its answer repeats.
+        let mut repeated: Vec[Vec[i64]] = [];
+        for i in 0..queries.len() {
+            repeated.push(queries[i].clone());
+        }
+        repeated.push(
+            queries[queries.len() - 1].clone());
+        let repeated_ans =
+            a0_maximum_count(nums, repeated);
+        t.eq(repeated_ans.len(),
+            p0.len() + 1);
+        t.eq(repeated_ans[p0.len()],
+            p0[p0.len() - 1]);
+    }
+    // P14 the checksum folded from the
+    // oracle's answers is the checksum
+    // folded from the star arm's, and both
+    // are the harness random checksum.
+    t.eq(star_check, check);
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

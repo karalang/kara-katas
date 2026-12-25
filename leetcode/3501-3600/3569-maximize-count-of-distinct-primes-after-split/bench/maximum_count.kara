@@ -1,0 +1,200 @@
+// LeetCode #3569 bench -- Kara: the
+// star arm (sieve, per-prime occurrence
+// sets, lazy segment tree over split
+// positions with range-add and root
+// maximum; each answer is the distinct
+// prime count plus the largest number
+// of prime intervals [first, last)
+// covering one split position) on 20
+// cases of n = 20000 and q = 20000
+// generated in the loop from the LCG
+// (seed 3569, continuing across cases):
+// each value combines two draws as (hi
+// * 32768 + lo) % 100000 + 1, and each
+// query is an index draw modulo 20000
+// followed by a value drawn the same
+// way. Generation is inside the timed
+// region for every implementation, and
+// so is the sieve and occurrence-set
+// build inside maximum_count, which
+// runs once per case. The sink folds
+// every answer as check = (check * 131
+// + got) % 1000000007.
+
+fn sieve(maxv: i64) -> Vec[bool] {
+    let mut is_prime: Vec[bool] =
+        Vec.filled(maxv + 1, true);
+    is_prime[0] = false;
+    if maxv >= 1 {
+        is_prime[1] = false;
+    }
+    let mut i: i64 = 2;
+    while i * i <= maxv {
+        if is_prime[i] {
+            let mut j = i * i;
+            while j <= maxv {
+                is_prime[j] = false;
+                j += i;
+            }
+        }
+        i += 1;
+    }
+    is_prime
+}
+
+fn seg_add(mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64], node: i64,
+        lo: i64, hi: i64, ql: i64,
+        qr: i64, delta: i64) {
+    if qr <= lo or hi <= ql {
+        return;
+    }
+    if ql <= lo and hi <= qr {
+        mx[node] += delta;
+        lz[node] += delta;
+        return;
+    }
+    let mid = (lo + hi) / 2;
+    seg_add(mut mx, mut lz, node * 2,
+        lo, mid, ql, qr, delta);
+    seg_add(mut mx, mut lz, node * 2 + 1,
+        mid, hi, ql, qr, delta);
+    let left = mx[node * 2];
+    let right = mx[node * 2 + 1];
+    mx[node] = (if left > right {
+        left
+    } else {
+        right
+    }) + lz[node];
+}
+
+fn bump(occ: ref Vec[SortedSet[i64]],
+        mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64], splits: i64,
+        value: i64, delta: i64) {
+    if occ[value].len() >= 2 {
+        let first =
+            occ[value].min().unwrap();
+        let last =
+            occ[value].max().unwrap();
+        if first < last {
+            seg_add(mut mx, mut lz, 1, 0,
+                splits, first, last, delta);
+        }
+    }
+}
+
+fn maximum_count(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n <= 1 {
+        return Vec.filled(queries.len(), 0);
+    }
+    let mut a = nums.clone();
+    let mut maxv: i64 = 2;
+    for i in 0..n {
+        if a[i] > maxv {
+            maxv = a[i];
+        }
+    }
+    for i in 0..queries.len() {
+        if queries[i][1] > maxv {
+            maxv = queries[i][1];
+        }
+    }
+    let is_prime = sieve(maxv);
+    let mut occ: Vec[SortedSet[i64]] = [];
+    for _v in 0..(maxv + 1) {
+        occ.push(SortedSet.new());
+    }
+    for i in 0..n {
+        if a[i] >= 2 and is_prime[a[i]] {
+            occ[a[i]].insert(i);
+        }
+    }
+    let splits = n - 1;
+    let mut mx: Vec[i64] =
+        Vec.filled(4 * splits + 4, 0);
+    let mut lz: Vec[i64] =
+        Vec.filled(4 * splits + 4, 0);
+    let mut distinct: i64 = 0;
+    for v in 2..(maxv + 1) {
+        if is_prime[v]
+                and not occ[v].is_empty() {
+            distinct += 1;
+            bump(occ, mut mx, mut lz,
+                splits, v, 1);
+        }
+    }
+    let mut ans: Vec[i64] = [];
+    for qi in 0..queries.len() {
+        let idx = queries[qi][0];
+        let val = queries[qi][1];
+        let old = a[idx];
+        if old != val {
+            if old >= 2 and is_prime[old] {
+                bump(occ, mut mx, mut lz,
+                    splits, old, 0 - 1);
+                let _gone =
+                    occ[old].remove(idx);
+                if occ[old].is_empty() {
+                    distinct -= 1;
+                } else {
+                    bump(occ, mut mx, mut lz,
+                        splits, old, 1);
+                }
+            }
+            a[idx] = val;
+            if val >= 2 and is_prime[val] {
+                if occ[val].is_empty() {
+                    distinct += 1;
+                } else {
+                    bump(occ, mut mx, mut lz,
+                        splits, val, 0 - 1);
+                }
+                occ[val].insert(idx);
+                bump(occ, mut mx, mut lz,
+                    splits, val, 1);
+            }
+        }
+        ans.push(distinct + mx[1]);
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn next_value(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    (hi * 32768 + lo) % 100000 + 1
+}
+
+fn main() {
+    let mut seed = 3569;
+    let mut check: i64 = 0;
+    for _case in 0..20 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..20000 {
+            nums.push(next_value(mut seed));
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for _i in 0..20000 {
+            let idx =
+                next_random(mut seed) % 20000;
+            queries.push([idx,
+                next_value(mut seed)]);
+        }
+        let ans = maximum_count(nums, queries);
+        for j in 0..ans.len() {
+            check = (check * 131 + ans[j])
+                % 1000000007;
+        }
+    }
+    println(f"20 cases: checksum {check}");
+}

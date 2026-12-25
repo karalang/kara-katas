@@ -1,0 +1,183 @@
+// LeetCode #3566 bench -- Kara: the
+// star arm (recursive depth-first
+// assignment in array order, side A
+// before side B, pruning an assignment
+// whose side product would exceed
+// target, both sides nonempty at the
+// leaf) on 20000 cases of n = 12
+// generated in the loop from the LCG
+// (seed 3566): a mode uniform in 0..2
+// -- constructive equal-product groups
+// (triples [x * y, x, y] and quadruples
+// [a, b * c, b, a * c] with distinct
+// elements, shuffled), the same
+// construction at target + 1, or
+// distinct values uniform in 1..100
+// with a target uniform in 1..100000.
+// Generation is inside the timed region
+// for every implementation. The sink
+// folds each boolean result as check =
+// (check * 131 + (got as i64) + 1) %
+// 1000000007.
+
+fn assign(nums: ref Vec[i64], target: i64,
+        i: i64, prod_a: i64, prod_b: i64,
+        count_a: i64, count_b: i64) -> bool {
+    if i == nums.len() {
+        return prod_a == target
+            and prod_b == target
+            and count_a > 0 and count_b > 0;
+    }
+    let x = nums[i];
+    if prod_a <= target / x {
+        if assign(nums, target, i + 1,
+                prod_a * x, prod_b,
+                count_a + 1, count_b) {
+            return true;
+        }
+    }
+    if prod_b <= target / x {
+        if assign(nums, target, i + 1,
+                prod_a, prod_b * x,
+                count_a, count_b + 1) {
+            return true;
+        }
+    }
+    false
+}
+
+fn check_equal_partitions(
+        nums: ref Vec[i64], target: i64)
+        -> bool {
+    if nums.len() < 2 or target < 1 {
+        return false;
+    }
+    assign(nums, target, 0, 1, 1, 0, 0)
+}
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    (check * 131 + (got as i64) + 1)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn distinct_from(nums: ref Vec[i64],
+        elems: ref Vec[i64]) -> bool {
+    for i in 0..elems.len() {
+        if elems[i] > 100 {
+            return false;
+        }
+        for j in 0..elems.len() {
+            if i < j and elems[i] == elems[j] {
+                return false;
+            }
+        }
+        if nums.contains(elems[i]) {
+            return false;
+        }
+    }
+    true
+}
+
+fn constructed_case(seed: mut ref i64,
+        n: i64) -> (Vec[i64], i64) {
+    let mut nums: Vec[i64] = [];
+    let mut target: i64 = 1;
+    let mut rem = n;
+    while rem > 0 {
+        if rem == 5 {
+            nums.push(1);
+            rem -= 1;
+            continue;
+        }
+        let size = if rem == 3 or rem == 6 {
+            3
+        } else if rem == 4 {
+            4
+        } else if next_random(mut seed) % 2
+                == 0 {
+            3
+        } else {
+            4
+        };
+        let mut elems: Vec[i64] = [];
+        let mut factor: i64 = 1;
+        let mut ok = false;
+        while not ok {
+            if size == 3 {
+                let x = 2
+                    + next_random(mut seed) % 11;
+                let y = 2
+                    + next_random(mut seed) % 11;
+                elems = [x * y, x, y];
+                factor = x * y;
+            } else {
+                let a = 2
+                    + next_random(mut seed) % 11;
+                let b = 2
+                    + next_random(mut seed) % 11;
+                let c = 2
+                    + next_random(mut seed) % 5;
+                elems = [a, b * c, b, a * c];
+                factor = a * b * c;
+            }
+            ok = distinct_from(nums, elems);
+        }
+        for i in 0..elems.len() {
+            nums.push(elems[i]);
+        }
+        target *= factor;
+        rem -= size;
+    }
+    let mut i = nums.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = nums[i];
+        nums[i] = nums[j];
+        nums[j] = tmp;
+        i -= 1;
+    }
+    (nums, target)
+}
+
+fn make_case(seed: mut ref i64, n: i64)
+        -> (Vec[i64], i64) {
+    let mode = next_random(mut seed) % 3;
+    if mode == 2 {
+        let mut nums: Vec[i64] = [];
+        while nums.len() < n {
+            let v = 1
+                + next_random(mut seed) % 100;
+            if not nums.contains(v) {
+                nums.push(v);
+            }
+        }
+        return (nums,
+            1 + next_random(mut seed) % 100000);
+    }
+    let (nums, target) =
+        constructed_case(mut seed, n);
+    if mode == 1 {
+        (nums, target + 1)
+    } else {
+        (nums, target)
+    }
+}
+
+fn main() {
+    let mut seed: i64 = 3566;
+    let mut check: i64 = 0;
+    for _case in 0..20000 {
+        let (nums, target) =
+            make_case(mut seed, 12);
+        check = fold_check(check,
+            check_equal_partitions(nums,
+                target));
+    }
+    println(f"20000 cases: checksum {check}");
+}

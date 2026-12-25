@@ -1,0 +1,326 @@
+// LeetCode #3568: Minimum Moves to
+// Clean the Classroom -- the star
+// arm: breadth-first search over
+// (cell, collected-litter mask) with
+// best-energy dominance. The grid is
+// parsed once into flat kind codes (0
+// empty or start, 1 start, 2 litter,
+// 3 reset, 4 obstacle) and a litter
+// index per litter cell, so a mask
+// bit names each piece of litter. The
+// queue holds (cell, mask, energy
+// left, moves); BFS order makes the
+// first full mask dequeued the
+// minimum move count. A state is
+// pruned when the same (cell, mask)
+// was already enqueued with at least
+// as much energy left: that earlier
+// state has no more moves (BFS
+// enqueues in move order) and no less
+// energy, so every continuation
+// feasible from the new state is
+// feasible from it in no more total
+// moves. Moving costs one energy;
+// entering a reset cell refills to
+// the full capacity even when that
+// was the last unit, and a state with
+// zero energy off a reset simply does
+// not expand -- but collecting the
+// last litter with the last unit
+// still counts, because the full mask
+// is checked before the energy test.
+// No litter answers 0; an empty grid
+// or a grid with no start and some
+// litter answers -1, as generalities.
+// At most m * n * 2^nl (cell, mask)
+// pairs are kept, each re-enqueued
+// only on a strict energy
+// improvement.
+
+fn step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+fn min_moves(classroom: ref Vec[String],
+        energy: i64) -> i64 {
+    if classroom.is_empty()
+            or classroom[0].is_empty() {
+        return -1;
+    }
+    let m = classroom.len();
+    let n = classroom[0].len();
+    let mut kind: Vec[i64] =
+        Vec.filled(m * n, 0);
+    let mut litter: Vec[i64] =
+        Vec.filled(m * n, -1);
+    let mut start: i64 = -1;
+    let mut nl: i64 = 0;
+    for i in 0..m {
+        let row: Vec[char] =
+            classroom[i].chars().collect();
+        for j in 0..n {
+            let cell = i * n + j;
+            if row[j] == 'S' {
+                kind[cell] = 1;
+                start = cell;
+            } else if row[j] == 'L' {
+                kind[cell] = 2;
+                litter[cell] = nl;
+                nl += 1;
+            } else if row[j] == 'R' {
+                kind[cell] = 3;
+            } else if row[j] == 'X' {
+                kind[cell] = 4;
+            }
+        }
+    }
+    if nl == 0 {
+        return 0;
+    }
+    if start < 0 {
+        return -1;
+    }
+    let full = (1 << nl) - 1;
+    let mut best: Vec[i64] =
+        Vec.filled((m * n) << nl, -1);
+    let mut queue:
+        VecDeque[(i64, i64, i64, i64)] =
+        VecDeque.new();
+    best[start << nl] = energy;
+    queue.push_back((start, 0, energy, 0));
+    while not queue.is_empty() {
+        let (cell, mask, e, d) =
+            queue.pop_front().unwrap();
+        if mask == full {
+            return d;
+        }
+        if e == 0 {
+            continue;
+        }
+        let r = cell / n;
+        let c = cell % n;
+        for t in 0..4 {
+            let (dr, dc) = step(t);
+            let x = r + dr;
+            let y = c + dc;
+            if x >= 0 and x < m and y >= 0
+                    and y < n {
+                let v = x * n + y;
+                if kind[v] == 4 {
+                    continue;
+                }
+                let mut nmask = mask;
+                if kind[v] == 2 {
+                    nmask = mask
+                        | (1 << litter[v]);
+                }
+                let ne = if kind[v] == 3 {
+                    energy
+                } else {
+                    e - 1
+                };
+                let idx = (v << nl) | nmask;
+                if best[idx] >= ne {
+                    continue;
+                }
+                best[idx] = ne;
+                queue.push_back(
+                    (v, nmask, ne, d + 1));
+            }
+        }
+    }
+    -1
+}
+
+// ---- test harness
+// ------------------------
+// ---------------------------------
+//
+// All three arms print the same 3
+// lines. The first line is the three
+// examples from the README -- ["S.",
+// "XL"] with energy 2 (2), ["LS",
+// "RL"] with energy 4 (3) and ["L.S",
+// "RXL"] with energy 3 (-1) -- plus
+// extras: ["S"] energy 1 (no litter,
+// 0), ["SL"] energy 1 (the last unit
+// collects, 1), ["S.L"] energies 2
+// and 1 (2, -1), ["SRL"] energy 1
+// (the reset refills after the last
+// unit, 2), ["LS", "RL"] energies 1
+// and 2 (-1, 3), ["S.R.L"] energies 2
+// and 1 (4, -1), ["S", "L"] energy 1
+// (1), ["SX", "XL"] energy 5 (litter
+// sealed off, -1), ["S..", "XX.",
+// "L.."] energies 6 and 5 (the long
+// way round, 6, -1), ["LSL"] energies
+// 3 and 2 (backtrack past the start,
+// 3, -1), ["S."] energy 3 (no litter,
+// 0) and ["LRSRL"] energy 2 (the same
+// reset reused on both sides, 6), in
+// order. Then a big case folding
+// every 3x3 with the start in the
+// centre, one litter, one obstacle
+// and one reset on distinct other
+// cells, at energies 1..4 (1344
+// cases). And 1000 random cases from
+// the LCG (seed 3568): a shape drawn
+// from eight small shapes of at most
+// nine cells, 0..3 litter, energy
+// 1..6, the cells shuffled by Fisher-
+// Yates draws with the start and
+// litter placed first, and each
+// remaining cell an obstacle with
+// probability 2/10, a reset with
+// probability 1/10, else empty --
+// small enough for the brute arm's
+// literal enumeration. Every checksum
+// folds the answer as check = (check
+// * 131 + got + 1) % 1000000007, the
+// +1 keeping -1 answers distinct in
+// the fold.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn rows_of(grid: ref Vec[Vec[char]])
+        -> Vec[String] {
+    grid.iter()
+        .map(|r| r.iter().collect())
+        .collect()
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], i64) {
+    let shapes: Vec[(i64, i64)] = [
+        (2, 2), (2, 3), (3, 2), (3, 3),
+        (2, 4), (4, 2), (1, 5), (5, 1),
+    ];
+    let shape = shapes[next_random(mut seed) % 8];
+    let m = shape.0;
+    let n = shape.1;
+    let total = m * n;
+    let cap = if total - 1 < 3 {
+        total - 1
+    } else {
+        3
+    };
+    let nl = next_random(mut seed) % (cap + 1);
+    let energy = 1 + next_random(mut seed) % 6;
+    let mut cells: Vec[i64] = [];
+    for i in 0..total {
+        cells.push(i);
+    }
+    let mut i = total - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = cells[i];
+        cells[i] = cells[j];
+        cells[j] = tmp;
+        i -= 1;
+    }
+    let mut grid: Vec[Vec[char]] = [];
+    for _r in 0..m {
+        grid.push(Vec.filled(n, '.'));
+    }
+    grid[cells[0] / n][cells[0] % n] = 'S';
+    for v in 0..nl {
+        let cell = cells[1 + v];
+        grid[cell / n][cell % n] = 'L';
+    }
+    for idx in (1 + nl)..total {
+        let cell = cells[idx];
+        let draw = next_random(mut seed) % 10;
+        if draw < 2 {
+            grid[cell / n][cell % n] = 'X';
+        } else if draw == 2 {
+            grid[cell / n][cell % n] = 'R';
+        }
+    }
+    (rows_of(grid), energy)
+}
+
+fn main() {
+    let cases: Vec[(Vec[String], i64)] = [
+        (["S.", "XL"], 2),
+        (["LS", "RL"], 4),
+        (["L.S", "RXL"], 3),
+        (["S"], 1),
+        (["SL"], 1),
+        (["S.L"], 2),
+        (["S.L"], 1),
+        (["SRL"], 1),
+        (["LS", "RL"], 1),
+        (["LS", "RL"], 2),
+        (["S.R.L"], 2),
+        (["S.R.L"], 1),
+        (["S", "L"], 1),
+        (["SX", "XL"], 5),
+        (["S..", "XX.", "L.."], 6),
+        (["S..", "XX.", "L.."], 5),
+        (["LSL"], 3),
+        (["LSL"], 2),
+        (["S."], 3),
+        (["LRSRL"], 2),
+    ];
+    let mut shown: Vec[i64] = [];
+    for i in 0..cases.len() {
+        shown.push(min_moves(cases[i].0,
+            cases[i].1));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"{*x}").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    for energy in 1..5 {
+        for a in 0..9 {
+            for b in 0..9 {
+                for c in 0..9 {
+                    if a == 4 or b == 4 or c == 4
+                            or a == b or a == c
+                            or b == c {
+                        continue;
+                    }
+                    let mut grid:
+                        Vec[Vec[char]] = [];
+                    for _r in 0..3 {
+                        grid.push(
+                            Vec.filled(3, '.'));
+                    }
+                    grid[1][1] = 'S';
+                    grid[a / 3][a % 3] = 'L';
+                    grid[b / 3][b % 3] = 'X';
+                    grid[c / 3][c % 3] = 'R';
+                    big = fold_check(big,
+                        min_moves(rows_of(grid),
+                            energy));
+                }
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3568;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (grid, energy) =
+            random_case(mut seed);
+        check = fold_check(check,
+            min_moves(grid, energy));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

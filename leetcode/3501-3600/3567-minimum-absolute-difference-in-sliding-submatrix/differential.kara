@@ -1,0 +1,616 @@
+// LeetCode #3567: Minimum Absolute
+// Difference in Sliding Submatrix --
+// differential test of the three arms
+// against an independent oracle, with
+// fourteen more properties. Cases are
+// 1000 random grids from the LCG
+// (seed 3567), generated exactly as
+// in the arms' harness: m and n in
+// 2..=8 drawn first, then k in
+// 2..=min(m, n), then m * n entries
+// -10..=10 in row-major order. The
+// oracle marks a presence table over
+// each window's value range and reads
+// the gaps between consecutive
+// present values off it. No SortedSet
+// walk (the star arm), no
+// collect-sort-dedup (the Solution
+// arm), no all-pairs comparison (the
+// brute arm).
+
+// ---- min_abs_diff.kara ----
+
+// LeetCode #3567: Minimum Absolute
+// Difference in Sliding Submatrix --
+// the star arm: a SortedSet per
+// window. For each k x k submatrix,
+// insert its k*k values into a
+// SortedSet[i64], which keeps the
+// distinct values in ascending order,
+// then walk the set once tracking the
+// previous value: the smallest gap
+// between neighbours in that walk is
+// the minimum absolute difference
+// between any two distinct values in
+// the window, because in sorted order
+// the closest pair is always
+// adjacent. A window whose values are
+// all equal leaves a one-element set,
+// no gap is ever seen, and the answer
+// stays 0, as the statement asks; a
+// gap of 1 cannot be beaten, so the
+// walk stops there.
+// O((m-k+1)*(n-k+1)*k*k*log(k*k))
+// time, O(k*k) extra space per
+// window; answers reach 200000 (the
+// value extremes -100000 and 100000
+// in one window), well inside i64.
+
+fn a0_min_abs_diff(grid: ref Vec[Vec[i64]], k: i64)
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ans: Vec[Vec[i64]] = [];
+    for i in 0..m - k + 1 {
+        let mut row: Vec[i64] = [];
+        for j in 0..n - k + 1 {
+            let mut vals: SortedSet[i64] =
+                SortedSet.new();
+            for di in 0..k {
+                for dj in 0..k {
+                    vals.insert(
+                        grid[i + di][j + dj]);
+                }
+            }
+            let mut best: i64 = 0;
+            let mut prev: Option[i64] = None;
+            for v in vals {
+                match prev {
+                    Some(p) => {
+                        let gap = v - p;
+                        if best == 0
+                                or gap < best {
+                            best = gap;
+                        }
+                    }
+                    None => {}
+                }
+                prev = Some(v);
+                if best == 1 {
+                    break;
+                }
+            }
+            row.push(best);
+        }
+        ans.push(row);
+    }
+    ans
+}
+
+// ---- min_abs_diff_solution.kara ----
+
+// LeetCode #3567: Minimum Absolute
+// Difference in Sliding Submatrix --
+// the Solution arm: collect, sort,
+// dedup, scan. For each k x k
+// submatrix, collect its k*k values
+// into a plain Vec, sort it, and
+// dedup it in place so each distinct
+// value remains once, in ascending
+// order; then one adjacent scan takes
+// the smallest gap between
+// neighbours, which is the minimum
+// absolute difference between
+// distinct values because the closest
+// pair in sorted order is adjacent.
+// An all-equal window dedups to one
+// element, the scan sees no pair, and
+// the answer stays 0; a gap of 1
+// stops the scan early. Unlike the
+// star arm's SortedSet this keeps
+// duplicates until the sort, so it
+// pays a full k*k log(k*k) sort per
+// window instead of log-sized
+// insertions.
+// O((m-k+1)*(n-k+1)*k*k*log(k*k))
+// time, O(k*k) extra space; answers
+// reach 200000, inside i64.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn min_abs_diff(grid: ref Vec[Vec[i64]],
+            k: i64) -> Vec[Vec[i64]] {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut ans: Vec[Vec[i64]] = [];
+        for i in 0..m - k + 1 {
+            let mut row: Vec[i64] = [];
+            for j in 0..n - k + 1 {
+                let mut vals: Vec[i64] = [];
+                for di in 0..k {
+                    for dj in 0..k {
+                        vals.push(
+                            grid[i + di][j + dj]);
+                    }
+                }
+                vals.sort();
+                vals.dedup();
+                let mut best: i64 = 0;
+                for t in 1..vals.len() {
+                    let gap = vals[t] - vals[t - 1];
+                    if best == 0 or gap < best {
+                        best = gap;
+                    }
+                    if best == 1 {
+                        break;
+                    }
+                }
+                row.push(best);
+            }
+            ans.push(row);
+        }
+        ans
+    }
+}
+
+// ---- min_abs_diff_brute.kara ----
+
+// LeetCode #3567: Minimum Absolute
+// Difference in Sliding Submatrix --
+// the brute arm: the statement
+// literally. For each k x k
+// submatrix, every pair of cells in
+// the window is compared in turn;
+// pairs with equal values are skipped
+// (the difference must be between
+// distinct values) and the smallest
+// absolute difference over the rest
+// is the answer, staying 0 when no
+// distinct pair exists, which is
+// exactly the all-equal window. No
+// sorting, no set, no adjacency
+// argument, and no early exit even at
+// a difference of 1: every pair is
+// examined whatever has been seen.
+// O((m-k+1)*(n-k+1)*(k*k)^2) time,
+// O(1) extra space beyond the answer;
+// answers reach 200000, inside i64.
+
+fn a2_min_abs_diff_brute(grid: ref Vec[Vec[i64]], k: i64)
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ans: Vec[Vec[i64]] = [];
+    for i in 0..m - k + 1 {
+        let mut row: Vec[i64] = [];
+        for j in 0..n - k + 1 {
+            let mut best: i64 = 0;
+            for a in 0..k * k {
+                for b in a + 1..k * k {
+                    let va = grid[i + a / k]
+                        [j + a % k];
+                    let vb = grid[i + b / k]
+                        [j + b % k];
+                    if va != vb {
+                        let mut d = va - vb;
+                        if d < 0 {
+                            d = 0 - d;
+                        }
+                        if best == 0 or d < best {
+                            best = d;
+                        }
+                    }
+                }
+            }
+            row.push(best);
+        }
+        ans.push(row);
+    }
+    ans
+}
+
+// ---- oracle and helpers ----
+
+// Presence-table oracle: for each
+// window, find its minimum and
+// maximum, mark present[v - lo] for
+// every value v in the window, and
+// scan the table once; the gaps
+// between consecutive marked slots
+// are exactly the gaps between
+// consecutive distinct values, and
+// the smallest is the answer, staying
+// 0 when only one slot is marked. The
+// table is sized by the window's
+// value range, which is tiny on the
+// random cases (entries -10..=10);
+// the arms themselves have no such
+// dependence.
+fn oracle(grid: ref Vec[Vec[i64]], k: i64)
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut ans: Vec[Vec[i64]] = [];
+    for i in 0..m - k + 1 {
+        let mut row: Vec[i64] = [];
+        for j in 0..n - k + 1 {
+            let mut lo = grid[i][j];
+            let mut hi = grid[i][j];
+            for di in 0..k {
+                for dj in 0..k {
+                    let v = grid[i + di][j + dj];
+                    if v < lo {
+                        lo = v;
+                    }
+                    if v > hi {
+                        hi = v;
+                    }
+                }
+            }
+            let mut present =
+                Vec.filled(hi - lo + 1, 0);
+            for di in 0..k {
+                for dj in 0..k {
+                    present[grid[i + di][j + dj]
+                        - lo] = 1;
+                }
+            }
+            let mut best: i64 = 0;
+            let mut last: i64 = 0 - 1;
+            for t in 0..hi - lo + 1 {
+                if present[t] == 1 {
+                    if last >= 0 {
+                        let gap = t - last;
+                        if best == 0
+                                or gap < best {
+                            best = gap;
+                        }
+                    }
+                    last = t;
+                }
+            }
+            row.push(best);
+        }
+        ans.push(row);
+    }
+    ans
+}
+
+fn eq_grid(a: ref Vec[Vec[i64]],
+        b: ref Vec[Vec[i64]]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i].len() != b[i].len() {
+            return false;
+        }
+        for j in 0..a[i].len() {
+            if a[i][j] != b[i][j] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn all_zero(a: ref Vec[Vec[i64]]) -> bool {
+    for i in 0..a.len() {
+        for j in 0..a[i].len() {
+            if a[i][j] != 0 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn shape_ok(a: ref Vec[Vec[i64]], m: i64,
+        n: i64, k: i64) -> bool {
+    if a.len() != m - k + 1 {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i].len() != n - k + 1 {
+            return false;
+        }
+    }
+    true
+}
+
+// A fresh copy of one row.
+fn copy_row(grid: ref Vec[Vec[i64]], i: i64)
+        -> Vec[i64] {
+    let mut row: Vec[i64] = [];
+    for j in 0..grid[0].len() {
+        row.push(grid[i][j]);
+    }
+    row
+}
+
+fn transposed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..grid[0].len() {
+        let mut row: Vec[i64] = [];
+        for i in 0..grid.len() {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn rows_reversed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = grid.len() - 1;
+    while i >= 0 {
+        out.push(copy_row(grid, i));
+        i -= 1;
+    }
+    out
+}
+
+fn cols_reversed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        let mut j = grid[0].len() - 1;
+        while j >= 0 {
+            row.push(grid[i][j]);
+            j -= 1;
+        }
+        out.push(row);
+    }
+    out
+}
+
+// Every entry mapped to mul * v + add; used
+// for shifts, negation and scaling, on grids
+// and on answers alike.
+fn mapped(grid: ref Vec[Vec[i64]], mul: i64,
+        add: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for j in 0..grid[i].len() {
+            row.push(mul * grid[i][j] + add);
+        }
+        out.push(row);
+    }
+    out
+}
+
+// A constant grid of the same shape: every
+// window is all-equal, so every answer is 0.
+fn constant_like(grid: ref Vec[Vec[i64]],
+        v: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for _i in 0..grid.len() {
+        out.push(Vec.filled(grid[0].len(), v));
+    }
+    out
+}
+
+// The k x k subgrid with top-left corner at
+// (top, left), as a grid of its own.
+fn subgrid(grid: ref Vec[Vec[i64]], top: i64,
+        left: i64, k: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for di in 0..k {
+        let mut row: Vec[i64] = [];
+        for dj in 0..k {
+            row.push(grid[top + di][left + dj]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn range_of(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut lo = grid[0][0];
+    let mut hi = grid[0][0];
+    for i in 0..grid.len() {
+        for j in 0..grid[0].len() {
+            if grid[i][j] < lo {
+                lo = grid[i][j];
+            }
+            if grid[i][j] > hi {
+                hi = grid[i][j];
+            }
+        }
+    }
+    hi - lo
+}
+
+// Every answer cell lies between 0 and the
+// whole grid's value range: a window's
+// closest distinct pair cannot be farther
+// apart than the grid's extremes.
+fn bounds_ok(ans: ref Vec[Vec[i64]],
+        range: i64) -> bool {
+    for i in 0..ans.len() {
+        for j in 0..ans[i].len() {
+            if ans[i][j] < 0
+                    or ans[i][j] > range {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let m = 2 + next_random(mut seed) % 7;
+    let n = 2 + next_random(mut seed) % 7;
+    let mut mn = m;
+    if n < mn {
+        mn = n;
+    }
+    let k = 2 + next_random(mut seed) % (mn - 1);
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(
+                next_random(mut seed) % 21 - 10);
+        }
+        grid.push(row);
+    }
+    (grid, k)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3567;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (grid, k) = random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let want = oracle(grid, k);
+        let a0 = a0_min_abs_diff(grid, k);
+        let a1 = Solution1.min_abs_diff(grid, k);
+        let a2 = a2_min_abs_diff_brute(grid, k);
+        // P1 the three arms equal the
+        // presence-table oracle.
+        t.yes(eq_grid(a0, want));
+        t.yes(eq_grid(a1, want));
+        t.yes(eq_grid(a2, want));
+        // P2 the answer has shape
+        // (m-k+1) x (n-k+1).
+        t.yes(shape_ok(a0, m, n, k));
+        // P3 k = 1: every window is one cell,
+        // so every answer is 0, in an m x n
+        // grid of them.
+        let ones = a0_min_abs_diff(grid, 1);
+        t.yes(all_zero(ones)
+            and shape_ok(ones, m, n, 1));
+        // P4 a constant grid of this shape at
+        // this k answers 0 everywhere.
+        t.yes(all_zero(Solution1.min_abs_diff(
+            constant_like(grid, grid[0][0]), k)));
+        // P5 transposing the grid transposes
+        // the answer: windows map to windows.
+        t.yes(eq_grid(
+            Solution1.min_abs_diff(
+                transposed(grid), k),
+            transposed(want)));
+        // P6 reversing the row order reverses
+        // the answer's rows.
+        t.yes(eq_grid(
+            a0_min_abs_diff(
+                rows_reversed(grid), k),
+            rows_reversed(want)));
+        // P7 reversing the column order
+        // reverses each answer row.
+        t.yes(eq_grid(
+            a2_min_abs_diff_brute(
+                cols_reversed(grid), k),
+            cols_reversed(want)));
+        // P8 a half-turn is both reversals.
+        t.yes(eq_grid(
+            a0_min_abs_diff(rows_reversed(
+                cols_reversed(grid)), k),
+            rows_reversed(cols_reversed(want))));
+        // P9 shifting every entry by the same
+        // amount changes no difference.
+        t.yes(eq_grid(
+            Solution1.min_abs_diff(
+                mapped(grid, 1, 1000), k),
+            want));
+        // P10 negating every entry changes no
+        // absolute difference.
+        t.yes(eq_grid(
+            a2_min_abs_diff_brute(
+                mapped(grid, 0 - 1, 0), k),
+            want));
+        // P11 scaling every entry by 3 scales
+        // every answer by 3, and scaling by -2
+        // scales every answer by 2.
+        t.yes(eq_grid(
+            a0_min_abs_diff(
+                mapped(grid, 3, 0), k),
+            mapped(want, 3, 0)));
+        t.yes(eq_grid(
+            Solution1.min_abs_diff(
+                mapped(grid, 0 - 2, 0), k),
+            mapped(want, 2, 0)));
+        // P12 the three examples, on every arm.
+        let ex1: Vec[Vec[i64]] =
+            [[1, 8], [3, -2]];
+        let want1: Vec[Vec[i64]] = [[2]];
+        let ex2: Vec[Vec[i64]] = [[3, -1]];
+        let want2: Vec[Vec[i64]] = [[0, 0]];
+        let ex3: Vec[Vec[i64]] =
+            [[1, -2, 3], [2, 3, 5]];
+        let want3: Vec[Vec[i64]] = [[1, 2]];
+        t.yes(eq_grid(
+            a0_min_abs_diff(ex1, 2), want1));
+        t.yes(eq_grid(
+            Solution1.min_abs_diff(ex1, 2),
+            want1));
+        t.yes(eq_grid(
+            a2_min_abs_diff_brute(ex1, 2),
+            want1));
+        t.yes(eq_grid(
+            a0_min_abs_diff(ex2, 1), want2));
+        t.yes(eq_grid(
+            Solution1.min_abs_diff(ex2, 1),
+            want2));
+        t.yes(eq_grid(
+            a2_min_abs_diff_brute(ex2, 1),
+            want2));
+        t.yes(eq_grid(
+            a0_min_abs_diff(ex3, 2), want3));
+        t.yes(eq_grid(
+            Solution1.min_abs_diff(ex3, 2),
+            want3));
+        t.yes(eq_grid(
+            a2_min_abs_diff_brute(ex3, 2),
+            want3));
+        // P13 every answer cell lies between 0
+        // and the whole grid's value range.
+        t.yes(bounds_ok(a0, range_of(grid)));
+        // P14 the arms agree with each other.
+        t.yes(eq_grid(a0, a1));
+        t.yes(eq_grid(a0, a2));
+        // P15 the first and last answer cells
+        // are the oracle's answer on those
+        // windows taken as grids of their own
+        // (a single window, k = the whole
+        // subgrid).
+        let first = oracle(
+            subgrid(grid, 0, 0, k), k);
+        let last = oracle(
+            subgrid(grid, m - k, n - k, k), k);
+        t.yes(first[0][0] == want[0][0]);
+        t.yes(last[0][0]
+            == want[m - k][n - k]);
+        for i in 0..want.len() {
+            for j in 0..want[i].len() {
+                check = (check * 131
+                    + want[i][j]) % 1000000007;
+            }
+        }
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
