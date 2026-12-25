@@ -1,0 +1,197 @@
+// LeetCode #3561: Resulting String After
+// Adjacent Removals -- the Solution arm:
+// in-place compaction of a code buffer
+// with a write pointer. The letters are
+// first copied into a Vec[i64] of codes
+// 0..25. A second pass reads the buffer
+// left to right while w marks the length
+// of the reduced prefix written back
+// into the same buffer: a code
+// consecutive with buf[w - 1] just
+// decrements w (the pair vanishes),
+// otherwise it is stored at buf[w] and w
+// grows. Writing never clobbers a code
+// not yet read, because w never passes
+// the read index and a write at the read
+// index stores the code just read. No
+// stack type, no push/pop: the reduced
+// string is buf[0..w] turned back into
+// letters. O(n) time, O(n) space for the
+// buffer.
+
+struct Solution {}
+
+impl Solution {
+    fn resulting_string(s: String) -> String {
+        let mut buf: Vec[i64] = [];
+        for c in s.chars() {
+            buf.push(c as i64 - 97);
+        }
+        let mut w: i64 = 0;
+        for i in 0..buf.len() {
+            let code = buf[i];
+            let mut cancel = false;
+            if w > 0 {
+                let d = (buf[w - 1] - code).abs();
+                cancel = d == 1 or d == 25;
+            }
+            if cancel {
+                w -= 1;
+            } else {
+                buf[w] = code;
+                w += 1;
+            }
+        }
+        let mut out = String.new();
+        for i in 0..w {
+            out.push(
+                char.try_from(97 + buf[i]).unwrap());
+        }
+        out
+    }
+}
+
+// ---- test harness
+// ------------------------
+// ---------------------------------
+//
+// The three examples ("abc" -> "c",
+// "adcb" -> "" and "zadb" -> "db"), then
+// extras: "a" (single letter,
+// unchanged), "az" and "za" (the
+// circular pair cancels), "aa" (equal
+// letters do not cancel), "ab" and "ba"
+// (cancel in either order), "abcd" (two
+// pairs, ""), "abca" ("ab" goes first,
+// leaving "ca" -- removing "bc" instead
+// would leave "a", so this pins the
+// leftmost rule), "acb" (only "cb"
+// cancels, leaving "a"), "zab" and "azb"
+// (circular pair first, leaving "b"),
+// "ace" (no consecutive pair,
+// unchanged), "zyx" ("zy" cancels,
+// leaving "x"), "abccba" (cascade
+// leaving "ca"), "aaaa" (unchanged), the
+// full alphabet and its reverse (pair
+// off completely, ""), "bazzab" (leaving
+// "zb") and "c". Results print
+// bracketed, [c] [] [db] ..., so empty
+// results stay visible. Then a big case:
+// for each length in {1, 2, 3, 4, 5, 10,
+// 26, 27, 52, 100, 500, 1000} five
+// pattern strings -- alphabet cycle,
+// reverse cycle, all 'a', alternating
+// 'az', and step-two 'ace...' -- lengths
+// at most 1000 so the brute arm's O(n^2)
+// rescans stay feasible. And 1000 random
+// strings from the LCG (seed 3561):
+// length 1..20, an alphabet size in {2,
+// 3, 5, 26} and a base letter, letters
+// drawn as base plus an offset modulo
+// the alphabet size (mod 26), so small
+// alphabets make cancellations and
+// cascades frequent and the base lets
+// the 'a'/'z' wrap occur. A string
+// result folds into the checksum as its
+// length, then each letter's value 1..26
+// ('a' is 1), every step folding as
+// check = (check * 131 + got %
+// 1000000007 + 1) % 1000000007.
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007 + 1)
+        % 1000000007
+}
+
+fn fold_str(check: i64, got: String) -> i64 {
+    let mut check = fold_check(check, got.len());
+    for c in got.chars() {
+        check = fold_check(check, c as i64 - 96);
+    }
+    check
+}
+
+fn make_pattern(kind: i64, n: i64) -> String {
+    let mut out = String.new();
+    for i in 0..n {
+        let v = if kind == 0 {
+            i % 26
+        } else if kind == 1 {
+            25 - i % 26
+        } else if kind == 2 {
+            0
+        } else if kind == 3 {
+            if i % 2 == 0 { 0 } else { 25 }
+        } else {
+            (2 * i) % 26
+        };
+        out.push(char.try_from(97 + v).unwrap());
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 20;
+    let mode = next_random(mut seed) % 4;
+    let alpha = if mode == 0 {
+        2
+    } else if mode == 1 {
+        3
+    } else if mode == 2 {
+        5
+    } else {
+        26
+    };
+    let base = next_random(mut seed) % 26;
+    let mut out = String.new();
+    for _i in 0..n {
+        let v = (base
+            + next_random(mut seed) % alpha) % 26;
+        out.push(char.try_from(97 + v).unwrap());
+    }
+    out
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "abc", "adcb", "zadb", "a", "az",
+        "za", "aa", "ab", "ba", "abcd",
+        "abca", "acb", "zab", "azb",
+        "ace", "zyx", "abccba", "aaaa",
+        "abcdefghijklmnopqrstuvwxyz",
+        "zyxwvutsrqponmlkjihgfedcba",
+        "bazzab", "c",
+    ];
+    let mut shown: Vec[String] = [];
+    for s in cases.iter() {
+        shown.push(Solution.resulting_string(s));
+    }
+    let parts: Vec[String] =
+        shown.iter().map(|x| f"[{x}]").collect();
+    println(parts.join(" "));
+    let mut big: i64 = 0;
+    let lens: Vec[i64] = [
+        1, 2, 3, 4, 5, 10, 26, 27, 52, 100,
+        500, 1000,
+    ];
+    for n in lens.iter() {
+        for kind in 0..5 {
+            big = fold_str(big,
+                Solution.resulting_string(make_pattern(kind, *n)));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3561;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_string(mut seed);
+        check = fold_str(check, Solution.resulting_string(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

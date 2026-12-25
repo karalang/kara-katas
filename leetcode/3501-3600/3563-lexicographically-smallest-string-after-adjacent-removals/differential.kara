@@ -1,0 +1,576 @@
+// LeetCode #3563: Lexicographically
+// Smallest String After Adjacent
+// Removals -- differential test of
+// the three arms against an
+// independent oracle, with fourteen
+// more properties. The oracle is a
+// breadth-first walk over subsets of
+// the original positions: a state is
+// the bitmask of surviving letters,
+// a move deletes two survivors that
+// are adjacent in the surviving order
+// and consecutive in the circular
+// alphabet, and the answer is the
+// smallest surviving string over all
+// reachable masks (the full mask
+// included, for zero removals). No
+// deletable-interval table or suffix
+// DP (the star arm), no interval DP
+// storing answer strings (the
+// Solution arm), and no recursive
+// removal tree over strings (the
+// brute arm). Cases are 1000 random
+// strings from the LCG (seed 3563),
+// generated exactly as in the arms'
+// harness (length 1..10 over
+// {a, b, c, d, e, z}), plus an
+// exhaustive sweep of every string
+// over {a, b, c, z} of length 1..6
+// and the structured harness cases
+// (the 17 shown cases and the eight
+// length-12 big cases), each checked
+// against the oracle on all three
+// arms.
+
+// ---- lexicographically_smallest_string.kara ----
+
+// LeetCode #3563: Lexicographically
+// Smallest String After Adjacent
+// Removals -- the star arm: a
+// deletable-interval table plus a
+// suffix DP. The alphabet is circular,
+// so 'a' and 'z' are consecutive too.
+// Call a substring s[i..j] (half-open)
+// deletable when it can be removed
+// entirely: the empty substring is,
+// an odd-length one never is, and an
+// even-length one is when s[i] can be
+// paired with some s[k] (k - i odd, so
+// the interior s[i+1..k] has even
+// length) that is consecutive to it,
+// with both s[i+1..k] and s[k+1..j]
+// deletable -- s[i] and s[k] become
+// adjacent once the interior is gone.
+// Then best[i], the answer for the
+// suffix s[i..n], is the smallest of
+// keeping s[i] (s[i] + best[i+1]: any
+// removals in the rest of the suffix
+// stay legal with s[i] kept) and, for
+// every j with s[i..j] deletable,
+// best[j] (remove that whole prefix
+// first; if s[i] is removed at all,
+// its partner closes some deletable
+// prefix, past which nothing can pair
+// back across). Comparing whole
+// candidate strings is what makes
+// keeping a removable pair win when
+// it is lexicographically smaller, as
+// in "zdce". O(n^3) time (the table
+// scans a partner per interval, the
+// suffix DP compares O(n) candidates
+// per position), O(n^2) space.
+
+fn a0_consecutive(x: i64, y: i64) -> bool {
+    let d = (x - y).abs();
+    d == 1 or d == 25
+}
+
+fn a0_lexicographically_smallest_string(
+        s: ref String) -> String {
+    let b = s.bytes();
+    let n = b.len();
+    let mut vals: Vec[i64] = [];
+    for i in 0..n {
+        vals.push(b[i] - b'a');
+    }
+    let w = n + 1;
+    let mut dele: Vec[bool] =
+        Vec.filled(w * w, false);
+    for i in 0..w {
+        dele[i * w + i] = true;
+    }
+    let mut len = 2;
+    while len <= n {
+        for i in 0..(n - len + 1) {
+            let j = i + len;
+            let mut k = i + 1;
+            while k < j {
+                if dele[(i + 1) * w + k]
+                        and dele[(k + 1) * w + j]
+                        and a0_consecutive(
+                            vals[i], vals[k]) {
+                    dele[i * w + j] = true;
+                    break;
+                }
+                k += 2;
+            }
+        }
+        len += 2;
+    }
+    let mut best: Vec[String] =
+        Vec.filled(w, "");
+    for i in (0..n).rev() {
+        let mut cur =
+            f"{b[i] as char}{best[i + 1]}";
+        let mut j = i + 2;
+        while j <= n {
+            if dele[i * w + j]
+                    and best[j] < cur {
+                cur = best[j].clone();
+            }
+            j += 2;
+        }
+        best[i] = cur;
+    }
+    best[0].clone()
+}
+
+// ---- lexicographically_smallest_string_solution.kara ----
+
+// LeetCode #3563: Lexicographically
+// Smallest String After Adjacent
+// Removals -- the Solution1 arm:
+// interval DP storing the best string
+// itself for every substring. The
+// alphabet is circular, so 'a' and
+// 'z' are consecutive too. dp[i][j]
+// (half-open, stored flat at i*w + j)
+// is the lexicographically smallest
+// string obtainable from s[i..j]. It
+// is the smallest of keeping s[i]
+// (s[i] + dp[i+1][j]) and pairing
+// s[i] with a later s[k] that is
+// consecutive to it when everything
+// between them can be removed
+// entirely (dp[i+1][k] is empty),
+// leaving dp[k+1][j]. Unlike the star
+// arm there is no separate deletable
+// table and no suffix-only DP: every
+// interval's answer string is built
+// and compared whole, which is also
+// what lets a removable pair survive
+// when keeping it is smaller, as in
+// "zdce". O(n^3) candidate scans with
+// O(n) string copies/comparisons,
+// O(n^2) strings stored.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn consecutive(x: i64, y: i64) -> bool {
+        let d = (x - y).abs();
+        d == 1 or d == 25
+    }
+
+    fn lexicographically_smallest_string(
+            s: ref String) -> String {
+        let b = s.bytes();
+        let n = b.len();
+        let mut vals: Vec[i64] = [];
+        for i in 0..n {
+            vals.push(b[i] - b'a');
+        }
+        let w = n + 1;
+        let mut dp: Vec[String] =
+            Vec.filled(w * w, "");
+        for len in 1..(n + 1) {
+            for i in 0..(n - len + 1) {
+                let j = i + len;
+                let mut cur = f"{b[i] as char}{dp[(i + 1) * w + j]}";
+                for k in (i + 1)..j {
+                    if Solution1.consecutive(
+                                vals[i], vals[k])
+                            and dp[(i + 1) * w + k]
+                                == ""
+                            and dp[(k + 1) * w + j]
+                                < cur {
+                        cur = dp[(k + 1) * w + j]
+                            .clone();
+                    }
+                }
+                dp[i * w + j] = cur;
+            }
+        }
+        dp[n].clone()
+    }
+}
+
+// ---- lexicographically_smallest_string_brute.kara ----
+
+// LeetCode #3563: Lexicographically
+// Smallest String After Adjacent
+// Removals -- the brute arm: the
+// statement literally. The alphabet
+// is circular, so 'a' and 'z' are
+// consecutive too. From the current
+// string, try removing every adjacent
+// consecutive pair (closing the gap),
+// recurse on each shorter string, and
+// keep the smallest string seen at
+// any point, including the current
+// one (zero further removals). No
+// memoisation and no interval or
+// suffix structure: the same string
+// reached by different removal orders
+// is explored again, so this is
+// exponential and the harness keeps
+// its lengths at most 12.
+
+fn a2_consecutive(x: i64, y: i64) -> bool {
+    let d = (x - y).abs();
+    d == 1 or d == 25
+}
+
+fn a2_remove_rec(cur: Vec[u8]) -> String {
+    let mut best =
+        String.from_utf8(cur.clone()).unwrap();
+    if cur.len() >= 2 {
+        for i in 0..(cur.len() - 1) {
+            if a2_consecutive(cur[i] - b'a',
+                    cur[i + 1] - b'a') {
+                let mut nxt: Vec[u8] = [];
+                for j in 0..cur.len() {
+                    if j != i and j != i + 1 {
+                        nxt.push(cur[j]);
+                    }
+                }
+                let cand = a2_remove_rec(nxt);
+                if cand < best {
+                    best = cand;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn a2_lexicographically_smallest_string_brute(
+        s: ref String) -> String {
+    a2_remove_rec(s.bytes().iter().cloned().collect())
+}
+
+// ---- oracle and helpers ----
+
+fn oracle_consecutive(x: i64, y: i64) -> bool {
+    let d = (x - y).abs();
+    d == 1 or d == 25
+}
+
+fn oracle(s: ref String) -> String {
+    let b = s.bytes();
+    let n = b.len();
+    let mut seen: Vec[bool] =
+        Vec.filled(1 << n, false);
+    let full = (1 << n) - 1;
+    seen[full] = true;
+    let mut queue: Vec[i64] = [full];
+    let mut best = s.clone();
+    let mut head = 0;
+    while head < queue.len() {
+        let mask = queue[head];
+        head += 1;
+        let mut pos: Vec[i64] = [];
+        let mut cur: Vec[u8] = [];
+        for i in 0..n {
+            if (mask >> i) & 1 == 1 {
+                pos.push(i);
+                cur.push(b[i]);
+            }
+        }
+        let cur_str =
+            String.from_utf8(cur).unwrap();
+        if cur_str < best {
+            best = cur_str;
+        }
+        if pos.len() >= 2 {
+            for p in 0..(pos.len() - 1) {
+                let x = pos[p];
+                let y = pos[p + 1];
+                if oracle_consecutive(
+                        b[x] - b'a',
+                        b[y] - b'a') {
+                    let nmask =
+                        mask - (1 << x) - (1 << y);
+                    if not seen[nmask] {
+                        seen[nmask] = true;
+                        queue.push(nmask);
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
+fn is_subsequence(sub: ref String,
+        s: ref String) -> bool {
+    let sb = sub.bytes();
+    let b = s.bytes();
+    let mut i = 0;
+    for j in 0..b.len() {
+        if i < sb.len() and sb[i] == b[j] {
+            i += 1;
+        }
+    }
+    i == sb.len()
+}
+
+fn all_lower(s: ref String) -> bool {
+    let mut ok = true;
+    for b in s.bytes().iter() {
+        if *b < b'a' or *b > b'z' {
+            ok = false;
+        }
+    }
+    ok
+}
+
+fn in_alpha(s: ref String) -> bool {
+    let mut ok = true;
+    for b in s.bytes().iter() {
+        if not (*b == b'a' or *b == b'b'
+                or *b == b'c' or *b == b'd'
+                or *b == b'e' or *b == b'z') {
+            ok = false;
+        }
+    }
+    ok
+}
+
+// No single adjacent removal from s
+// beats want: want is at most every
+// one-step removal result.
+fn one_step_ok(s: ref String,
+        want: ref String) -> bool {
+    let b = s.bytes();
+    let n = b.len();
+    let mut ok = true;
+    if n >= 2 {
+        for i in 0..(n - 1) {
+            if oracle_consecutive(b[i] - b'a',
+                    b[i + 1] - b'a') {
+                let mut nxt: Vec[u8] = [];
+                for j in 0..n {
+                    if j != i and j != i + 1 {
+                        nxt.push(b[j]);
+                    }
+                }
+                let cand = String.from_utf8(nxt)
+                    .unwrap();
+                if cand < want {
+                    ok = false;
+                }
+            }
+        }
+    }
+    ok
+}
+
+// s with a removable "ab" inserted in
+// the middle.
+fn insert_pair(s: ref String) -> String {
+    let b = s.bytes();
+    let n = b.len();
+    let mut out: Vec[u8] = [];
+    for i in 0..n {
+        if i == n / 2 {
+            out.push(b'a');
+            out.push(b'b');
+        }
+        out.push(b[i]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+// The first letter of s repeated to
+// the length of s: no consecutive
+// pair anywhere in it.
+fn repeat_first(s: ref String) -> String {
+    let b = s.bytes();
+    let mut out: Vec[u8] = [];
+    for _i in 0..b.len() {
+        out.push(b[0]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqs(mut ref self, a: ref String,
+            b: ref String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: ref String)
+        -> i64 {
+    let mut check =
+        (check * 131 + got.bytes().len())
+            % 1000000007;
+    for b in got.bytes().iter() {
+        check = (check * 131
+            + (*b - b'a' + 1)) % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let alpha: Vec[u8] =
+        [b'a', b'b', b'c', b'd', b'e', b'z'];
+    let len = 1 + next_random(mut seed) % 10;
+    let mut out: Vec[u8] = [];
+    for _i in 0..len {
+        out.push(alpha[
+            next_random(mut seed) % 6]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every string
+    // over {a, b, c, z} of length 1..6,
+    // counted out in base 4, plus the
+    // structured harness cases -- all
+    // arms against the oracle.
+    let alpha: Vec[u8] =
+        [b'a', b'b', b'c', b'z'];
+    for len in 1..7 {
+        let mut total = 1;
+        for _i in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut out: Vec[u8] = [];
+            let mut rest = code;
+            for _i in 0..len {
+                out.push(alpha[rest % 4]);
+                rest /= 4;
+            }
+            let s = String.from_utf8(out)
+                .unwrap();
+            let want = oracle(s);
+            t.eqs(a0_lexicographically_smallest_string(s), want);
+            t.eqs(Solution1.lexicographically_smallest_string(s), want);
+            t.eqs(a2_lexicographically_smallest_string_brute(s), want);
+        }
+    }
+    let structured: Vec[String] = [
+        "abc", "bcda", "zdce", "a",
+        "ab", "az", "za", "aa",
+        "ac", "abcd", "dcba", "abca",
+        "ccba", "zabc", "azby", "zyxwv",
+        "aceg",
+        "abcdezabcdez", "abcdabcdabcd",
+        "ccbaabccbaab", "zdcezdcezdce",
+        "zyxwvutsrqpo", "acegikmoqsuw",
+        "aabbaabbaabb", "azbyazbyazby",
+    ];
+    for s in structured.iter() {
+        let want = oracle(s);
+        t.eqs(a0_lexicographically_smallest_string(s), want);
+        t.eqs(Solution1.lexicographically_smallest_string(s), want);
+        t.eqs(a2_lexicographically_smallest_string_brute(s), want);
+    }
+    let mut seed = 3563;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        let n = s.bytes().len();
+        let want = oracle(s);
+        let a0 =
+            a0_lexicographically_smallest_string(s);
+        let a1 = Solution1
+            .lexicographically_smallest_string(s);
+        let a2 =
+            a2_lexicographically_smallest_string_brute(s);
+        t.eqs(a0, want);  // P1 arms = oracle
+        t.eqs(a1, want);
+        t.eqs(a2, want);
+        // P2 zero removals is allowed, so
+        // the answer is at most s itself.
+        t.yes(not (s < want));
+        // P3 removals delete two letters
+        // at a time: the answer is no
+        // longer than s and has the same
+        // parity of length.
+        t.yes(want.bytes().len() <= n
+            and (n - want.bytes().len())
+                % 2 == 0);
+        // P4 the survivors keep their
+        // order: the answer is a
+        // subsequence of s.
+        t.yes(is_subsequence(want, s));
+        // P5 the three examples, on every
+        // arm.
+        t.eqs(a0_lexicographically_smallest_string("abc"), "a");
+        t.eqs(Solution1.lexicographically_smallest_string("abc"), "a");
+        t.eqs(a2_lexicographically_smallest_string_brute("abc"), "a");
+        t.eqs(a0_lexicographically_smallest_string("bcda"), "");
+        t.eqs(Solution1.lexicographically_smallest_string("bcda"), "");
+        t.eqs(a2_lexicographically_smallest_string_brute("bcda"), "");
+        t.eqs(a0_lexicographically_smallest_string("zdce"), "zdce");
+        t.eqs(Solution1.lexicographically_smallest_string("zdce"), "zdce");
+        t.eqs(a2_lexicographically_smallest_string_brute("zdce"), "zdce");
+        // P6 idempotence: further removals
+        // from the answer were already
+        // reachable from s, so the answer
+        // is a fixed point.
+        t.eqs(a0_lexicographically_smallest_string(want), want);
+        // P7 a removable "ab" tacked on
+        // either end can be removed first,
+        // so it never makes the answer
+        // larger than want.
+        t.yes(not (want
+            < a0_lexicographically_smallest_string(s + "ab")));
+        t.yes(not (want
+            < a0_lexicographically_smallest_string("ab" + s)));
+        // P8 a string of one repeated
+        // letter has no consecutive pair
+        // and is its own answer.
+        let rep = repeat_first(s);
+        t.eqs(a0_lexicographically_smallest_string(rep), rep);
+        // P9 the answer consists of
+        // lowercase letters.
+        t.yes(all_lower(want));
+        // P10 no single adjacent removal
+        // from s beats the answer.
+        t.yes(one_step_ok(s, want));
+        // P11 a removable "ab" inserted in
+        // the middle can be removed first,
+        // so it never makes the answer
+        // larger than want.
+        t.yes(not (want
+            < a0_lexicographically_smallest_string(insert_pair(s))));
+        // P12 the generated case is in the
+        // valid domain: length 1..10 over
+        // {a, b, c, d, e, z}.
+        t.yes(n >= 1 and n <= 10
+            and in_alpha(s));
+        // P13 the arms agree with each
+        // other.
+        t.eqs(a0, a1);
+        t.eqs(a0, a2);
+        // P14 solving the two halves of
+        // s + s independently is reachable,
+        // so the answer for s + s is at
+        // most want + want.
+        t.yes(not (want + want
+            < a0_lexicographically_smallest_string(s + s)));
+        check = fold_check(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

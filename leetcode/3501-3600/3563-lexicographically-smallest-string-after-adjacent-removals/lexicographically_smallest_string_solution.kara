@@ -1,0 +1,178 @@
+// LeetCode #3563: Lexicographically
+// Smallest String After Adjacent
+// Removals -- the Solution arm:
+// interval DP storing the best string
+// itself for every substring. The
+// alphabet is circular, so 'a' and
+// 'z' are consecutive too. dp[i][j]
+// (half-open, stored flat at i*w + j)
+// is the lexicographically smallest
+// string obtainable from s[i..j]. It
+// is the smallest of keeping s[i]
+// (s[i] + dp[i+1][j]) and pairing
+// s[i] with a later s[k] that is
+// consecutive to it when everything
+// between them can be removed
+// entirely (dp[i+1][k] is empty),
+// leaving dp[k+1][j]. Unlike the star
+// arm there is no separate deletable
+// table and no suffix-only DP: every
+// interval's answer string is built
+// and compared whole, which is also
+// what lets a removable pair survive
+// when keeping it is smaller, as in
+// "zdce". O(n^3) candidate scans with
+// O(n) string copies/comparisons,
+// O(n^2) strings stored.
+
+struct Solution {}
+
+impl Solution {
+    fn consecutive(x: i64, y: i64) -> bool {
+        let d = (x - y).abs();
+        d == 1 or d == 25
+    }
+
+    fn lexicographically_smallest_string(
+            s: ref String) -> String {
+        let b = s.bytes();
+        let n = b.len();
+        let mut vals: Vec[i64] = [];
+        for i in 0..n {
+            vals.push(b[i] - b'a');
+        }
+        let w = n + 1;
+        let mut dp: Vec[String] =
+            Vec.filled(w * w, "");
+        for len in 1..(n + 1) {
+            for i in 0..(n - len + 1) {
+                let j = i + len;
+                let mut cur = f"{b[i] as char}{dp[(i + 1) * w + j]}";
+                for k in (i + 1)..j {
+                    if Solution.consecutive(
+                                vals[i], vals[k])
+                            and dp[(i + 1) * w + k]
+                                == ""
+                            and dp[(k + 1) * w + j]
+                                < cur {
+                        cur = dp[(k + 1) * w + j]
+                            .clone();
+                    }
+                }
+                dp[i * w + j] = cur;
+            }
+        }
+        dp[n].clone()
+    }
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples ("abc" -> "a",
+// "bcda" -> "" and "zdce" -> "zdce",
+// where removing "dc" would give the
+// larger "ze"), then extras: "a" (a
+// single letter stays), "ab", "az"
+// and "za" (a consecutive pair, the
+// last two across the circular
+// 'a'/'z' seam, all -> ""), "aa"
+// (equal letters are not consecutive,
+// stays), "ac" (a gap of two, stays),
+// "abcd" and "dcba" (both -> ""),
+// "abca" (remove "bc" -> "aa"),
+// "ccba" (remove the middle "cb" ->
+// "ca", beating "cc"), "zabc"
+// (remove "za", then "bc" -> ""),
+// "azby" (removing "az" would give
+// the larger "by", so it stays),
+// "zyxwv" (-> "v") and "aceg" (no
+// consecutive pair, stays), printed
+// quoted so the empty answers show.
+// Then a big case: eight length-12
+// strings ("abcdezabcdez",
+// "abcdabcdabcd", "ccbaabccbaab",
+// "zdcezdcezdce", "zyxwvutsrqpo",
+// "acegikmoqsuw", "aabbaabbaabb" and
+// "azbyazbyazby"), length 12 so the
+// brute arm's removal tree stays
+// feasible, folding every answer.
+// And 1000 random cases from the LCG
+// (seed 3563): length uniform in
+// 1..10, then that many letters drawn
+// from {a, b, c, d, e, z} -- a small
+// alphabet with the circular seam
+// represented, so consecutive pairs
+// are common and the brute arm stays
+// feasible. Every checksum folds a
+// string answer as check = (check *
+// 131 + length) % 1000000007, then
+// per letter check = (check * 131 +
+// (letter - 'a' + 1)) % 1000000007, so
+// the empty string folds in only its
+// zero length.
+
+fn fold_check(check: i64, got: ref String)
+        -> i64 {
+    let mut check =
+        (check * 131 + got.bytes().len())
+            % 1000000007;
+    for b in got.bytes().iter() {
+        check = (check * 131
+            + (*b - b'a' + 1)) % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let alpha: Vec[u8] =
+        [b'a', b'b', b'c', b'd', b'e', b'z'];
+    let len = 1 + next_random(mut seed) % 10;
+    let mut out: Vec[u8] = [];
+    for _i in 0..len {
+        out.push(alpha[
+            next_random(mut seed) % 6]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "abc", "bcda", "zdce", "a",
+        "ab", "az", "za", "aa",
+        "ac", "abcd", "dcba", "abca",
+        "ccba", "zabc", "azby", "zyxwv",
+        "aceg",
+    ];
+    let mut shown: Vec[String] = [];
+    for s in cases.iter() {
+        shown.push(Solution.lexicographically_smallest_string(s));
+    }
+    let parts: Vec[String] = shown.iter()
+        .map(|x| f"\"{x}\"").collect();
+    println(parts.join(" "));
+    let big_cases: Vec[String] = [
+        "abcdezabcdez", "abcdabcdabcd",
+        "ccbaabccbaab", "zdcezdcezdce",
+        "zyxwvutsrqpo", "acegikmoqsuw",
+        "aabbaabbaabb", "azbyazbyazby",
+    ];
+    let mut big: i64 = 0;
+    for s in big_cases.iter() {
+        big = fold_check(big, Solution.lexicographically_smallest_string(s));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3563;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        check = fold_check(check, Solution.lexicographically_smallest_string(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

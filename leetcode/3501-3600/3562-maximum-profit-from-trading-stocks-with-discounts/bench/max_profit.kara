@@ -1,0 +1,122 @@
+// LeetCode #3562 bench -- Kara: the
+// star arm (recursive tree DP with
+// knapsack profile merging: each
+// employee returns full-price and
+// discounted budget profiles, children
+// merged from the matching row) on 48
+// cases at n = 160, budget = 80,
+// generated in the loop from the LCG
+// (seed 3562): each employee i >= 2
+// draws a boss in 1..i (a random
+// recursive tree), then present and
+// future are drawn in 1..=50.
+// Generation is inside the timed
+// region. The checksum folds in every
+// answer as check = (check * 131 +
+// got % 1000000007 + 1) % 1000000007.
+
+fn merge_profiles(a: ref Vec[i64],
+        b: ref Vec[i64], budget: i64)
+        -> Vec[i64] {
+    let mut merged = Vec.filled(budget + 1, 0);
+    for total in 0..(budget + 1) {
+        let mut best = a[total] + b[0];
+        for split in 1..(total + 1) {
+            best = best.max(
+                a[total - split] + b[split]);
+        }
+        merged[total] = best;
+    }
+    merged
+}
+
+fn subtree_profiles(u: i64,
+        children: ref Vec[Vec[i64]],
+        present: ref Vec[i64],
+        future: ref Vec[i64], budget: i64)
+        -> (Vec[i64], Vec[i64]) {
+    let mut skip = Vec.filled(budget + 1, 0);
+    let mut buy_children =
+        Vec.filled(budget + 1, 0);
+    for v in children[u].iter() {
+        let (child_full, child_discounted) =
+            subtree_profiles(*v, children,
+                present, future, budget);
+        skip = merge_profiles(skip,
+            child_full, budget);
+        buy_children = merge_profiles(
+            buy_children, child_discounted,
+            budget);
+    }
+    let mut full = Vec.filled(budget + 1, 0);
+    let mut discounted =
+        Vec.filled(budget + 1, 0);
+    let half = present[u] / 2;
+    for b in 0..(budget + 1) {
+        full[b] = skip[b];
+        if b >= present[u] {
+            full[b] = full[b].max(
+                buy_children[b - present[u]]
+                    + future[u] - present[u]);
+        }
+        discounted[b] = skip[b];
+        if b >= half {
+            discounted[b] = discounted[b].max(
+                buy_children[b - half]
+                    + future[u] - half);
+        }
+    }
+    (full, discounted)
+}
+
+fn max_profit(n: i64, present: ref Vec[i64],
+        future: ref Vec[i64],
+        hierarchy: ref Vec[Vec[i64]],
+        budget: i64) -> i64 {
+    let mut children: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in hierarchy.iter() {
+        children[e[0] - 1].push(e[1] - 1);
+    }
+    let (root, _discounted) =
+        subtree_profiles(0, children, present,
+            future, budget);
+    root[budget]
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed: i64 = 3562;
+    let mut check: i64 = 0;
+    for _case in 0..48 {
+        let n = 160;
+        let mut hierarchy: Vec[Vec[i64]] = [];
+        for i in 2..(n + 1) {
+            let boss = 1
+                + next_random(mut seed) % (i - 1);
+            hierarchy.push([boss, i]);
+        }
+        let mut present: Vec[i64] = [];
+        for _i in 0..n {
+            present.push(
+                1 + next_random(mut seed) % 50);
+        }
+        let mut future: Vec[i64] = [];
+        for _i in 0..n {
+            future.push(
+                1 + next_random(mut seed) % 50);
+        }
+        let got = max_profit(n, present,
+            future, hierarchy, 80);
+        check = (check * 131
+            + got % 1000000007 + 1)
+            % 1000000007;
+    }
+    println(f"48 cases: checksum {check}");
+}

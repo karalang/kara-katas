@@ -1,0 +1,201 @@
+// LeetCode #3563: Lexicographically
+// Smallest String After Adjacent
+// Removals -- the star arm: a
+// deletable-interval table plus a
+// suffix DP. The alphabet is circular,
+// so 'a' and 'z' are consecutive too.
+// Call a substring s[i..j] (half-open)
+// deletable when it can be removed
+// entirely: the empty substring is,
+// an odd-length one never is, and an
+// even-length one is when s[i] can be
+// paired with some s[k] (k - i odd, so
+// the interior s[i+1..k] has even
+// length) that is consecutive to it,
+// with both s[i+1..k] and s[k+1..j]
+// deletable -- s[i] and s[k] become
+// adjacent once the interior is gone.
+// Then best[i], the answer for the
+// suffix s[i..n], is the smallest of
+// keeping s[i] (s[i] + best[i+1]: any
+// removals in the rest of the suffix
+// stay legal with s[i] kept) and, for
+// every j with s[i..j] deletable,
+// best[j] (remove that whole prefix
+// first; if s[i] is removed at all,
+// its partner closes some deletable
+// prefix, past which nothing can pair
+// back across). Comparing whole
+// candidate strings is what makes
+// keeping a removable pair win when
+// it is lexicographically smaller, as
+// in "zdce". O(n^3) time (the table
+// scans a partner per interval, the
+// suffix DP compares O(n) candidates
+// per position), O(n^2) space.
+
+fn consecutive(x: i64, y: i64) -> bool {
+    let d = (x - y).abs();
+    d == 1 or d == 25
+}
+
+fn lexicographically_smallest_string(
+        s: ref String) -> String {
+    let b = s.bytes();
+    let n = b.len();
+    let mut vals: Vec[i64] = [];
+    for i in 0..n {
+        vals.push(b[i] - b'a');
+    }
+    let w = n + 1;
+    let mut dele: Vec[bool] =
+        Vec.filled(w * w, false);
+    for i in 0..w {
+        dele[i * w + i] = true;
+    }
+    let mut len = 2;
+    while len <= n {
+        for i in 0..(n - len + 1) {
+            let j = i + len;
+            let mut k = i + 1;
+            while k < j {
+                if dele[(i + 1) * w + k]
+                        and dele[(k + 1) * w + j]
+                        and consecutive(
+                            vals[i], vals[k]) {
+                    dele[i * w + j] = true;
+                    break;
+                }
+                k += 2;
+            }
+        }
+        len += 2;
+    }
+    let mut best: Vec[String] =
+        Vec.filled(w, "");
+    for i in (0..n).rev() {
+        let mut cur =
+            f"{b[i] as char}{best[i + 1]}";
+        let mut j = i + 2;
+        while j <= n {
+            if dele[i * w + j]
+                    and best[j] < cur {
+                cur = best[j].clone();
+            }
+            j += 2;
+        }
+        best[i] = cur;
+    }
+    best[0].clone()
+}
+
+// ---- test harness ------------------------
+// ---------------------------------
+//
+// The three examples ("abc" -> "a",
+// "bcda" -> "" and "zdce" -> "zdce",
+// where removing "dc" would give the
+// larger "ze"), then extras: "a" (a
+// single letter stays), "ab", "az"
+// and "za" (a consecutive pair, the
+// last two across the circular
+// 'a'/'z' seam, all -> ""), "aa"
+// (equal letters are not consecutive,
+// stays), "ac" (a gap of two, stays),
+// "abcd" and "dcba" (both -> ""),
+// "abca" (remove "bc" -> "aa"),
+// "ccba" (remove the middle "cb" ->
+// "ca", beating "cc"), "zabc"
+// (remove "za", then "bc" -> ""),
+// "azby" (removing "az" would give
+// the larger "by", so it stays),
+// "zyxwv" (-> "v") and "aceg" (no
+// consecutive pair, stays), printed
+// quoted so the empty answers show.
+// Then a big case: eight length-12
+// strings ("abcdezabcdez",
+// "abcdabcdabcd", "ccbaabccbaab",
+// "zdcezdcezdce", "zyxwvutsrqpo",
+// "acegikmoqsuw", "aabbaabbaabb" and
+// "azbyazbyazby"), length 12 so the
+// brute arm's removal tree stays
+// feasible, folding every answer.
+// And 1000 random cases from the LCG
+// (seed 3563): length uniform in
+// 1..10, then that many letters drawn
+// from {a, b, c, d, e, z} -- a small
+// alphabet with the circular seam
+// represented, so consecutive pairs
+// are common and the brute arm stays
+// feasible. Every checksum folds a
+// string answer as check = (check *
+// 131 + length) % 1000000007, then
+// per letter check = (check * 131 +
+// (letter - 'a' + 1)) % 1000000007, so
+// the empty string folds in only its
+// zero length.
+
+fn fold_check(check: i64, got: ref String)
+        -> i64 {
+    let mut check =
+        (check * 131 + got.bytes().len())
+            % 1000000007;
+    for b in got.bytes().iter() {
+        check = (check * 131
+            + (*b - b'a' + 1)) % 1000000007;
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let alpha: Vec[u8] =
+        [b'a', b'b', b'c', b'd', b'e', b'z'];
+    let len = 1 + next_random(mut seed) % 10;
+    let mut out: Vec[u8] = [];
+    for _i in 0..len {
+        out.push(alpha[
+            next_random(mut seed) % 6]);
+    }
+    String.from_utf8(out).unwrap()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "abc", "bcda", "zdce", "a",
+        "ab", "az", "za", "aa",
+        "ac", "abcd", "dcba", "abca",
+        "ccba", "zabc", "azby", "zyxwv",
+        "aceg",
+    ];
+    let mut shown: Vec[String] = [];
+    for s in cases.iter() {
+        shown.push(lexicographically_smallest_string(s));
+    }
+    let parts: Vec[String] = shown.iter()
+        .map(|x| f"\"{x}\"").collect();
+    println(parts.join(" "));
+    let big_cases: Vec[String] = [
+        "abcdezabcdez", "abcdabcdabcd",
+        "ccbaabccbaab", "zdcezdcezdce",
+        "zyxwvutsrqpo", "acegikmoqsuw",
+        "aabbaabbaabb", "azbyazbyazby",
+    ];
+    let mut big: i64 = 0;
+    for s in big_cases.iter() {
+        big = fold_check(big, lexicographically_smallest_string(s));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3563;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        check = fold_check(check, lexicographically_smallest_string(s));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

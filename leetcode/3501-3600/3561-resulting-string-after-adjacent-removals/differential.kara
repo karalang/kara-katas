@@ -1,0 +1,525 @@
+// LeetCode #3561: Resulting String After
+// Adjacent Removals -- differential test
+// of the three arms against an
+// independent oracle, with fourteen more
+// properties. The oracle keeps the
+// string as a doubly linked list over
+// index arrays (prev/next/alive per
+// position) plus a candidate list of
+// adjacent pairs that are consecutive;
+// it repeatedly extracts the candidate
+// with the smallest left index -- the
+// leftmost removable pair, as the
+// statement demands -- deletes both
+// nodes, links their neighbours, and
+// records the newly adjacent pair as a
+// candidate if it is consecutive. Stale
+// candidates (a node already deleted, or
+// no longer neighbours) are skipped when
+// extracted. No stack pass (the star
+// arm), no write-pointer compaction (the
+// Solution arm), no rebuild-and-rescan
+// (the brute arm). Cases are 1000 random
+// strings from the LCG (seed 3561),
+// generated exactly as in the arms'
+// harness (length 1..20, alphabet size
+// in {2, 3, 5, 26} over a random base
+// letter), plus an exhaustive sweep of
+// every string over {a, b, c, z} of
+// length 1..6 -- 'c' is non-consecutive
+// with 'a', 'z' exercises the circular
+// pair -- and the structured harness
+// cases, each checked against the oracle
+// on all three arms.
+
+// ---- resulting_string.kara ----
+
+// LeetCode #3561: Resulting String After
+// Adjacent Removals -- the star arm: a
+// single left-to-right stack pass. Two
+// letters are consecutive when their
+// codes differ by 1, or by 25 for the
+// circular 'a'/'z' pair. Scanning s
+// once, each letter either cancels the
+// stack top (when the two are
+// consecutive, pop) or is pushed. This
+// is exactly the leftmost-removal
+// process: the stack always holds the
+// fully reduced form of the prefix read
+// so far -- it has no adjacent
+// consecutive pair inside it -- so the
+// only pair a new letter can form is
+// with the top, and cancelling it
+// exposes a new top that the following
+// letters test in turn, which is the
+// cascade the statement describes. The
+// order matters ('abc' reduces to 'c',
+// not 'a': 'ab' is the leftmost pair),
+// and the left-to-right stack is what
+// respects it. O(n) time, O(n) space.
+
+fn a0_resulting_string(s: String) -> String {
+    let mut stack: Vec[char] = [];
+    for c in s.chars() {
+        let mut cancel = false;
+        if let Some(top) = stack.last() {
+            let d = (top as i64 - c as i64).abs();
+            cancel = d == 1 or d == 25;
+        }
+        if cancel {
+            stack.pop();
+        } else {
+            stack.push(c);
+        }
+    }
+    stack.iter().map(|c| *c).collect()
+}
+
+// ---- resulting_string_solution.kara ----
+
+// LeetCode #3561: Resulting String After
+// Adjacent Removals -- the Solution1 arm:
+// in-place compaction of a code buffer
+// with a write pointer. The letters are
+// first copied into a Vec[i64] of codes
+// 0..25. A second pass reads the buffer
+// left to right while w marks the length
+// of the reduced prefix written back
+// into the same buffer: a code
+// consecutive with buf[w - 1] just
+// decrements w (the pair vanishes),
+// otherwise it is stored at buf[w] and w
+// grows. Writing never clobbers a code
+// not yet read, because w never passes
+// the read index and a write at the read
+// index stores the code just read. No
+// stack type, no push/pop: the reduced
+// string is buf[0..w] turned back into
+// letters. O(n) time, O(n) space for the
+// buffer.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn resulting_string(s: String) -> String {
+        let mut buf: Vec[i64] = [];
+        for c in s.chars() {
+            buf.push(c as i64 - 97);
+        }
+        let mut w: i64 = 0;
+        for i in 0..buf.len() {
+            let code = buf[i];
+            let mut cancel = false;
+            if w > 0 {
+                let d = (buf[w - 1] - code).abs();
+                cancel = d == 1 or d == 25;
+            }
+            if cancel {
+                w -= 1;
+            } else {
+                buf[w] = code;
+                w += 1;
+            }
+        }
+        let mut out = String.new();
+        for i in 0..w {
+            out.push(
+                char.try_from(97 + buf[i]).unwrap());
+        }
+        out
+    }
+}
+
+// ---- resulting_string_brute.kara ----
+
+// LeetCode #3561: Resulting String After
+// Adjacent Removals -- the brute arm:
+// the statement literally. The current
+// string is kept as a Vec[char]; each
+// round scans from the left for the
+// first adjacent pair of consecutive
+// letters (codes differing by 1 or 25),
+// rebuilds the vector without that pair
+// -- the remaining letters shift left to
+// fill the gap -- and starts the scan
+// over from the beginning, because the
+// leftmost pair of the new string is
+// what the statement removes next. The
+// loop ends when a full scan finds no
+// consecutive pair. No stack, no prefix
+// invariant: O(n^2) in the worst case,
+// which is why the harness keeps its
+// big-case lengths at most 1000.
+
+fn a2_resulting_string_brute(s: String)
+        -> String {
+    let mut cur: Vec[char] = s.chars().collect();
+    loop {
+        let mut at: i64 = -1;
+        if cur.len() >= 2 {
+            for i in 0..(cur.len() - 1) {
+                let d = (cur[i] as i64
+                    - cur[i + 1] as i64).abs();
+                if at < 0 and (d == 1 or d == 25) {
+                    at = i;
+                }
+            }
+        }
+        if at < 0 {
+            break;
+        }
+        let mut next: Vec[char] = [];
+        for i in 0..cur.len() {
+            if i != at and i != at + 1 {
+                next.push(cur[i]);
+            }
+        }
+        cur = next;
+    }
+    cur.iter().map(|c| *c).collect()
+}
+
+// ---- oracle and helpers ----
+
+fn consecutive_codes(a: i64, b: i64) -> bool {
+    let d = (a - b).abs();
+    d == 1 or d == 25
+}
+
+fn oracle(s: String) -> String {
+    let mut codes: Vec[i64] = [];
+    for c in s.chars() {
+        codes.push(c as i64 - 97);
+    }
+    let n = codes.len();
+    let mut prev: Vec[i64] = [];
+    let mut next: Vec[i64] = [];
+    let mut alive: Vec[bool] = [];
+    for i in 0..n {
+        prev.push(i - 1);
+        next.push(if i + 1 < n { i + 1 } else { -1 });
+        alive.push(true);
+    }
+    // Candidate pairs (left, right) that are
+    // adjacent and consecutive; the smallest
+    // left index is extracted each round.
+    let mut cand_l: Vec[i64] = [];
+    let mut cand_r: Vec[i64] = [];
+    for i in 0..(n - 1) {
+        if consecutive_codes(codes[i], codes[i + 1]) {
+            cand_l.push(i);
+            cand_r.push(i + 1);
+        }
+    }
+    loop {
+        let mut at: i64 = -1;
+        for i in 0..cand_l.len() {
+            if at < 0 or cand_l[i] < cand_l[at] {
+                at = i;
+            }
+        }
+        if at < 0 {
+            break;
+        }
+        let l = cand_l[at];
+        let r = cand_r[at];
+        let mut keep_l: Vec[i64] = [];
+        let mut keep_r: Vec[i64] = [];
+        for i in 0..cand_l.len() {
+            if i != at {
+                keep_l.push(cand_l[i]);
+                keep_r.push(cand_r[i]);
+            }
+        }
+        cand_l = keep_l;
+        cand_r = keep_r;
+        if not alive[l] or not alive[r]
+                or next[l] != r {
+            continue;
+        }
+        alive[l] = false;
+        alive[r] = false;
+        let p = prev[l];
+        let q = next[r];
+        if p >= 0 {
+            next[p] = q;
+        }
+        if q >= 0 {
+            prev[q] = p;
+        }
+        if p >= 0 and q >= 0
+                and consecutive_codes(codes[p],
+                    codes[q]) {
+            cand_l.push(p);
+            cand_r.push(q);
+        }
+    }
+    let mut out = String.new();
+    let mut head: i64 = -1;
+    for i in 0..n {
+        if alive[i] and prev[i] < 0 {
+            head = i;
+        }
+    }
+    let mut at = head;
+    while at >= 0 {
+        out.push(char.try_from(97 + codes[at])
+            .unwrap());
+        at = next[at];
+    }
+    out
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: String, b: String) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_string(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 20;
+    let mode = next_random(mut seed) % 4;
+    let alpha = if mode == 0 {
+        2
+    } else if mode == 1 {
+        3
+    } else if mode == 2 {
+        5
+    } else {
+        26
+    };
+    let base = next_random(mut seed) % 26;
+    let mut out = String.new();
+    for _i in 0..n {
+        let v = (base
+            + next_random(mut seed) % alpha) % 26;
+        out.push(char.try_from(97 + v).unwrap());
+    }
+    out
+}
+
+fn codes_of(s: String) -> Vec[i64] {
+    let mut codes: Vec[i64] = [];
+    for c in s.chars() {
+        codes.push(c as i64 - 97);
+    }
+    codes
+}
+
+fn shift_string(s: String, k: i64) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        let v = (c as i64 - 97 + k) % 26;
+        out.push(char.try_from(97 + v).unwrap());
+    }
+    out
+}
+
+fn is_subsequence(needle: String,
+        hay: String) -> bool {
+    let want = codes_of(needle);
+    let mut at: i64 = 0;
+    for c in hay.chars() {
+        if at < want.len()
+                and c as i64 - 97 == want[at] {
+            at += 1;
+        }
+    }
+    at == want.len()
+}
+
+fn irreducible(s: String) -> bool {
+    let codes = codes_of(s);
+    let mut ok = true;
+    if codes.len() >= 2 {
+        for i in 0..(codes.len() - 1) {
+            if consecutive_codes(codes[i],
+                    codes[i + 1]) {
+                ok = false;
+            }
+        }
+    }
+    ok
+}
+
+fn fold_check(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007 + 1)
+        % 1000000007
+}
+
+fn fold_str(check: i64, got: String) -> i64 {
+    let mut check = fold_check(check, got.len());
+    for c in got.chars() {
+        check = fold_check(check, c as i64 - 96);
+    }
+    check
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every string
+    // over {a, b, c, z} of length 1..6,
+    // plus the structured harness cases --
+    // all arms against the oracle.
+    let letters: Vec[char] = ['a', 'b', 'c', 'z'];
+    for len in 1..7 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut s = String.new();
+            let mut x = code;
+            for _i in 0..len {
+                s.push(letters[x % 4]);
+                x /= 4;
+            }
+            let want = oracle(s);
+            t.eq(a0_resulting_string(s), want);
+            t.eq(Solution1.resulting_string(s),
+                want);
+            t.eq(a2_resulting_string_brute(s),
+                want);
+        }
+    }
+    let structured: Vec[String] = [
+        "abc", "adcb", "zadb", "a", "az",
+        "za", "aa", "ab", "ba", "abcd",
+        "abca", "acb", "zab", "azb",
+        "ace", "zyx", "abccba", "aaaa",
+        "abcdefghijklmnopqrstuvwxyz",
+        "zyxwvutsrqponmlkjihgfedcba",
+        "bazzab", "c",
+    ];
+    for s in structured.iter() {
+        let want = oracle(s);
+        t.eq(a0_resulting_string(s), want);
+        t.eq(Solution1.resulting_string(s), want);
+        t.eq(a2_resulting_string_brute(s), want);
+    }
+    let mut seed = 3561;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_string(mut seed);
+        let want = oracle(s);
+        let a0 = a0_resulting_string(s);
+        let a1 = Solution1.resulting_string(s);
+        let a2 = a2_resulting_string_brute(s);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 the result is a subsequence of
+        // the input: removals only delete.
+        t.yes(is_subsequence(want, s));
+        // P3 the result is irreducible: no
+        // adjacent consecutive pair remains.
+        t.yes(irreducible(want));
+        // P4 parity and length bound: each
+        // removal deletes exactly two
+        // letters, so the length drops by an
+        // even number and never grows.
+        t.yes(want.len() <= s.len()
+            and (s.len() - want.len()) % 2 == 0);
+        // P5 the three examples, on every
+        // arm.
+        t.eq(a0_resulting_string("abc"), "c");
+        t.eq(Solution1.resulting_string("abc"),
+            "c");
+        t.eq(a2_resulting_string_brute("abc"),
+            "c");
+        t.eq(a0_resulting_string("adcb"), "");
+        t.eq(Solution1.resulting_string("adcb"),
+            "");
+        t.eq(a2_resulting_string_brute("adcb"),
+            "");
+        t.eq(a0_resulting_string("zadb"), "db");
+        t.eq(Solution1.resulting_string("zadb"),
+            "db");
+        t.eq(a2_resulting_string_brute("zadb"),
+            "db");
+        // P6 idempotence: reducing the
+        // result again changes nothing.
+        t.eq(a0_resulting_string(want), want);
+        // P7 alphabet rotation invariance:
+        // shifting every letter by one
+        // (mod 26) shifts the result the
+        // same way, circular pair included.
+        t.eq(a0_resulting_string(
+                shift_string(s, 1)),
+            shift_string(want, 1));
+        // P8 split homomorphism: reducing
+        // the concatenation equals reducing
+        // (reduced prefix + suffix), for a
+        // split at the midpoint.
+        let half = s.len() / 2;
+        let pre: String =
+            s.chars().take(half).collect();
+        let suf: String =
+            s.chars().skip(half).collect();
+        let joined = f"{a0_resulting_string(pre)}{suf}";
+        t.eq(a0_resulting_string(joined), want);
+        // P9 a cancelling pair prepended is
+        // the leftmost pair, so it is
+        // removed first and the rest reduces
+        // as before -- for both the plain
+        // pair "ab" and the circular "za".
+        t.eq(a0_resulting_string(f"ab{s}"),
+            want);
+        t.eq(a0_resulting_string(f"za{s}"),
+            want);
+        // P10 every result letter is a
+        // lowercase letter a..z.
+        let mut lower = true;
+        for c in want.chars() {
+            if c as i64 < 97 or c as i64 > 122 {
+                lower = false;
+            }
+        }
+        t.yes(lower);
+        // P11 an already irreducible input
+        // is returned unchanged.
+        if irreducible(s) {
+            t.eq(want, s);
+        } else {
+            t.yes(want.len() < s.len());
+        }
+        // P12 the generated case is in the
+        // valid domain: length 1..20, all
+        // letters lowercase.
+        let mut domain = s.len() >= 1
+            and s.len() <= 20;
+        for c in s.chars() {
+            if c as i64 < 97 or c as i64 > 122 {
+                domain = false;
+            }
+        }
+        t.yes(domain);
+        // P13 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P14 appending the result: reducing
+        // s + result equals reducing
+        // result + result, since the first
+        // copy of s contributes only its
+        // reduced form to what follows.
+        t.eq(a0_resulting_string(f"{s}{want}"),
+            a0_resulting_string(f"{want}{want}"));
+        check = fold_str(check, want);
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

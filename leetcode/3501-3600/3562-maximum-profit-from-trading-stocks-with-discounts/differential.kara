@@ -1,0 +1,739 @@
+// LeetCode #3562: Maximum Profit from
+// Trading Stocks with Discounts --
+// differential test of the three arms
+// against an independent oracle, with
+// fourteen more properties. The oracle
+// decides employee by employee in
+// boss-first order: a recursion over
+// (position in that order, budget
+// left, bitmask of who has bought so
+// far) either skips the next employee
+// or buys them -- at half price,
+// floored, exactly when their direct
+// boss's bit is already set, which
+// boss-first order guarantees is
+// decided -- and keeps the better
+// total. No subtree profiles or
+// knapsack merging (the star arm), no
+// postorder table (the Solution arm),
+// and no scoring of complete subsets
+// after the fact (the brute arm): the
+// budget is spent down as decisions
+// are made and a purchase that does
+// not fit is never taken. Cases are
+// 1000 random trees from the LCG
+// (seed 3562), generated exactly as
+// in the arms' harness (n in 1..=9,
+// each employee i >= 2 drawing a boss
+// in 1..i, present in 1..=12, future
+// in 1..=16, budget in 1..=24), plus
+// the structured harness cases and an
+// exhaustive sweep of every two-
+// employee case with present and
+// future in 1..=4 and budget in
+// 1..=8, each checked against the
+// oracle on all three arms.
+
+// ---- max_profit.kara ----
+
+// LeetCode #3562: Maximum Profit from
+// Trading Stocks with Discounts -- the
+// star arm: recursive tree DP with
+// knapsack profile merging. For each
+// employee u the DFS returns two
+// profiles over the budget: profile
+// p[b] is the most profit obtainable
+// in u's subtree spending at most b,
+// where p = 0 means u's boss did not
+// buy (so u pays the full present[u])
+// and p = 1 means the boss did buy
+// (so u pays floor(present[u] / 2)).
+// The children are merged one at a
+// time as knapsack items, twice over:
+// once from their p = 0 profiles (u
+// does not buy, so no child is
+// discounted) giving the skip profile,
+// and once from their p = 1 profiles
+// (u buys, so every child is
+// discounted) giving the buy-children
+// profile. Merging two profiles is
+// the usual split of the budget,
+// merged[t] = max over split of
+// a[t - split] + b[split]. Then each
+// profile of u is the better of
+// skipping u (the skip profile) and
+// buying u at its p-dependent cost
+// (the buy-children profile shifted
+// by that cost, plus future[u] -
+// cost); buying at a loss stays
+// available because it discounts the
+// whole next level. The CEO has no
+// boss, so the answer is the p = 0
+// profile of employee 1 at the full
+// budget, and it is never negative
+// because buying nobody is the skip
+// profile at 0. Each of the n - 1
+// edges merges profiles of length
+// budget + 1 twice, so the time is
+// O(n * budget^2) -- at the limits
+// 160 * 160^2, about four million
+// merge steps -- and the recursion
+// depth is the tree height.
+
+fn a0_merge_profiles(a: ref Vec[i64],
+        b: ref Vec[i64], budget: i64)
+        -> Vec[i64] {
+    let mut merged = Vec.filled(budget + 1, 0);
+    for total in 0..(budget + 1) {
+        let mut best = a[total] + b[0];
+        for split in 1..(total + 1) {
+            best = best.max(
+                a[total - split] + b[split]);
+        }
+        merged[total] = best;
+    }
+    merged
+}
+
+fn a0_subtree_profiles(u: i64,
+        children: ref Vec[Vec[i64]],
+        present: ref Vec[i64],
+        future: ref Vec[i64], budget: i64)
+        -> (Vec[i64], Vec[i64]) {
+    let mut skip = Vec.filled(budget + 1, 0);
+    let mut buy_children =
+        Vec.filled(budget + 1, 0);
+    for v in children[u].iter() {
+        let (child_full, child_discounted) =
+            a0_subtree_profiles(*v, children,
+                present, future, budget);
+        skip = a0_merge_profiles(skip,
+            child_full, budget);
+        buy_children = a0_merge_profiles(
+            buy_children, child_discounted,
+            budget);
+    }
+    let mut full = Vec.filled(budget + 1, 0);
+    let mut discounted =
+        Vec.filled(budget + 1, 0);
+    let half = present[u] / 2;
+    for b in 0..(budget + 1) {
+        full[b] = skip[b];
+        if b >= present[u] {
+            full[b] = full[b].max(
+                buy_children[b - present[u]]
+                    + future[u] - present[u]);
+        }
+        discounted[b] = skip[b];
+        if b >= half {
+            discounted[b] = discounted[b].max(
+                buy_children[b - half]
+                    + future[u] - half);
+        }
+    }
+    (full, discounted)
+}
+
+fn a0_max_profit(n: i64, present: ref Vec[i64],
+        future: ref Vec[i64],
+        hierarchy: ref Vec[Vec[i64]],
+        budget: i64) -> i64 {
+    let mut children: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    for e in hierarchy.iter() {
+        children[e[0] - 1].push(e[1] - 1);
+    }
+    let (root, _discounted) =
+        a0_subtree_profiles(0, children, present,
+            future, budget);
+    root[budget]
+}
+
+
+// ---- max_profit_solution.kara ----
+
+// LeetCode #3562: Maximum Profit from
+// Trading Stocks with Discounts -- the
+// Solution1 arm: an iterative postorder
+// DP table, no recursion and no
+// returned profiles. Employees are
+// listed boss-first by walking the
+// children lists from the CEO (the
+// order list doubles as the queue),
+// then the table is filled in reverse
+// order so every child's row is final
+// before its boss reads it. The table
+// is one flat Vec indexed by
+// ((u * 2) + p) * (budget + 1) + b:
+// the most profit in u's subtree
+// spending at most b when p says
+// whether u's boss bought (p = 1
+// discounts u to floor(present[u] /
+// 2)). For each u the children are
+// knapsack-merged into a flat pair of
+// rows -- row 0 from the children's
+// p = 0 rows (u skips, nobody below
+// is discounted), row 1 from their
+// p = 1 rows (u buys, every child is
+// discounted) -- and u's two rows are
+// then the better of the merged row 0
+// (skip u) and the merged row 1
+// shifted by u's p-dependent cost
+// plus future[u] - cost (buy u, even
+// at a loss, to discount the next
+// level). The answer is the CEO's
+// p = 0 row at the full budget.
+// O(n * budget^2) time and
+// O(n * budget) table space, and a
+// chain of 160 employees costs no
+// call stack.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn max_profit(n: i64,
+            present: ref Vec[i64],
+            future: ref Vec[i64],
+            hierarchy: ref Vec[Vec[i64]],
+            budget: i64) -> i64 {
+        let width = budget + 1;
+        let mut children: Vec[Vec[i64]] =
+            Vec.filled(n, []);
+        for e in hierarchy.iter() {
+            children[e[0] - 1].push(e[1] - 1);
+        }
+        let mut order: Vec[i64] = [0];
+        let mut head = 0;
+        while head < order.len() {
+            let u = order[head];
+            head += 1;
+            for v in children[u].iter() {
+                order.push(*v);
+            }
+        }
+        let mut dp =
+            Vec.filled(n * 2 * width, 0);
+        let mut at = order.len();
+        while at > 0 {
+            at -= 1;
+            let u = order[at];
+            let mut merged =
+                Vec.filled(2 * width, 0);
+            for v in children[u].iter() {
+                let mut next =
+                    Vec.filled(2 * width, 0);
+                for s in 0..2 {
+                    for total in 0..width {
+                        let row =
+                            (*v * 2 + s) * width;
+                        let mut best =
+                            merged[s * width
+                                + total]
+                                + dp[row];
+                        for split in 1..(total + 1) {
+                            best = best.max(
+                                merged[s * width
+                                    + total - split]
+                                    + dp[row
+                                        + split]);
+                        }
+                        next[s * width + total] =
+                            best;
+                    }
+                }
+                merged = next;
+            }
+            for p in 0..2 {
+                let cost = if p == 1 {
+                    present[u] / 2
+                } else {
+                    present[u]
+                };
+                for b in 0..width {
+                    let mut best = merged[b];
+                    if b >= cost {
+                        best = best.max(
+                            merged[width + b - cost]
+                                + future[u] - cost);
+                    }
+                    dp[(u * 2 + p) * width + b] =
+                        best;
+                }
+            }
+        }
+        dp[budget]
+    }
+}
+
+
+// ---- max_profit_brute.kara ----
+
+// LeetCode #3562: Maximum Profit from
+// Trading Stocks with Discounts -- the
+// brute arm: the statement literally.
+// Every subset of employees is
+// enumerated as a bitmask; a member
+// of the subset pays
+// floor(present[i] / 2) when its
+// direct boss is also in the subset
+// and the full present[i] otherwise,
+// and earns future[i] minus what it
+// paid. A subset counts only when its
+// total cost is at most the budget,
+// and the answer is the largest
+// profit over counting subsets (the
+// empty subset always counts, so the
+// answer is never negative). No tree
+// DP, no profile merging and no
+// observation that only the boss's
+// decision matters to an employee --
+// which is why this arm costs
+// O(n * 2^n) and the harness keeps
+// its trees small.
+
+fn a2_max_profit_brute(n: i64,
+        present: ref Vec[i64],
+        future: ref Vec[i64],
+        hierarchy: ref Vec[Vec[i64]],
+        budget: i64) -> i64 {
+    let mut boss = Vec.filled(n, 0 - 1);
+    for e in hierarchy.iter() {
+        boss[e[1] - 1] = e[0] - 1;
+    }
+    let mut best: i64 = 0;
+    for mask in 0..(1 << n) {
+        let mut cost: i64 = 0;
+        let mut profit: i64 = 0;
+        for i in 0..n {
+            if ((mask >> i) & 1) == 1 {
+                let b = boss[i];
+                let paid = if b >= 0
+                        and ((mask >> b) & 1) == 1 {
+                    present[i] / 2
+                } else {
+                    present[i]
+                };
+                cost += paid;
+                profit += future[i] - paid;
+            }
+        }
+        if cost <= budget {
+            best = best.max(profit);
+        }
+    }
+    best
+}
+
+
+// ---- oracle and helpers ----
+
+fn oracle_decide(pos: i64,
+        order: ref Vec[i64],
+        boss: ref Vec[i64],
+        present: ref Vec[i64],
+        future: ref Vec[i64],
+        budget_left: i64, bought: i64)
+        -> i64 {
+    if pos >= order.len() {
+        return 0;
+    }
+    let u = order[pos];
+    let skip = oracle_decide(pos + 1, order,
+        boss, present, future, budget_left,
+        bought);
+    let b = boss[u];
+    let paid = if b >= 0
+            and ((bought >> b) & 1) == 1 {
+        present[u] / 2
+    } else {
+        present[u]
+    };
+    if paid > budget_left {
+        return skip;
+    }
+    let buy = future[u] - paid
+        + oracle_decide(pos + 1, order, boss,
+            present, future,
+            budget_left - paid,
+            bought | (1 << u));
+    skip.max(buy)
+}
+
+fn oracle(n: i64, present: ref Vec[i64],
+        future: ref Vec[i64],
+        hierarchy: ref Vec[Vec[i64]],
+        budget: i64) -> i64 {
+    let mut children: Vec[Vec[i64]] =
+        Vec.filled(n, []);
+    let mut boss = Vec.filled(n, 0 - 1);
+    for e in hierarchy.iter() {
+        children[e[0] - 1].push(e[1] - 1);
+        boss[e[1] - 1] = e[0] - 1;
+    }
+    let mut order: Vec[i64] = [0];
+    let mut head = 0;
+    while head < order.len() {
+        let u = order[head];
+        head += 1;
+        for v in children[u].iter() {
+            order.push(*v);
+        }
+    }
+    oracle_decide(0, order, boss, present,
+        future, budget, 0)
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[i64], Vec[i64],
+            Vec[Vec[i64]], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut hierarchy: Vec[Vec[i64]] = [];
+    for i in 2..(n + 1) {
+        let boss = 1
+            + next_random(mut seed) % (i - 1);
+        hierarchy.push([boss, i]);
+    }
+    let mut present: Vec[i64] = [];
+    for _i in 0..n {
+        present.push(
+            1 + next_random(mut seed) % 12);
+    }
+    let mut future: Vec[i64] = [];
+    for _i in 0..n {
+        future.push(
+            1 + next_random(mut seed) % 16);
+    }
+    let budget = 1 + next_random(mut seed) % 24;
+    (n, present, future, hierarchy, budget)
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 structured harness cases and
+    // an exhaustive two-employee sweep
+    // -- all arms against the oracle.
+    let ns: Vec[i64] = [
+        2, 2, 3, 3, 1, 1, 1, 2, 2, 3,
+        4, 2, 2, 4, 4, 2, 1, 3,
+    ];
+    let presents: Vec[Vec[i64]] = [
+        [1, 2], [3, 4], [4, 6, 8],
+        [5, 2, 3], [5], [5], [5], [1, 1],
+        [10, 20], [1, 50, 2],
+        [50, 3, 4, 5], [4, 6], [2, 10],
+        [5, 3, 3, 3], [4, 4, 4, 4],
+        [50, 50], [1], [50, 2, 2],
+    ];
+    let futures: Vec[Vec[i64]] = [
+        [4, 3], [5, 8], [7, 9, 11],
+        [8, 5, 6], [9], [3], [9], [1, 10],
+        [1, 30], [2, 1, 10],
+        [1, 7, 9, 10], [7, 9], [1, 9],
+        [6, 6, 6, 6], [5, 8, 8, 8],
+        [1, 1], [50], [1, 5, 5],
+    ];
+    let hierarchies: Vec[Vec[Vec[i64]]] = [
+        [[1, 2]], [[1, 2]],
+        [[1, 2], [1, 3]],
+        [[1, 2], [2, 3]], [], [], [],
+        [[1, 2]], [[1, 2]],
+        [[1, 2], [2, 3]],
+        [[1, 2], [1, 3], [1, 4]],
+        [[1, 2]], [[1, 2]],
+        [[1, 2], [2, 3], [3, 4]],
+        [[1, 2], [1, 3], [1, 4]],
+        [[1, 2]], [],
+        [[1, 2], [2, 3]],
+    ];
+    let budgets: Vec[i64] = [
+        3, 4, 10, 7, 5, 10, 4, 1, 20, 2,
+        7, 7, 7, 8, 10, 100, 1, 4,
+    ];
+    for i in 0..ns.len() {
+        let want = oracle(ns[i], presents[i],
+            futures[i], hierarchies[i],
+            budgets[i]);
+        t.eq(a0_max_profit(ns[i], presents[i],
+            futures[i], hierarchies[i],
+            budgets[i]), want);
+        t.eq(Solution1.max_profit(ns[i],
+            presents[i], futures[i],
+            hierarchies[i], budgets[i]),
+            want);
+        t.eq(a2_max_profit_brute(ns[i],
+            presents[i], futures[i],
+            hierarchies[i], budgets[i]),
+            want);
+    }
+    for p0 in 1..5 {
+        for p1 in 1..5 {
+            for f0 in 1..5 {
+                for f1 in 1..5 {
+                    for budget in 1..9 {
+                        let present: Vec[i64] =
+                            [p0, p1];
+                        let future: Vec[i64] =
+                            [f0, f1];
+                        let hierarchy:
+                                Vec[Vec[i64]] =
+                            [[1, 2]];
+                        let want = oracle(2,
+                            present, future,
+                            hierarchy, budget);
+                        t.eq(a0_max_profit(2,
+                            present, future,
+                            hierarchy, budget),
+                            want);
+                        t.eq(Solution1.max_profit(
+                            2, present, future,
+                            hierarchy, budget),
+                            want);
+                        t.eq(a2_max_profit_brute(
+                            2, present, future,
+                            hierarchy, budget),
+                            want);
+                    }
+                }
+            }
+        }
+    }
+    let mut seed = 3562;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (n, present, future, hierarchy,
+            budget) = random_case(mut seed);
+        let want = oracle(n, present, future,
+            hierarchy, budget);
+        let a0 = a0_max_profit(n, present,
+            future, hierarchy, budget);
+        let a1 = Solution1.max_profit(n,
+            present, future, hierarchy,
+            budget);
+        let a2 = a2_max_profit_brute(n,
+            present, future, hierarchy,
+            budget);
+        t.eq(a0, want);  // P1 arms = oracle
+        t.eq(a1, want);
+        t.eq(a2, want);
+        // P2 bounds: buying nobody gives
+        // 0, and no employee can earn
+        // more than future minus the
+        // discounted price, so the answer
+        // is at most the sum of the
+        // positive such amounts.
+        let mut upper: i64 = 0;
+        for i in 0..n {
+            let gain = future[i]
+                - present[i] / 2;
+            if gain > 0 {
+                upper += gain;
+            }
+        }
+        t.yes(want >= 0 and want <= upper);
+        // P3 a larger budget never lowers
+        // the answer and a smaller one
+        // never raises it.
+        t.yes(a0_max_profit(n, present,
+            future, hierarchy, budget + 1)
+            >= want);
+        t.yes(a0_max_profit(n, present,
+            future, hierarchy, budget - 1)
+            <= want);
+        // P4 a budget of 0 buys nobody:
+        // the CEO pays at least 1, so no
+        // discount chain can start.
+        t.eq(a0_max_profit(n, present,
+            future, hierarchy, 0), 0);
+        // P5 the four examples, on every
+        // arm.
+        let ex1_p: Vec[i64] = [1, 2];
+        let ex1_f: Vec[i64] = [4, 3];
+        let ex1_h: Vec[Vec[i64]] = [[1, 2]];
+        t.eq(a0_max_profit(2, ex1_p, ex1_f,
+            ex1_h, 3), 5);
+        t.eq(Solution1.max_profit(2, ex1_p,
+            ex1_f, ex1_h, 3), 5);
+        t.eq(a2_max_profit_brute(2, ex1_p,
+            ex1_f, ex1_h, 3), 5);
+        let ex2_p: Vec[i64] = [3, 4];
+        let ex2_f: Vec[i64] = [5, 8];
+        t.eq(a0_max_profit(2, ex2_p, ex2_f,
+            ex1_h, 4), 4);
+        t.eq(Solution1.max_profit(2, ex2_p,
+            ex2_f, ex1_h, 4), 4);
+        t.eq(a2_max_profit_brute(2, ex2_p,
+            ex2_f, ex1_h, 4), 4);
+        let ex3_p: Vec[i64] = [4, 6, 8];
+        let ex3_f: Vec[i64] = [7, 9, 11];
+        let ex3_h: Vec[Vec[i64]] =
+            [[1, 2], [1, 3]];
+        t.eq(a0_max_profit(3, ex3_p, ex3_f,
+            ex3_h, 10), 10);
+        t.eq(Solution1.max_profit(3, ex3_p,
+            ex3_f, ex3_h, 10), 10);
+        t.eq(a2_max_profit_brute(3, ex3_p,
+            ex3_f, ex3_h, 10), 10);
+        let ex4_p: Vec[i64] = [5, 2, 3];
+        let ex4_f: Vec[i64] = [8, 5, 6];
+        let ex4_h: Vec[Vec[i64]] =
+            [[1, 2], [2, 3]];
+        t.eq(a0_max_profit(3, ex4_p, ex4_f,
+            ex4_h, 7), 12);
+        t.eq(Solution1.max_profit(3, ex4_p,
+            ex4_f, ex4_h, 7), 12);
+        t.eq(a2_max_profit_brute(3, ex4_p,
+            ex4_f, ex4_h, 7), 12);
+        // P6 a single employee (the first
+        // of the case, alone) earns
+        // future - present when that is
+        // positive and affordable, else
+        // 0, on every arm.
+        let solo_p: Vec[i64] = [present[0]];
+        let solo_f: Vec[i64] = [future[0]];
+        let solo_h: Vec[Vec[i64]] = [];
+        let solo = if present[0] <= budget {
+            (future[0] - present[0]).max(0)
+        } else {
+            0
+        };
+        t.eq(a0_max_profit(1, solo_p, solo_f,
+            solo_h, budget), solo);
+        t.eq(Solution1.max_profit(1, solo_p,
+            solo_f, solo_h, budget), solo);
+        t.eq(a2_max_profit_brute(1, solo_p,
+            solo_f, solo_h, budget), solo);
+        // P7 the order of the hierarchy
+        // edges changes nothing.
+        let mut reversed: Vec[Vec[i64]] = [];
+        let mut at = hierarchy.len();
+        while at > 0 {
+            at -= 1;
+            reversed.push(hierarchy[at].clone());
+        }
+        t.eq(a0_max_profit(n, present,
+            future, reversed, budget), want);
+        t.eq(Solution1.max_profit(n,
+            present, future, reversed,
+            budget), want);
+        // P8 an extra employee under the
+        // CEO who is never worth buying
+        // (present 50, future 1, and no
+        // reports of their own to
+        // discount) changes nothing.
+        let mut dummy_p = present.clone();
+        dummy_p.push(50);
+        let mut dummy_f = future.clone();
+        dummy_f.push(1);
+        let mut dummy_h = hierarchy.clone();
+        dummy_h.push([1, n + 1]);
+        t.eq(a0_max_profit(n + 1, dummy_p,
+            dummy_f, dummy_h, budget), want);
+        // P9 the arms agree with each
+        // other.
+        t.eq(a0, a1);
+        t.eq(a0, a2);
+        // P10 the answer is at least the
+        // best single purchase at full
+        // price (or buying nobody).
+        let mut single: i64 = 0;
+        for i in 0..n {
+            if present[i] <= budget {
+                single = single.max(
+                    future[i] - present[i]);
+            }
+        }
+        t.yes(want >= single);
+        // P11 raising the CEO's future
+        // price by 5 raises the answer by
+        // between 0 and 5: the old
+        // optimum still stands, and no
+        // subset gains more than the 5.
+        let mut richer = future.clone();
+        richer[0] += 5;
+        let raised = a0_max_profit(n,
+            present, richer, hierarchy,
+            budget);
+        t.yes(raised >= want);
+        t.yes(raised <= want + 5);
+        // P12 raising the CEO's present
+        // price by 1 never raises the
+        // answer: every subset costs at
+        // least as much and earns at most
+        // as much as before.
+        let mut pricier = present.clone();
+        pricier[0] += 1;
+        t.yes(a0_max_profit(n, pricier,
+            future, hierarchy, budget)
+            <= want);
+        // P13 the generated case is in
+        // the valid domain: n in 1..=9,
+        // present in 1..=12, future in
+        // 1..=16, budget in 1..=24, and
+        // n - 1 hierarchy edges each from
+        // a smaller-numbered boss, so the
+        // tree is rooted at employee 1.
+        let mut valid = n >= 1 and n <= 9
+            and present.len() == n
+            and future.len() == n
+            and hierarchy.len() == n - 1
+            and budget >= 1 and budget <= 24;
+        for i in 0..n {
+            if present[i] < 1
+                    or present[i] > 12
+                    or future[i] < 1
+                    or future[i] > 16 {
+                valid = false;
+            }
+        }
+        for e in hierarchy.iter() {
+            if e[0] < 1 or e[0] >= e[1]
+                    or e[1] > n {
+                valid = false;
+            }
+        }
+        t.yes(valid);
+        // P14 the same prices and budget
+        // on a chain hierarchy and on a
+        // star hierarchy (everyone
+        // reporting to the CEO) also
+        // match the oracle.
+        let mut chain: Vec[Vec[i64]] = [];
+        let mut star_h: Vec[Vec[i64]] = [];
+        for i in 2..(n + 1) {
+            chain.push([i - 1, i]);
+            star_h.push([1, i]);
+        }
+        t.eq(a0_max_profit(n, present,
+            future, chain, budget),
+            oracle(n, present, future,
+                chain, budget));
+        t.eq(a0_max_profit(n, present,
+            future, star_h, budget),
+            oracle(n, present, future,
+                star_h, budget));
+        check = (check * 131
+            + want % 1000000007 + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

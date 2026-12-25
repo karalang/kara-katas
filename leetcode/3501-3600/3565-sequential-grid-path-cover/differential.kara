@@ -1,0 +1,953 @@
+// LeetCode #3565: Sequential Grid
+// Path Cover -- differential test of
+// the three arms against an
+// independent oracle and validator,
+// with fourteen more properties. Any
+// valid path is accepted and the arms
+// search in different orders, so
+// paths are never compared with each
+// other directly: each arm's path is
+// validated on its own (it must be
+// empty exactly when no path exists,
+// and otherwise cover every cell
+// exactly once, step only to four-
+// neighbours, and visit the numbered
+// cells in the order 1..k), and
+// existence must agree with the
+// oracle. The checksum folds only
+// canonical quantities -- the
+// oracle's existence bit times the
+// cell count, i.e. the length every
+// valid path must have, or 0. The
+// oracle is subset dynamic
+// programming, a mechanism none of
+// the arms uses: dp[mask][last]
+// records whether the cells of mask
+// can be walked in some order ending
+// at last while respecting the value
+// gate, where the next numbered value
+// is forced to be one plus the count
+// of numbered cells already in mask;
+// transitions extend mask by one
+// enterable neighbour, and a path
+// exists exactly when some full-mask
+// state is reachable. Cases are 1000
+// random grids from the LCG (seed
+// 3565), generated exactly as in the
+// arms' harness (eight small shapes
+// of at most twelve cells, k in
+// 1..min(5, m * n), Fisher-Yates
+// placement), plus an exhaustive
+// sweep of every ordered placement of
+// 1..3 on a 3x3 and the structured
+// harness cases, each checked on all
+// three arms (the one 4x4 structured
+// case, at sixteen cells, is checked
+// by validation and arm agreement
+// only, since the subset oracle is
+// kept to at most twelve cells).
+
+// ---- find_path.kara ----
+
+// LeetCode #3565: Sequential Grid
+// Path Cover -- the star arm:
+// backtracking with pruning. A
+// Hamiltonian path must visit the
+// numbered cells in order, so at any
+// point the next numbered cell that
+// may be entered is known: a step may
+// enter only a 0 cell or the cell
+// carrying the next value. The search
+// tries starts in row-major order,
+// restricted to cells valued 0 or 1
+// (any other start would visit a
+// later number first), and directions
+// up, right, down, left, so the
+// returned path is deterministic. Two
+// sound prunes cut the search after
+// each placement. Connectivity: every
+// unvisited cell must still be
+// reachable from the head through
+// unvisited cells (numbered cells
+// count as passable here, since they
+// become enterable once their turn
+// comes, so this only over-
+// approximates reachability). Dead
+// ends: an unvisited cell with no
+// neighbour that is unvisited or the
+// head can never be entered; one with
+// exactly one such neighbour must be
+// the final cell, so two of them, or
+// one whose sole neighbour is the
+// head while more than one cell
+// remains, prune the branch. Worst
+// case is exponential in m * n, as
+// Hamiltonian path requires; the
+// prunes keep the small grids of the
+// statement fast in practice. An
+// empty grid or empty first row
+// answers an empty path, as a
+// generality; k = 0 (no numbered
+// cells) is likewise handled,
+// returning any Hamiltonian path.
+
+fn a0_step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+fn a0_pruned(m: i64,
+        n: i64, head: i64,
+        visited: ref Vec[bool],
+        remaining: i64) -> bool {
+    let total = m * n;
+    let mut seen: Vec[bool] =
+        Vec.filled(total, false);
+    let mut stack: Vec[i64] = [head];
+    seen[head] = true;
+    let mut reached: i64 = 0;
+    while not stack.is_empty() {
+        let u = stack.pop().unwrap();
+        let r = u / n;
+        let c = u % n;
+        for t in 0..4 {
+            let (dr, dc) = a0_step(t);
+            let x = r + dr;
+            let y = c + dc;
+            if x >= 0 and x < m and y >= 0
+                    and y < n {
+                let v = x * n + y;
+                if not visited[v]
+                        and not seen[v] {
+                    seen[v] = true;
+                    reached += 1;
+                    stack.push(v);
+                }
+            }
+        }
+    }
+    if reached != remaining {
+        return true;
+    }
+    let mut ends: i64 = 0;
+    for u in 0..total {
+        if visited[u] {
+            continue;
+        }
+        let r = u / n;
+        let c = u % n;
+        let mut degree: i64 = 0;
+        let mut sole: i64 = -1;
+        for t in 0..4 {
+            let (dr, dc) = a0_step(t);
+            let x = r + dr;
+            let y = c + dc;
+            if x >= 0 and x < m and y >= 0
+                    and y < n {
+                let v = x * n + y;
+                if not visited[v] or v == head {
+                    degree += 1;
+                    sole = v;
+                }
+            }
+        }
+        if degree == 0 {
+            return true;
+        }
+        if degree == 1 {
+            ends += 1;
+            if ends > 1 {
+                return true;
+            }
+            if sole == head
+                    and remaining > 1 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn a0_dfs(flat: ref Vec[i64], m: i64,
+        n: i64, k: i64, u: i64, nxt: i64,
+        visited: mut ref Vec[bool],
+        path: mut ref Vec[Vec[i64]]) -> bool {
+    visited[u] = true;
+    path.push([u / n, u % n]);
+    let after = if flat[u] == nxt {
+        nxt + 1
+    } else {
+        nxt
+    };
+    if path.len() == m * n {
+        if after > k {
+            return true;
+        }
+        path.pop();
+        visited[u] = false;
+        return false;
+    }
+    if not a0_pruned(m, n, u, visited,
+            m * n - path.len()) {
+        let r = u / n;
+        let c = u % n;
+        for t in 0..4 {
+            let (dr, dc) = a0_step(t);
+            let x = r + dr;
+            let y = c + dc;
+            if x >= 0 and x < m and y >= 0
+                    and y < n {
+                let v = x * n + y;
+                if not visited[v]
+                        and (flat[v] == 0
+                            or flat[v] == after) {
+                    if a0_dfs(flat, m, n, k, v,
+                            after, mut visited,
+                            mut path) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    path.pop();
+    visited[u] = false;
+    false
+}
+
+fn a0_find_path(grid: ref Vec[Vec[i64]], k: i64)
+        -> Vec[Vec[i64]] {
+    if grid.is_empty() or grid[0].is_empty() {
+        let empty: Vec[Vec[i64]] = [];
+        return empty;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut flat: Vec[i64] = [];
+    for i in 0..m {
+        for j in 0..n {
+            flat.push(grid[i][j]);
+        }
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(m * n, false);
+    let mut path: Vec[Vec[i64]] = [];
+    for s in 0..(m * n) {
+        if flat[s] == 0 or flat[s] == 1 {
+            if a0_dfs(flat, m, n, k, s, 1,
+                    mut visited, mut path) {
+                return path;
+            }
+        }
+    }
+    let empty: Vec[Vec[i64]] = [];
+    empty
+}
+
+// ---- find_path_solution.kara ----
+
+// LeetCode #3565: Sequential Grid
+// Path Cover -- the Solution arm:
+// Warnsdorff-ordered depth-first
+// search. The value gate is the same
+// observation as the star arm (only a
+// 0 cell or the next numbered cell
+// may be entered, and starts are row-
+// major cells valued 0 or 1), but
+// there is no connectivity or dead-
+// end pruning. Instead the candidate
+// moves from the head are ordered by
+// onward degree -- how many enterable
+// unvisited neighbours each candidate
+// itself has, fewest first, ties
+// broken by the direction order up,
+// right, down, left -- the Warnsdorff
+// heuristic for Hamiltonian paths,
+// which tends to walk into
+// constrained cells before they are
+// stranded. The ordering changes
+// which valid path is found first,
+// never whether one is found: every
+// candidate is still tried on
+// backtracking. Worst case remains
+// exponential in m * n.
+
+fn a1_step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+fn a1_onward(flat: ref Vec[i64], m: i64,
+        n: i64, u: i64, nxt: i64,
+        visited: ref Vec[bool]) -> i64 {
+    let r = u / n;
+    let c = u % n;
+    let mut degree: i64 = 0;
+    for t in 0..4 {
+        let (dr, dc) = a1_step(t);
+        let x = r + dr;
+        let y = c + dc;
+        if x >= 0 and x < m and y >= 0
+                and y < n {
+            let v = x * n + y;
+            if not visited[v]
+                    and (flat[v] == 0
+                        or flat[v] == nxt) {
+                degree += 1;
+            }
+        }
+    }
+    degree
+}
+
+fn a1_dfs(flat: ref Vec[i64], m: i64,
+        n: i64, k: i64, u: i64, nxt: i64,
+        visited: mut ref Vec[bool],
+        path: mut ref Vec[Vec[i64]]) -> bool {
+    visited[u] = true;
+    path.push([u / n, u % n]);
+    let after = if flat[u] == nxt {
+        nxt + 1
+    } else {
+        nxt
+    };
+    if path.len() == m * n {
+        if after > k {
+            return true;
+        }
+        path.pop();
+        visited[u] = false;
+        return false;
+    }
+    let r = u / n;
+    let c = u % n;
+    let mut moves: Vec[(i64, i64, i64)] = [];
+    for t in 0..4 {
+        let (dr, dc) = a1_step(t);
+        let x = r + dr;
+        let y = c + dc;
+        if x >= 0 and x < m and y >= 0
+                and y < n {
+            let v = x * n + y;
+            if not visited[v]
+                    and (flat[v] == 0
+                        or flat[v] == after) {
+                let next_after =
+                    if flat[v] == after {
+                        after + 1
+                    } else {
+                        after
+                    };
+                moves.push((a1_onward(flat, m, n,
+                    v, next_after, visited),
+                    t, v));
+            }
+        }
+    }
+    moves.sort();
+    for i in 0..moves.len() {
+        let v = moves[i].2;
+        if a1_dfs(flat, m, n, k, v, after,
+                mut visited, mut path) {
+            return true;
+        }
+    }
+    path.pop();
+    visited[u] = false;
+    false
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn find_path(grid: ref Vec[Vec[i64]],
+            k: i64) -> Vec[Vec[i64]] {
+        if grid.is_empty()
+                or grid[0].is_empty() {
+            let empty: Vec[Vec[i64]] = [];
+            return empty;
+        }
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut flat: Vec[i64] = [];
+        for i in 0..m {
+            for j in 0..n {
+                flat.push(grid[i][j]);
+            }
+        }
+        let mut visited: Vec[bool] =
+            Vec.filled(m * n, false);
+        let mut path: Vec[Vec[i64]] = [];
+        for s in 0..(m * n) {
+            if flat[s] == 0 or flat[s] == 1 {
+                if a1_dfs(flat, m, n, k, s, 1,
+                        mut visited, mut path) {
+                    return path;
+                }
+            }
+        }
+        let empty: Vec[Vec[i64]] = [];
+        empty
+    }
+}
+
+// ---- find_path_brute.kara ----
+
+// LeetCode #3565: Sequential Grid
+// Path Cover -- the brute arm: the
+// statement literally. Every cell is
+// tried as a start in row-major order
+// and every unvisited four-neighbour
+// as the next step, in the direction
+// order up, right, down, left, with
+// no value gate and no pruning of any
+// kind. Only a complete path covering
+// all m * n cells is checked, by
+// reading its numbered cells in visit
+// order and requiring exactly 1, 2,
+// ..., k. The first complete path
+// passing that check is returned; if
+// none does, the answer is empty.
+// This enumerates Hamiltonian paths
+// wholesale, so the harness keeps its
+// grids small (at most twelve cells
+// in the random cases, plus one
+// structured 4x4 whose numbered cells
+// lie along the first row).
+
+fn a2_step(t: i64) -> (i64, i64) {
+    if t == 0 {
+        (-1, 0)
+    } else if t == 1 {
+        (0, 1)
+    } else if t == 2 {
+        (1, 0)
+    } else {
+        (0, -1)
+    }
+}
+
+fn a2_dfs(flat: ref Vec[i64], m: i64,
+        n: i64, k: i64, u: i64,
+        visited: mut ref Vec[bool],
+        path: mut ref Vec[Vec[i64]]) -> bool {
+    visited[u] = true;
+    path.push([u / n, u % n]);
+    if path.len() == m * n {
+        let mut expect: i64 = 1;
+        let mut ok = true;
+        for i in 0..path.len() {
+            let v = flat[path[i][0] * n
+                + path[i][1]];
+            if v != 0 {
+                if v != expect {
+                    ok = false;
+                }
+                expect += 1;
+            }
+        }
+        if ok and expect == k + 1 {
+            return true;
+        }
+        path.pop();
+        visited[u] = false;
+        return false;
+    }
+    let r = u / n;
+    let c = u % n;
+    for t in 0..4 {
+        let (dr, dc) = a2_step(t);
+        let x = r + dr;
+        let y = c + dc;
+        if x >= 0 and x < m and y >= 0
+                and y < n {
+            let v = x * n + y;
+            if not visited[v] {
+                if a2_dfs(flat, m, n, k, v,
+                        mut visited, mut path) {
+                    return true;
+                }
+            }
+        }
+    }
+    path.pop();
+    visited[u] = false;
+    false
+}
+
+fn a2_find_path_brute(grid: ref Vec[Vec[i64]], k: i64)
+        -> Vec[Vec[i64]] {
+    if grid.is_empty() or grid[0].is_empty() {
+        let empty: Vec[Vec[i64]] = [];
+        return empty;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut flat: Vec[i64] = [];
+    for i in 0..m {
+        for j in 0..n {
+            flat.push(grid[i][j]);
+        }
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(m * n, false);
+    let mut path: Vec[Vec[i64]] = [];
+    for s in 0..(m * n) {
+        if a2_dfs(flat, m, n, k, s,
+                mut visited, mut path) {
+            return path;
+        }
+    }
+    let empty: Vec[Vec[i64]] = [];
+    empty
+}
+
+// ---- oracle, validator and helpers ----
+
+fn oracle_exists(grid: ref Vec[Vec[i64]],
+        k: i64) -> bool {
+    if grid.is_empty() or grid[0].is_empty() {
+        return false;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let total = m * n;
+    let mut flat: Vec[i64] = [];
+    for i in 0..m {
+        for j in 0..n {
+            flat.push(grid[i][j]);
+        }
+    }
+    let masks = 1 << total;
+    let mut dp: Vec[bool] =
+        Vec.filled(masks * total, false);
+    for s in 0..total {
+        if flat[s] == 0 or flat[s] == 1 {
+            dp[(1 << s) * total + s] = true;
+        }
+    }
+    for mask in 0..masks {
+        let mut numbered: i64 = 0;
+        for u in 0..total {
+            if mask & (1 << u) != 0
+                    and flat[u] != 0 {
+                numbered += 1;
+            }
+        }
+        let nxt = numbered + 1;
+        for last in 0..total {
+            if not dp[mask * total + last] {
+                continue;
+            }
+            if mask == masks - 1 {
+                if nxt > k {
+                    return true;
+                }
+                continue;
+            }
+            let r = last / n;
+            let c = last % n;
+            for t in 0..4 {
+                let (dr, dc) = a0_step(t);
+                let x = r + dr;
+                let y = c + dc;
+                if x >= 0 and x < m and y >= 0
+                        and y < n {
+                    let v = x * n + y;
+                    if mask & (1 << v) == 0
+                            and (flat[v] == 0
+                                or flat[v] == nxt) {
+                        dp[(mask | (1 << v))
+                            * total + v] = true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn path_valid(grid: ref Vec[Vec[i64]], k: i64,
+        path: ref Vec[Vec[i64]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    if path.len() != m * n {
+        return false;
+    }
+    let mut seen: Vec[bool] =
+        Vec.filled(m * n, false);
+    let mut expect: i64 = 1;
+    for i in 0..path.len() {
+        let r = path[i][0];
+        let c = path[i][1];
+        if r < 0 or r >= m or c < 0 or c >= n {
+            return false;
+        }
+        if seen[r * n + c] {
+            return false;
+        }
+        seen[r * n + c] = true;
+        if i > 0 {
+            let dr = r - path[i - 1][0];
+            let dc = c - path[i - 1][1];
+            let step = dr.abs() + dc.abs();
+            if step != 1 {
+                return false;
+            }
+        }
+        let v = grid[r][c];
+        if v != 0 {
+            if v != expect {
+                return false;
+            }
+            expect += 1;
+        }
+    }
+    expect == k + 1
+}
+
+fn arm_ok(grid: ref Vec[Vec[i64]], k: i64,
+        path: ref Vec[Vec[i64]],
+        exists: bool) -> bool {
+    if exists {
+        path_valid(grid, k, path)
+    } else {
+        path.is_empty()
+    }
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn placed_grid(m: i64, n: i64,
+        cells: ref Vec[i64], k: i64)
+        -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        grid.push(Vec.filled(n, 0));
+    }
+    for v in 1..(k + 1) {
+        let cell = cells[v - 1];
+        grid[cell / n][cell % n] = v;
+    }
+    grid
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let shapes: Vec[(i64, i64)] = [
+        (1, 4), (2, 3), (3, 3), (3, 4),
+        (4, 3), (2, 4), (4, 2), (3, 2),
+    ];
+    let shape = shapes[next_random(mut seed) % 8];
+    let m = shape.0;
+    let n = shape.1;
+    let total = m * n;
+    let cap = if total < 5 { total } else { 5 };
+    let k = 1 + next_random(mut seed) % cap;
+    let mut cells: Vec[i64] = [];
+    for i in 0..total {
+        cells.push(i);
+    }
+    let mut i = total - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        let tmp = cells[i];
+        cells[i] = cells[j];
+        cells[j] = tmp;
+        i -= 1;
+    }
+    (placed_grid(m, n, cells, k), k)
+}
+
+fn transposed(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut out: Vec[Vec[i64]] = [];
+    for j in 0..n {
+        let mut row: Vec[i64] = [];
+        for i in 0..m {
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn renumbered(grid: ref Vec[Vec[i64]],
+        keep: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for j in 0..grid[i].len() {
+            if grid[i][j] <= keep {
+                row.push(grid[i][j]);
+            } else {
+                row.push(0);
+            }
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn check_case(t: mut ref Tally,
+        grid: ref Vec[Vec[i64]], k: i64) {
+    let m = grid.len();
+    let n = grid[0].len();
+    let p0 = a0_find_path(grid, k);
+    let p1 = Solution1.find_path(grid, k);
+    let p2 = a2_find_path_brute(grid, k);
+    if m * n <= 12 {
+        let exists = oracle_exists(grid, k);
+        // P1 existence agrees with the
+        // subset-DP oracle, on every arm.
+        t.yes(p0.is_empty() == not exists);
+        t.yes(p1.is_empty() == not exists);
+        t.yes(p2.is_empty() == not exists);
+        // P2 each arm's path is valid on
+        // its own terms (or empty exactly
+        // when the oracle says no path):
+        // coverage, adjacency and the
+        // numbered order, by the
+        // independent validator.
+        t.yes(arm_ok(grid, k, p0, exists));
+        t.yes(arm_ok(grid, k, p1, exists));
+        t.yes(arm_ok(grid, k, p2, exists));
+    } else {
+        // Sixteen cells: validation and
+        // arm agreement only (see head).
+        let exists = not p0.is_empty();
+        t.yes(arm_ok(grid, k, p0, exists));
+        t.yes(arm_ok(grid, k, p1, exists));
+        t.yes(arm_ok(grid, k, p2, exists));
+    }
+    // P3 canonical lengths: m * n or 0.
+    t.yes(p0.len() == 0 or p0.len() == m * n);
+    t.yes(p1.len() == 0 or p1.len() == m * n);
+    t.yes(p2.len() == 0 or p2.len() == m * n);
+    // P4 the arms agree on existence
+    // (their paths may differ).
+    t.yes(p0.is_empty() == p1.is_empty());
+    t.yes(p0.is_empty() == p2.is_empty());
+}
+
+fn main() {
+    let mut t = Tally { checks: 0,
+        failures: 0 };
+    // P15 exhaustive sweep: every ordered
+    // placement of 1..3 on a 3x3, plus the
+    // structured harness cases, each on
+    // all three arms against the oracle
+    // and validator (check_case).
+    for a in 0..9 {
+        for b in 0..9 {
+            for c in 0..9 {
+                if a == b or a == c or b == c {
+                    continue;
+                }
+                let cells: Vec[i64] = [a, b, c];
+                let grid =
+                    placed_grid(3, 3, cells, 3);
+                check_case(mut t, grid, 3);
+            }
+        }
+    }
+    let structured: Vec[(Vec[Vec[i64]], i64)] = [
+        ([[1, 0, 0], [0, 0, 2],
+          [0, 0, 0]], 2),
+        ([[1, 3, 2], [4, 0, 0],
+          [0, 0, 0]], 4),
+        ([[1, 0, 0], [0, 2, 0],
+          [0, 0, 3]], 3),
+        ([[1]], 1),
+        ([[0]], 0),
+        ([[2, 1]], 2),
+        ([[1, 2, 3, 4]], 4),
+        ([[1, 3, 2, 0]], 3),
+        ([[0, 0], [0, 0]], 0),
+        ([[2, 0], [0, 1]], 2),
+        ([[1, 0, 0, 0], [0, 0, 0, 2]], 2),
+        ([[0, 0, 0], [0, 1, 0],
+          [0, 0, 2]], 2),
+        ([[3, 0, 1], [0, 0, 0],
+          [0, 2, 0]], 3),
+        ([[1, 2], [3, 4]], 4),
+        ([[4, 3], [2, 1]], 4),
+        ([[1, 2, 3, 4], [0, 0, 0, 0],
+          [0, 0, 0, 0], [0, 0, 0, 0]], 4),
+        ([[0, 0, 0], [0, 1, 0],
+          [0, 0, 0]], 1),
+        ];
+    for i in 0..structured.len() {
+        check_case(mut t, structured[i].0,
+            structured[i].1);
+    }
+    let mut seed = 3565;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (grid, k) =
+            random_case(mut seed);
+        let m = grid.len();
+        let n = grid[0].len();
+        let exists = oracle_exists(grid, k);
+        check_case(mut t, grid, k);
+        let p0 = a0_find_path(grid, k);
+        // P5 the examples, on the star arm:
+        // lengths 9, 0 and 9.
+        let ex1: Vec[Vec[i64]] =
+            [[1, 0, 0], [0, 0, 2], [0, 0, 0]];
+        let ex2: Vec[Vec[i64]] =
+            [[1, 3, 2], [4, 0, 0], [0, 0, 0]];
+        let ex3: Vec[Vec[i64]] =
+            [[1, 0, 0], [0, 2, 0], [0, 0, 3]];
+        t.eq(a0_find_path(ex1, 2).len(), 9);
+        t.eq(a0_find_path(ex2, 4).len(), 0);
+        t.eq(a0_find_path(ex3, 3).len(), 9);
+        t.yes(path_valid(ex1, 2,
+            a0_find_path(ex1, 2)));
+        // P6 transposing the grid preserves
+        // existence.
+        let flipped = transposed(grid);
+        t.yes(oracle_exists(flipped, k)
+            == exists);
+        t.yes(a0_find_path(flipped, k)
+            .is_empty() == not exists);
+        // P7 dropping every number (k = 0)
+        // always has a path: every
+        // rectangle has a Hamiltonian path,
+        // and the star arm finds a valid
+        // one.
+        let bare = renumbered(grid, 0);
+        t.yes(path_valid(bare, 0,
+            a0_find_path(bare, 0)));
+        // P8 keeping only the 1 (k = 1)
+        // likewise always has a path.
+        let only_one = renumbered(grid, 1);
+        t.yes(path_valid(only_one, 1,
+            a0_find_path(only_one, 1)));
+        // P9 a returned path starts on a
+        // cell valued 0 or 1.
+        if p0.is_empty() {
+            t.yes(not exists);
+        } else {
+            let first = grid[p0[0][0]][p0[0][1]];
+            t.yes(first == 0 or first == 1);
+        }
+        // P10 the generated case is in the
+        // valid domain: at most twelve
+        // cells, k in 1..min(5, m * n), and
+        // each of 1..k appears exactly once
+        // with every other cell 0.
+        let cap = if m * n < 5 { m * n }
+            else { 5 };
+        let mut domain = m * n <= 12
+            and k >= 1 and k <= cap;
+        for v in 0..(k + 1) {
+            let mut count: i64 = 0;
+            for i in 0..m {
+                for j in 0..n {
+                    if grid[i][j] == v {
+                        count += 1;
+                    }
+                    if grid[i][j] < 0
+                            or grid[i][j] > k {
+                        domain = false;
+                    }
+                }
+            }
+            if v >= 1 and count != 1 {
+                domain = false;
+            }
+            if v == 0 and count != m * n - k {
+                domain = false;
+            }
+        }
+        t.yes(domain);
+        // P11 existence is monotone in
+        // dropping the last number: if a
+        // path exists for k, the same grid
+        // with k read as k - 1 numbers
+        // (the k cell treated as blank by
+        // renumbering) also has one. The
+        // converse is not claimed.
+        if exists and k >= 2 {
+            let fewer = renumbered(grid, k - 1);
+            t.yes(oracle_exists(fewer, k - 1));
+        } else {
+            t.yes(true);
+        }
+        // P12 the canonical length the
+        // harness folds is the oracle's
+        // existence times m * n.
+        let canonical = if exists { m * n }
+            else { 0 };
+        t.eq(p0.len(), canonical);
+        // P13 the validator rejects a
+        // corrupted path: a valid path
+        // truncated by one cell no longer
+        // covers the grid and must fail.
+        if exists and m * n >= 2 {
+            let mut short: Vec[Vec[i64]] = [];
+            for i in 0..(p0.len() - 1) {
+                short.push(p0[i].clone());
+            }
+            t.yes(not path_valid(grid, k, short));
+        } else {
+            t.yes(true);
+        }
+        // P14 the last cell of a valid path
+        // is never the 1 cell unless the
+        // grid has one cell (1 is visited
+        // before every later number, and
+        // a covering path with k >= 1 and
+        // more than one cell cannot end
+        // where the sequence started --
+        // unless k = 1 and the 1 is last,
+        // which is allowed, so this is
+        // stated for k >= 2).
+        if exists and k >= 2 {
+            let last_r = p0[p0.len() - 1][0];
+            let last_c = p0[p0.len() - 1][1];
+            t.yes(grid[last_r][last_c] != 1);
+        } else {
+            t.yes(true);
+        }
+        let got = if exists { m * n } else { 0 };
+        check = (check * 131
+            + got % 1000000007 + 1)
+            % 1000000007;
+    }
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
