@@ -4,6 +4,12 @@ The full chart set, redrawn from [`bench-results.json`](bench-results.json) by
 [`scripts/bench-graph.py`](scripts/bench-graph.py). Start at the
 [README](README.md) for the short version; this page is the complete picture.
 
+**Data vintage:** the consolidated feed was generated 2026-11-09 from 739
+katas on an Apple M5 Pro (measurement dates 2026-10-29 through 2026-11-08;
+22 recorded compiler versions). The charts and numerical summaries below are
+historical, not a remeasurement on current main or a release candidate. Earlier
+analysis and bug investigations are retained as historical context.
+
 **How to read every chart below:** each dot is one benchmarked *program* (a
 kata × algorithm-approach). Every value is relative to **Rust = 1.0** (the flat
 baseline line); **lower is always better** (faster / smaller / leaner). Kāra is
@@ -388,24 +394,19 @@ per-core compiler-quality comparison.
 ![Runtime, sequential lane](graphs/runtime-seq.png)
 
 
-Recomputed 2026-11-07 from the 439-kata M5 Pro feed (444 programs, measured
-2026-10-29 to 2026-11-07 on the current MIR/LLVM compiler, several builds, some
-before the LLVM 22 switch of 2026-11-04; the 56 katas whose seq lane leaked
-auto-par were re-run with `KARAC_AUTO_PAR=0` on g97681763d):
+Recomputed from the 2026-11-09 feed, using matched (kata, approach) pairs:
 
 | comparison | n | median | p10 | p90 | Kāra faster |
 |---|---|---|---|---|---|
-| vs Rust `-O -C overflow-checks=on` | 423 | **1.00×** | 0.83× | 1.19× | 207/423 (49%) |
-| vs Rust `-O` (wraps on overflow) | 444 | 1.03× | 0.83× | 1.43× | 168/444 (38%) |
-| vs C `clang -O3` | 444 | 1.15× | 0.90× | 2.48× | 99/444 (22%) |
-| vs Go `go build` | 444 | 0.93× | 0.50× | 1.48× | 272/444 (61%) |
+| vs Rust `-O -C overflow-checks=on` | 744 | **1.00×** | 0.81× | 1.20× | 364/744 (49%) |
+| vs Rust `-O` (wraps on overflow) | 744 | 1.03× | 0.80× | 1.49× | 288/744 (39%) |
+| vs C `clang -O3` | 744 | 1.17× | 0.89× | 2.65× | 154/744 (21%) |
+| vs Go `go build` | 744 | 0.92× | 0.49× | 1.47× | 465/744 (63%) |
 
-Read the median as "a coin flip against safety-matched Rust, and consistently
-behind C" — not as a headline. The p10/p90 spread is the real content. 21
-programs are over 2× default Rust, worst #163 missing ranges (10.2×), #364
-(4.2×), #390 (3.2×), #411 (3.1×), #438 (3.0×); against checked Rust the worst
-are #414 (2.6×), #277 (2.5×), #344 (2.5×). The per-kata pages explain the
-tails.
+Read the median as parity against safety-matched Rust, not as a universal
+performance claim. Forty programs take over 2× default Rust's time (worst #676
+magic dictionary, 19.6×); ten take over 2× checked Rust's time (worst #756
+pyramid transition, 2.85×). The per-kata pages explain the tails.
 
 The earlier sections of this page (overflow-tax decomposition, the SipHash
 withdrawal, provenance) were written against the legacy compiler, deleted
@@ -417,10 +418,8 @@ Stripped native binary, on disk. Log scale, because Go is ~74× C.
 
 ![Binary size, sequential lane](graphs/binary-seq.png)
 
-Across 443 programs: C ~33 KiB; **Kāra on two floors, ~67 KiB** (lean runtime)
-**or ~296 KiB** (hash maps, strings), about equally common; Rust ~456 KiB
-(~14× C); Go ~2.4 MiB (~74× C) with its runtime + GC in every binary. Kāra is
-smaller than Rust on all 443 and 8–36× smaller than Go.
+Historical Kāra median ~67 KiB (p90 ~296 KiB); C ~33 KiB, Rust ~456 KiB,
+Go ~2.4 MiB. Kāra is smaller than Rust on all 743 paired size measurements.
 
 ## Runtime peak memory — sequential lane
 
@@ -428,8 +427,8 @@ Peak RSS during execution.
 
 ![Runtime peak memory, sequential lane](graphs/rss-seq.png)
 
-Kāra, C, and Rust cluster at parity: median 0.99× Rust and 1.03× C (p90 1.09×
-and 1.35×) across 443 programs. Go's GC heap puts Kāra at a median 0.40× of Go.
+Across 743 paired sequential programs, Kāra's median peak RSS is 0.99×
+Rust (p90 1.04×), 1.04× C (p90 1.39×), and 0.40× Go (p90 0.90×).
 
 ## Compile time — cold
 
@@ -439,9 +438,9 @@ which isn't comparable to a single-file compiler invocation.
 
 ![Compile time, cold](graphs/compile-elapsed.png)
 
-Kāra's cold compile is a median **1.30× `rustc -O`** (p10 1.05×, p90 1.67×;
-faster than rustc on 36 of 443) and 2.57× clang. The legacy compiler sat
-below rustc (~0.55–0.8×); the current compiler is slower than it was.
+Kāra's historical cold compile was a median **1.28× `rustc -O`**
+(p10 1.03×, p90 1.55×; faster on 58 of 743 paired measurements) and 2.65×
+clang. The legacy compiler sat below rustc (~0.55–0.8×).
 
 ## Compile peak memory — cold
 
@@ -449,9 +448,9 @@ Peak RSS of the compiler process. Go omitted for the same reason as above.
 
 ![Compile peak memory, cold](graphs/compile-rss.png)
 
-Kāra's compiler peaks at a median **2.10× rustc's** memory (p90 2.36×) and
-~24× clang's. The legacy compiler sat at ~0.3× rustc; this is a regression
-of the new pipeline, stated here rather than hidden.
+Kāra's compiler peaked at a historical median **2.12× rustc's** memory
+(p90 2.36×) and 25.26× clang's across 743 paired measurements. The legacy
+compiler sat at ~0.3× rustc; the pipeline's regression is not hidden.
 
 ## Auto-parallel speedup (Kāra)
 
@@ -490,14 +489,12 @@ the headline chart in the **[README](README.md#parallel-lane--auto-par-vs-hand-t
 
 ![Runtime, auto-parallel lane — relative to Rust](graphs/runtime-par.png)
 
-**40 programs** ship the full parallel comparator set (re-measured 2026-11-07
-on karac g97681763d). Across them Kāra's auto-par runs at a median **1.08× of
-hand-tuned `rayon`** with zero parallel source, is **faster than `rayon` on 14**
-(best #57 0.35×), wins against Go's goroutines on **26 of 40**, and matches or
-beats the raw-pthreads C floor on **14**. The worst are #171 (2.41× `rayon`) and,
-against C, #71 simplify (~18×), #57 (~5×) and #12 (~3.6×); the chart shows them.
-Katas whose per-call work is too small for rayon/goroutine dispatch to win
-contribute only the intra-language auto-par speedup above and stay seq-only here.
+The November 9 feed has 43 paired Kāra/rayon parallel programs (median
+**1.09×**, faster on 15), 46 Kāra/Go pairs (faster on 28), and 45 Kāra/C
+pairs (faster on 15). The number of pairs differs with comparator availability.
+The worst ratios against rayon and C are #171 (2.41×) and #71 simplify
+(18.47×). Read these as historical workload-specific measurements, not
+predictions about arbitrary concurrent programs.
 
 ## Caveats
 
