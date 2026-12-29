@@ -1,0 +1,193 @@
+// LeetCode #3641: Longest Semi-Repeating
+// Subarray -- the brute arm: the literal
+// definition, with no sliding invariant and
+// no monotonicity. Given nums and k, a
+// subarray is semi-repeating when at most k
+// distinct values appear more than once in
+// it; return the length of the longest such
+// subarray.
+//
+// Every left edge is tried literally: from
+// each l, extend r one step at a time and
+// recount that subarray's values by linear
+// search in parallel vals/counts Vecs (no
+// Map), tracking how many distinct values
+// have reached count 2, and record the length
+// whenever that count is at most k. That is
+// O(n^3) time in the worst case (n left
+// edges, n right edges, a linear search per
+// step) and O(n) extra space, so at the n =
+// 100000 ceiling this arm cannot run -- the
+// differential's constraint-scale cases run
+// the star and Solution arms only, and say
+// so. It assumes no invariant about where an
+// optimal window starts, so the cleverer arms
+// are checked against it at small scale. The
+// empty array and a negative k answer 0.
+// Idiomatic probing: nested index loops over
+// the ref Vec[i64] parameter with parallel
+// Vec[i64] value/count tables found by linear
+// search, all checked and ran as written. No
+// gaps (classification: none in this arm).
+//
+
+fn longest_subarray_brute(
+        nums: ref Vec[i64], k: i64) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        let mut vals: Vec[i64] = [];
+        let mut counts: Vec[i64] = [];
+        let mut repeating: i64 = 0;
+        for r in l..n {
+            let mut at: i64 = -1;
+            for i in 0..vals.len() {
+                if vals[i] == nums[r] {
+                    at = i;
+                }
+            }
+            if at < 0 {
+                vals.push(nums[r]);
+                counts.push(1);
+            } else {
+                counts[at] += 1;
+                if counts[at] == 2 {
+                    repeating += 1;
+                }
+            }
+            if repeating <= k
+                    and r - l + 1 > ans {
+                ans = r - l + 1;
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// The first three cases are the mirror-
+// reported examples in the README: [1, 2, 3,
+// 1, 2, 3, 4] with k = 2 answering 6, and [1,
+// 1, 1, 1, 1] answering 5 at k = 4 and 1 at k
+// = 0. Then a second mirror's illustrative
+// [1, 2, 3, 2, 4, 3, 5] at k = 2 answering 7
+// (the whole array, only 2 and 3 repeating);
+// all distinct at k = 0; an alternating pair
+// at k = 1 and k = 2; two cycles of three at
+// k = 2 and k = 0; three adjacent pairs at k
+// = 2 and k = 1; a shuffled repeat pattern at
+// k = 1; the constraint extreme 100000 at k =
+// 0 and k = 1; a singleton; k larger than n;
+// one value three times among singletons at k
+// = 0 and k = 1; four copies of one value at
+// k = 1; and the empty array, outside the
+// constraints, answering 0. Answers are
+// printed space-separated on the first line:
+// 6 5 1 7 4 3 6 5 3 5 4 4 2 3 1 4 3 5 4 0.
+// Then a big case folding the 125 constructed
+// cases with x, y and z each in 0..4 (nums =
+// [x + 1, y + 1, z + 1, x + 1, y + 1], k = z
+// % 3). And 1000 random cases from the LCG
+// (seed 3641): each case first draws a kind;
+// kind 0 draws a length uniform in 1..9,
+// values uniform in 1..3 and k uniform in
+// 0..2, while kind 1 draws a length uniform
+// in 1..12, values uniform in 1..7 and k
+// uniform in 0..3 (549 of the 1000 answer the
+// full length). Every checksum folds an
+// answer as check = (check * 131 + ans) %
+// 1000000007.
+//
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        k: mut ref i64) -> Vec[i64] {
+    let kind = next_random(mut seed) % 2;
+    if kind == 0 {
+        let n = 1 + next_random(mut seed) % 9;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(
+                1 + next_random(mut seed) % 3);
+        }
+        *k = next_random(mut seed) % 3;
+        nums
+    } else {
+        let n = 1 + next_random(mut seed) % 12;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(
+                1 + next_random(mut seed) % 7);
+        }
+        *k = next_random(mut seed) % 4;
+        nums
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    [x + 1, y + 1, z + 1, x + 1, y + 1]
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 1, 2, 3, 4],
+        [1, 1, 1, 1, 1],
+        [1, 1, 1, 1, 1],
+        [1, 2, 3, 2, 4, 3, 5],
+        [1, 2, 3, 4],
+        [1, 2, 1, 2, 1, 2],
+        [1, 2, 1, 2, 1, 2],
+        [1, 2, 3, 1, 2, 3],
+        [1, 2, 3, 1, 2, 3],
+        [1, 1, 2, 2, 3, 3],
+        [1, 1, 2, 2, 3, 3],
+        [3, 1, 2, 1, 3, 2],
+        [100000, 1, 100000],
+        [100000, 1, 100000],
+        [5],
+        [2, 2, 1, 1],
+        [1, 2, 1, 3, 1],
+        [1, 2, 1, 3, 1],
+        [7, 7, 7, 7],
+        [],
+    ];
+    let ks: Vec[i64] = [2, 4, 0, 2, 0, 1, 2, 2, 0, 2, 1, 1, 0, 1, 0, 10, 0, 1, 1, 0];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{longest_subarray_brute(cases[i], ks[i])}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let nums =
+                    constructed_case(x, y, z);
+                big = fold(big,
+                    longest_subarray_brute(nums, z % 3));
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3641;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let mut k: i64 = 0;
+        let nums = random_case(mut seed,
+            mut k);
+        check = fold(check,
+            longest_subarray_brute(nums, k));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

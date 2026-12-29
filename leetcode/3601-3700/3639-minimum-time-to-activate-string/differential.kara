@@ -1,0 +1,601 @@
+// LeetCode #3639: Minimum Time to
+// Activate String -- differential.
+// Copies of the three arms are
+// checked against an independent
+// oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it never
+// simulates starring, un-starring
+// or counting valid substrings.
+// Instead it records pos[i], the
+// time position i is starred, and
+// for every substring takes the
+// earliest pos inside it -- the
+// time that substring first becomes
+// valid. Sorting those earliest
+// times, the string is active
+// exactly when at least k of them
+// have arrived, so the answer is
+// the k-th smallest, or -1 when
+// there are fewer than k substrings
+// in all. No linked list of
+// neighbours, no binary search over
+// gap counts, and no step-by-step
+// recount. Cases are 1000 random
+// cases from the LCG (seed 3639,
+// the same generation as the
+// harness), the 125 constructed
+// cases, the structured harness
+// cases, exhaustive sweeps (every
+// permutation of 3 positions at
+// every k in 1..7 and every
+// permutation of 4 positions at
+// every k in 1..11), and
+// constraint-scale cases at
+// n = 100000 against closed-form
+// answers, where only the star and
+// Solution arms run -- the brute
+// arm is O(n^3) and the oracle
+// O(n^2) substrings, so neither can
+// go to the ceiling. The checksum
+// folds each oracle answer as in
+// the harness.
+
+fn min_time(s: ref String,
+        order: ref Vec[i64], k: i64) -> i64 {
+    let n = s.len();
+    let total = n * (n + 1) / 2;
+    if k > total {
+        return -1;
+    }
+    let mut left: Vec[i64] =
+        Vec.filled(n, 0);
+    let mut right: Vec[i64] =
+        Vec.filled(n, 0);
+    for i in 0..n {
+        left[i] = i - 1;
+        right[i] = i + 1;
+    }
+    let mut valid = total;
+    let mut ans = n - 1;
+    let mut t = n - 1;
+    while t > 0 {
+        let i = order[t];
+        let l = left[i];
+        let r = right[i];
+        valid -= (i - l) * (r - i);
+        if l >= 0 {
+            right[l] = r;
+        }
+        if r < n {
+            left[r] = l;
+        }
+        if valid >= k {
+            ans = t - 1;
+        } else {
+            return ans;
+        }
+        t -= 1;
+    }
+    ans
+}
+
+fn valid_at(n: i64, order: ref Vec[i64],
+        t: i64) -> i64 {
+    let mut starred: Vec[bool] =
+        Vec.filled(n, false);
+    for j in 0..t + 1 {
+        starred[order[j]] = true;
+    }
+    let mut invalid: i64 = 0;
+    let mut run: i64 = 0;
+    for i in 0..n {
+        if starred[i] {
+            invalid += run * (run + 1) / 2;
+            run = 0;
+        } else {
+            run += 1;
+        }
+    }
+    invalid += run * (run + 1) / 2;
+    n * (n + 1) / 2 - invalid
+}
+
+fn search_min_time(s: ref String,
+        order: ref Vec[i64], k: i64) -> i64 {
+    let n = s.len();
+    let mut lo: i64 = 0;
+    let mut hi = n - 1;
+    let mut ans: i64 = -1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        if valid_at(n, order, mid) >= k {
+            ans = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_time(s: ref String,
+            order: ref Vec[i64],
+            k: i64) -> i64 {
+        search_min_time(s, order, k)
+    }
+}
+
+fn min_time_brute(s: ref String,
+        order: ref Vec[i64], k: i64) -> i64 {
+    let n = s.len();
+    let mut starred: Vec[bool] =
+        Vec.filled(n, false);
+    for t in 0..n {
+        starred[order[t]] = true;
+        let mut count: i64 = 0;
+        for a in 0..n {
+            let mut seen: bool = false;
+            for b in a..n {
+                if starred[b] {
+                    seen = true;
+                }
+                if seen {
+                    count += 1;
+                }
+            }
+        }
+        if count >= k {
+            return t;
+        }
+    }
+    -1
+}
+
+fn oracle(s: ref String,
+        order: ref Vec[i64], k: i64) -> i64 {
+    let n = s.len();
+    if k <= 0 {
+        if n > 0 {
+            return 0;
+        }
+        return -1;
+    }
+    let mut pos: Vec[i64] =
+        Vec.filled(n, 0);
+    for t in 0..n {
+        pos[order[t]] = t;
+    }
+    let mut earliest: Vec[i64] = [];
+    for a in 0..n {
+        let mut first = n;
+        for b in a..n {
+            if pos[b] < first {
+                first = pos[b];
+            }
+            earliest.push(first);
+        }
+    }
+    if k > earliest.len() {
+        return -1;
+    }
+    earliest.sort();
+    earliest[k - 1]
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 9;
+    let mut chars: Vec[char] = [];
+    for i in 0..n {
+        chars.push((b'a' + i as u8) as char);
+    }
+    let s: String = chars.iter()
+        .map(|c| *c).collect();
+    let mut order: Vec[i64] = [];
+    for i in 0..n {
+        order.push(i);
+    }
+    let mut i = n - 1;
+    while i > 0 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        let tmp = order[i];
+        order[i] = order[j];
+        order[j] = tmp;
+        i -= 1;
+    }
+    let total = n * (n + 1) / 2;
+    let k = 1 + next_random(mut seed)
+        % (total + 3);
+    (s, order, k)
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> (String, Vec[i64], i64) {
+    let mut step = 1 + z;
+    if step == 5 {
+        step = 1;
+    }
+    let mut order: Vec[i64] = [];
+    for i in 0..5 {
+        order.push((x + i * step) % 5);
+    }
+    ("abcde", order, 3 * y + z + 1)
+}
+
+fn mirrored(order: ref Vec[i64])
+        -> Vec[i64] {
+    let n = order.len();
+    let mut out: Vec[i64] = [];
+    for i in 0..n {
+        out.push(n - 1 - order[i]);
+    }
+    out
+}
+
+fn rank(ans: i64, n: i64) -> i64 {
+    if ans < 0 { n } else { ans }
+}
+
+fn is_permutation(order: ref Vec[i64])
+        -> bool {
+    let mut sorted = order.clone();
+    sorted.sort();
+    for i in 0..sorted.len() {
+        if sorted[i] != i {
+            return false;
+        }
+    }
+    true
+}
+
+fn valid_case(s: ref String,
+        order: ref Vec[i64], k: i64) -> bool {
+    let n = s.len();
+    if n < 1 or n > 9 {
+        return false;
+    }
+    if order.len() != n {
+        return false;
+    }
+    if k < 1 or k > n * (n + 1) / 2 + 3 {
+        return false;
+    }
+    for c in s.chars() {
+        if c < 'a' or c > 'z' {
+            return false;
+        }
+    }
+    is_permutation(order)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String,
+        order: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s, order, k);
+    expect(min_time(s, order, k) == want,
+        mut checks, mut failures);
+    expect(Solution.min_time(s, order, k)
+            == want,
+        mut checks, mut failures);
+    expect(min_time_brute(s, order, k)
+            == want,
+        mut checks, mut failures);
+}
+
+fn check_scale(s: ref String,
+        order: ref Vec[i64], k: i64,
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(min_time(s, order, k) == want
+            and Solution.min_time(s, order, k)
+                == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(min_time("abc", [1, 0, 2], 2)
+            == 0,
+        mut checks, mut failures);
+    expect(min_time("cat", [0, 2, 1], 6)
+            == 2,
+        mut checks, mut failures);
+    expect(min_time("xy", [0, 1], 4) == -1,
+        mut checks, mut failures);
+    // P19: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[(String, Vec[i64], i64)] = [
+        ("abc", [1, 0, 2], 2),
+        ("cat", [0, 2, 1], 6),
+        ("xy", [0, 1], 4),
+        ("a", [0], 1),
+        ("a", [0], 2),
+        ("ab", [0, 1], 1),
+        ("ab", [0, 1], 2),
+        ("ab", [0, 1], 3),
+        ("ab", [1, 0], 3),
+        ("abcd", [0, 1, 2, 3], 4),
+        ("abcd", [0, 1, 2, 3], 5),
+        ("abcd", [3, 2, 1, 0], 10),
+        ("abcd", [1, 3, 0, 2], 10),
+        ("abcd", [1, 3, 0, 2], 9),
+        ("abc", [2, 1, 0], 1000000000),
+        ("abcde", [2, 0, 4, 1, 3], 9),
+        ("abcde", [2, 0, 4, 1, 3], 10),
+        ("", [], 1),
+        ("ab", [1, 0], 0),
+    ];
+    for (s, order, k) in cases.iter() {
+        check_case(s, order, k,
+            mut checks, mut failures);
+    }
+    // P20: the 125 constructed cases,
+    // all arms against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let (s, order, k) =
+                    constructed_case(x, y, z);
+                check_case(s, order, k,
+                    mut checks, mut failures);
+                big_fold = fold(big_fold,
+                    oracle(s, order, k) + 1);
+            }
+        }
+    }
+    expect(big_fold == 822383709,
+        mut checks, mut failures);
+    // P21: exhaustive -- every
+    // permutation of 3 positions at
+    // every k in 1..7 (42 cases) and
+    // every permutation of 4 positions
+    // at every k in 1..11 (264 cases),
+    // all three arms against the
+    // oracle.
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                if a != b and b != c and a != c {
+                    for k in 1..8 {
+                        check_case("abc",
+                            [a, b, c], k,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    if a != b and a != c
+                            and a != d and b != c
+                            and b != d and c != d {
+                        for k in 1..12 {
+                            check_case("abcd",
+                                [a, b, c, d], k,
+                                mut checks,
+                                mut failures);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // P22: constraint scale, n =
+    // 100000, star and Solution arms
+    // against closed-form answers (the
+    // brute arm and oracle cannot run
+    // here). Starring from the left,
+    // the first star alone covers the
+    // 100000 substrings starting at 0,
+    // so k = 100000 answers 0 and
+    // k = 100001 answers 1; after t
+    // left stars the invalid
+    // substrings are those inside the
+    // unstarred suffix, giving
+    // k = 1000000000 at t = 10557, and
+    // k = total = 5000050000 needs
+    // every star, t = 99999. Starring
+    // from the right is symmetric for
+    // the first two k.
+    let big_s = "a".repeat(100000);
+    let mut left_order: Vec[i64] = [];
+    for i in 0..100000 {
+        left_order.push(i);
+    }
+    check_scale(big_s, left_order,
+        100000, 0, mut checks, mut failures);
+    check_scale(big_s, left_order,
+        100001, 1, mut checks, mut failures);
+    check_scale(big_s, left_order,
+        1000000000, 10557,
+        mut checks, mut failures);
+    check_scale(big_s, left_order,
+        5000050000, 99999,
+        mut checks, mut failures);
+    let mut right_order: Vec[i64] = [];
+    for i in 0..100000 {
+        right_order.push(99999 - i);
+    }
+    check_scale(big_s, right_order,
+        100000, 0, mut checks, mut failures);
+    check_scale(big_s, right_order,
+        100001, 1, mut checks, mut failures);
+    let mut seed = 3639;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut neg_count: i64 = 0;
+    let mut zero_count: i64 = 0;
+    let mut pos_count: i64 = 0;
+    for _case in 0..1000 {
+        let (s, order, k) =
+            random_case(mut seed);
+        let n = s.len();
+        let total = n * (n + 1) / 2;
+        let want = oracle(s, order, k);
+        let star = min_time(s, order, k);
+        let sol = Solution.min_time(s, order, k);
+        let brute = min_time_brute(s, order, k);
+        if star < 0 {
+            neg_count += 1;
+        } else if star == 0 {
+            zero_count += 1;
+        } else {
+            pos_count += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is -1 exactly
+        // when k exceeds the total
+        // number of substrings, and
+        // otherwise a time in 0..n - 1.
+        expect((star == -1) == (k > total)
+                and (star == -1
+                    or (star >= 0
+                        and star < n)),
+            mut checks, mut failures);
+        // P7: k = 1 is met by the first
+        // star alone, at t = 0.
+        expect(min_time(s, order, 1) == 0,
+            mut checks, mut failures);
+        // P8: k = total needs every
+        // substring valid, which only
+        // the all-star string at
+        // t = n - 1 gives.
+        expect(min_time(s, order, total)
+                == n - 1,
+            mut checks, mut failures);
+        // P9: one past the total is
+        // impossible.
+        expect(min_time(s, order, total + 1)
+                == -1,
+            mut checks, mut failures);
+        // P10: asking for one more valid
+        // substring never activates
+        // earlier, with -1 ranked as n.
+        expect(rank(star, n)
+                <= rank(min_time(s, order,
+                    k + 1), n),
+            mut checks, mut failures);
+        // P11: mirroring every position
+        // (i becomes n - 1 - i) mirrors
+        // every substring, so the answer
+        // is unchanged.
+        expect(min_time(s, mirrored(order), k)
+                == star,
+            mut checks, mut failures);
+        // P12: the letters of s never
+        // matter, only its length.
+        expect(min_time("z".repeat(n),
+                order, k) == star,
+            mut checks, mut failures);
+        // P13: the first star at p covers
+        // (p + 1) * (n - p) substrings, so
+        // k at or below that answers 0.
+        let p = order[0];
+        let first_covers = (p + 1) * (n - p);
+        expect(k > first_covers or star == 0,
+            mut checks, mut failures);
+        // P14: an answer past 0 means the
+        // first star alone fell short.
+        expect(star <= 0 or k > first_covers,
+            mut checks, mut failures);
+        // P15: for attainable k, the
+        // last time n - 1 is the answer
+        // exactly when k = total.
+        expect(k > total
+                or ((star == n - 1)
+                    == (k == total)),
+            mut checks, mut failures);
+        // P16: with at most total - 1
+        // asked, one unstarred position
+        // can remain, so the answer is
+        // at most n - 2 when n >= 2.
+        expect(n < 2 or k > total - 1
+                or star <= n - 2,
+            mut checks, mut failures);
+        // P17: the generated order is a
+        // permutation of 0..n - 1.
+        expect(is_permutation(order),
+            mut checks, mut failures);
+        // P18: the first star covers at
+        // least n substrings wherever it
+        // lands, so k <= n answers 0.
+        expect(k > n or star == 0,
+            mut checks, mut failures);
+        // P23: the generated case is in
+        // the valid domain.
+        expect(valid_case(s, order, k),
+            mut checks, mut failures);
+        // P24: the star arm is
+        // deterministic.
+        expect(min_time(s, order, k) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want + 1);
+        check_star = fold(check_star,
+            star + 1);
+    }
+    // P25: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 39186926,
+        mut checks, mut failures);
+    // P26: impossible, immediate and
+    // later answers all actually occur
+    // among the random cases.
+    expect(neg_count > 0,
+        mut checks, mut failures);
+    expect(zero_count > 0,
+        mut checks, mut failures);
+    expect(pos_count > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,780 @@
+// LeetCode #3640: Trionic Array II --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it enumerates
+// peak/valley pairs p < q, checks the
+// falling segment p...q step by step,
+// and for each pair scans left from p
+// through the rising run keeping the
+// best suffix sum ending at p (at least
+// one step) and right from q through
+// the rising run keeping the best
+// prefix sum starting at q, adding the
+// falling interior between them. No
+// phase values carried along the array,
+// no left/right tables or prefix sums,
+// and no enumeration of l and r. Cases
+// are 1000 random cases from the LCG
+// (seed 3640, the same generation as
+// the harness: half built trionic
+// segment by segment, half drawn value
+// by value), the 125 constructed cases,
+// the structured harness cases,
+// exhaustive sweeps (every length-4
+// array over -1..1 and every length-5
+// array over 0..2), and constraint-
+// scale cases at n = 100000 against
+// closed-form answers, where the star
+// and Solution arms run and the literal
+// brute arm (O(n^5) as written) does
+// not. The checksum folds each oracle
+// answer as in the harness, with the
+// sentinel folding as zero.
+
+fn max_sum_trionic(nums: ref Vec[i64])
+        -> i64 {
+    let neg: i64 = -400000000000000;
+    if nums.len() < 4 {
+        return neg;
+    }
+    let mut ans = neg;
+    let mut up1: i64 = 0;
+    let mut down: i64 = 0;
+    let mut up2: i64 = 0;
+    let mut has_up1: bool = false;
+    let mut has_down: bool = false;
+    let mut has_up2: bool = false;
+    for i in 1..nums.len() {
+        if nums[i] > nums[i - 1] {
+            let mut new_up2 = neg;
+            let mut new_has_up2: bool = false;
+            if has_down {
+                new_up2 = max(new_up2,
+                    down + nums[i]);
+                new_has_up2 = true;
+            }
+            if has_up2 {
+                new_up2 = max(new_up2,
+                    up2 + nums[i]);
+                new_has_up2 = true;
+            }
+            let mut cand = nums[i - 1] + nums[i];
+            if has_up1 {
+                cand = max(cand, up1 + nums[i]);
+            }
+            up1 = cand;
+            has_up1 = true;
+            has_down = false;
+            up2 = new_up2;
+            has_up2 = new_has_up2;
+            if has_up2 {
+                ans = max(ans, up2);
+            }
+        } else if nums[i] < nums[i - 1] {
+            let mut new_down = neg;
+            let mut new_has_down: bool = false;
+            if has_up1 {
+                new_down = max(new_down,
+                    up1 + nums[i]);
+                new_has_down = true;
+            }
+            if has_down {
+                new_down = max(new_down,
+                    down + nums[i]);
+                new_has_down = true;
+            }
+            down = new_down;
+            has_down = new_has_down;
+            has_up1 = false;
+            has_up2 = false;
+        } else {
+            has_up1 = false;
+            has_down = false;
+            has_up2 = false;
+        }
+    }
+    ans
+}
+
+fn table_max_sum_trionic(
+        nums: ref Vec[i64]) -> i64 {
+    let neg: i64 = -400000000000000;
+    let n = nums.len();
+    if n < 4 {
+        return neg;
+    }
+    let mut pref: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pref[i + 1] = pref[i] + nums[i];
+    }
+    let mut left: Vec[i64] =
+        Vec.filled(n, neg);
+    let mut has_left: Vec[bool] =
+        Vec.filled(n, false);
+    for i in 1..n {
+        if nums[i] > nums[i - 1] {
+            let mut cand = nums[i - 1] + nums[i];
+            if has_left[i - 1] {
+                cand = max(cand,
+                    left[i - 1] + nums[i]);
+            }
+            left[i] = cand;
+            has_left[i] = true;
+        }
+    }
+    let mut right: Vec[i64] =
+        Vec.filled(n, neg);
+    let mut has_right: Vec[bool] =
+        Vec.filled(n, false);
+    let mut i = n - 1;
+    while i > 0 {
+        i -= 1;
+        if nums[i] < nums[i + 1] {
+            let mut cand = nums[i] + nums[i + 1];
+            if has_right[i + 1] {
+                cand = max(cand,
+                    nums[i] + right[i + 1]);
+            }
+            right[i] = cand;
+            has_right[i] = true;
+        }
+    }
+    let mut ans = neg;
+    let mut best = neg;
+    let mut has_best: bool = false;
+    for q in 0..n {
+        if q > 0 and nums[q - 1] > nums[q] {
+            let p = q - 1;
+            if has_left[p] {
+                let cand = left[p] - pref[p + 1];
+                if not has_best or cand > best {
+                    best = cand;
+                    has_best = true;
+                }
+            }
+            if has_best and has_right[q] {
+                ans = max(ans,
+                    best + pref[q] + right[q]);
+            }
+        } else {
+            has_best = false;
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_sum_trionic(nums: ref Vec[i64])
+            -> i64 {
+        table_max_sum_trionic(nums)
+    }
+}
+
+fn max_sum_trionic_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let neg: i64 = -400000000000000;
+    let n = nums.len();
+    let mut ans = neg;
+    for l in 0..n {
+        for p in l + 1..n {
+            for q in p + 1..n {
+                for r in q + 1..n {
+                    let mut ok: bool = true;
+                    for i in l..p {
+                        if nums[i] >= nums[i + 1] {
+                            ok = false;
+                        }
+                    }
+                    for i in p..q {
+                        if nums[i] <= nums[i + 1] {
+                            ok = false;
+                        }
+                    }
+                    for i in q..r {
+                        if nums[i] >= nums[i + 1] {
+                            ok = false;
+                        }
+                    }
+                    if ok {
+                        let mut total: i64 = 0;
+                        for i in l..r + 1 {
+                            total += nums[i];
+                        }
+                        ans = max(ans, total);
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let neg: i64 = -400000000000000;
+    let n = nums.len();
+    let mut ans = neg;
+    for p in 0..n {
+        for q in p + 1..n {
+            let mut ok: bool = true;
+            for i in p..q {
+                if nums[i] <= nums[i + 1] {
+                    ok = false;
+                }
+            }
+            if ok {
+                let mut best_left = neg;
+                let mut has_left: bool = false;
+                let mut total = nums[p];
+                let mut j = p;
+                while j > 0
+                        and nums[j - 1] < nums[j] {
+                    total += nums[j - 1];
+                    j -= 1;
+                    best_left = max(best_left,
+                        total);
+                    has_left = true;
+                }
+                let mut best_right = neg;
+                let mut has_right: bool = false;
+                total = nums[q];
+                j = q;
+                while j + 1 < n
+                        and nums[j] < nums[j + 1] {
+                    total += nums[j + 1];
+                    j += 1;
+                    best_right = max(best_right,
+                        total);
+                    has_right = true;
+                }
+                if has_left and has_right {
+                    let mut middle: i64 = 0;
+                    for i in p + 1..q {
+                        middle += nums[i];
+                    }
+                    ans = max(ans, best_left
+                        + middle + best_right);
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 400000000000000)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let kind = next_random(mut seed) % 2;
+    if kind == 0 {
+        let a = 1 + next_random(mut seed) % 3;
+        let b = 1 + next_random(mut seed) % 3;
+        let c = 1 + next_random(mut seed) % 3;
+        let mut cur = next_random(mut seed) % 5 - 2;
+        let mut nums: Vec[i64] = [cur];
+        for _i in 0..a {
+            cur += 1 + next_random(mut seed) % 3;
+            nums.push(cur);
+        }
+        for _i in 0..b {
+            cur -= 1 + next_random(mut seed) % 3;
+            nums.push(cur);
+        }
+        for _i in 0..c {
+            cur += 1 + next_random(mut seed) % 3;
+            nums.push(cur);
+        }
+        nums
+    } else {
+        let n = 4 + next_random(mut seed) % 7;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(
+                next_random(mut seed) % 7 - 3);
+        }
+        nums
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    [x, 2 + y, 4 - z, 1 + x, 3 + z]
+}
+
+fn appended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out = v.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for i in 0..v.len() {
+        out.push(v[i]);
+    }
+    out
+}
+
+fn shifted(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] + k);
+    }
+    out
+}
+
+fn scaled(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * k);
+    }
+    out
+}
+
+fn cubed(v: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * v[i] * v[i]);
+    }
+    out
+}
+
+fn prefix_of(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..k {
+        out.push(v[i]);
+    }
+    out
+}
+
+fn suffix_from(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in k..v.len() {
+        out.push(v[i]);
+    }
+    out
+}
+
+fn positive_sum(v: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..v.len() {
+        if v[i] > 0 {
+            total += v[i];
+        }
+    }
+    total
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 4 or nums.len() > 10 {
+        return false;
+    }
+    for i in 0..nums.len() {
+        if nums[i] < -20 or nums[i] > 20 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(max_sum_trionic(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.max_sum_trionic(nums)
+            == want,
+        mut checks, mut failures);
+    expect(max_sum_trionic_brute(nums)
+            == want,
+        mut checks, mut failures);
+}
+
+fn check_scale(nums: ref Vec[i64],
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(max_sum_trionic(nums) == want
+            and Solution.max_sum_trionic(nums)
+                == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let neg: i64 = -400000000000000;
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(max_sum_trionic(
+            [0, -2, -1, -3, 0, 2, -1]) == -4,
+        mut checks, mut failures);
+    expect(max_sum_trionic([1, 4, 2, 7])
+            == 14,
+        mut checks, mut failures);
+    // P19: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [0, -2, -1, -3, 0, 2, -1],
+        [1, 4, 2, 7],
+        [1, 3, 5, 4, 2, 6],
+        [-5, -1, -4, 0],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1],
+        [1, 3, 2, 2, 4],
+        [-1000000000, 1000000000, 0,
+            1000000000],
+        [5, 1, 4, 2, 3],
+        [2, 5, 1, 4, 3, 6],
+        [1, 4, 2, 3, 1, 5],
+        [-2, 3, -1, 2, -3, 4],
+        [0, 0, 0, 0],
+        [1, 4, 2],
+        [1, 4, 2, 7, 6, 9],
+        [],
+        [7],
+        [3, 1, 2, 0, 5],
+        [-10, -5, -8, -1],
+        [10, 20, 5, 15, 25],
+    ];
+    for c in cases.iter() {
+        check_case(c, mut checks,
+            mut failures);
+    }
+    // P20: the 125 constructed cases,
+    // all arms against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let nums =
+                    constructed_case(x, y, z);
+                check_case(nums, mut checks,
+                    mut failures);
+                big_fold = fold(big_fold,
+                    oracle(nums));
+            }
+        }
+    }
+    expect(big_fold == 780724538,
+        mut checks, mut failures);
+    // P21: exhaustive -- every
+    // length-4 array over -1..1 (81
+    // cases) and every length-5 array
+    // over 0..2 (243 cases), all three
+    // arms against the oracle.
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                for d in 0..3 {
+                    let nums = [a - 1, b - 1,
+                        c - 1, d - 1];
+                    let want = oracle(nums);
+                    expect(max_sum_trionic(nums)
+                                == want
+                            and Solution
+                                .max_sum_trionic(
+                                    nums) == want
+                            and max_sum_trionic_brute(
+                                nums) == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                for d in 0..3 {
+                    for e in 0..3 {
+                        let nums = [a, b, c, d, e];
+                        let want = oracle(nums);
+                        expect(max_sum_trionic(
+                                    nums) == want
+                                and Solution
+                                    .max_sum_trionic(
+                                        nums)
+                                    == want
+                                and max_sum_trionic_brute(
+                                    nums) == want,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    // P22: constraint scale,
+    // n = 100000, star and Solution
+    // arms against closed-form
+    // answers (the literal brute arm
+    // does not run at this scale).
+    // The first pattern rises
+    // 0..39999, falls to 9999 and
+    // rises again to 39999, so the
+    // whole array is trionic and its
+    // sum is the answer; the second
+    // is the same pattern scaled by
+    // 10000. The rest -- a pure rise,
+    // a pure fall, a rise then a fall
+    // with no final rise, a fall then
+    // a rise, and all flat -- have no
+    // trionic subarray and answer the
+    // sentinel.
+    let mut tri: Vec[i64] = [];
+    for i in 0..40000 {
+        tri.push(i);
+    }
+    for i in 1..30001 {
+        tri.push(39999 - i);
+    }
+    for i in 1..30001 {
+        tri.push(9999 + i);
+    }
+    check_scale(tri, 2299920000,
+        mut checks, mut failures);
+    check_scale(scaled(tri, 10000),
+        22999200000000,
+        mut checks, mut failures);
+    let mut inc: Vec[i64] = [];
+    for i in 0..100000 {
+        inc.push(i);
+    }
+    check_scale(inc, neg,
+        mut checks, mut failures);
+    let mut dec: Vec[i64] = [];
+    for i in 0..100000 {
+        dec.push(100000 - i);
+    }
+    check_scale(dec, neg,
+        mut checks, mut failures);
+    let mut up_down: Vec[i64] = [];
+    for i in 0..50000 {
+        up_down.push(i);
+    }
+    for i in 1..50001 {
+        up_down.push(49999 - i);
+    }
+    check_scale(up_down, neg,
+        mut checks, mut failures);
+    let mut down_up: Vec[i64] = [];
+    for i in 0..50000 {
+        down_up.push(50000 - i);
+    }
+    for i in 1..50001 {
+        down_up.push(i);
+    }
+    check_scale(down_up, neg,
+        mut checks, mut failures);
+    check_scale(Vec.filled(100000, 7), neg,
+        mut checks, mut failures);
+    let mut seed = 3640;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut found_count: i64 = 0;
+    let mut none_count: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let star = max_sum_trionic(nums);
+        let sol = Solution.max_sum_trionic(nums);
+        let brute = max_sum_trionic_brute(nums);
+        if star == neg {
+            none_count += 1;
+        } else {
+            found_count += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: a trionic sum never
+        // exceeds the sum of the
+        // positive elements, since the
+        // subarray's own positive part
+        // is part of that sum and its
+        // negative part only lowers it
+        // (the sentinel is below it
+        // too).
+        expect(star <= positive_sum(nums),
+            mut checks, mut failures);
+        // P7: shifting every value by 7
+        // preserves every comparison, so
+        // existence is preserved, and a
+        // subarray of length between 4
+        // and n gains between 28 and 7n.
+        let shifted_ans =
+            max_sum_trionic(shifted(nums, 7));
+        expect((star == neg
+                    and shifted_ans == neg)
+                or (star != neg
+                    and shifted_ans >= star + 28
+                    and shifted_ans
+                        <= star + 7 * n),
+            mut checks, mut failures);
+        // P8: scaling every value by 3
+        // preserves every comparison and
+        // scales every subarray sum by
+        // exactly 3.
+        let scaled_ans =
+            max_sum_trionic(scaled(nums, 3));
+        expect((star == neg
+                    and scaled_ans == neg)
+                or scaled_ans == 3 * star,
+            mut checks, mut failures);
+        // P9: appending a duplicate of
+        // the last value changes
+        // nothing: a subarray ending at
+        // the new element would contain
+        // the flat step into it in its
+        // final segment.
+        expect(max_sum_trionic(
+                appended(nums, nums[n - 1]))
+                == star,
+            mut checks, mut failures);
+        // P10: prepending a duplicate of
+        // the first value changes
+        // nothing, by the same flat-step
+        // argument at the start.
+        expect(max_sum_trionic(
+                prepended(nums, nums[0]))
+                == star,
+            mut checks, mut failures);
+        // P11: appending a value far
+        // above the last can only help:
+        // every old subarray is still
+        // there.
+        expect(max_sum_trionic(appended(nums,
+                    nums[n - 1] + 100)) >= star,
+            mut checks, mut failures);
+        // P12: prepending a value far
+        // below the first can only help,
+        // for the same reason.
+        expect(max_sum_trionic(prepended(nums,
+                    nums[0] - 100)) >= star,
+            mut checks, mut failures);
+        // P13: appending a value far
+        // below the last changes
+        // nothing: the new element
+        // cannot be the peak or valley
+        // (nothing follows it) and
+        // cannot end the final segment
+        // (the step into it falls).
+        expect(max_sum_trionic(appended(nums,
+                    nums[n - 1] - 100)) == star,
+            mut checks, mut failures);
+        // P14: prepending a value far
+        // above the first changes
+        // nothing: the new element
+        // cannot start the first segment
+        // (the step out of it falls) and
+        // no other role is open to the
+        // first element.
+        expect(max_sum_trionic(prepended(nums,
+                    nums[0] + 100)) == star,
+            mut checks, mut failures);
+        // P15: cubing is strictly
+        // increasing, so it preserves
+        // every comparison and hence
+        // whether a trionic subarray
+        // exists (the sums themselves
+        // change).
+        expect((max_sum_trionic(cubed(nums))
+                    == neg) == (star == neg),
+            mut checks, mut failures);
+        // P16: the answer over prefixes
+        // is nondecreasing, since each
+        // prefix's subarrays are also
+        // subarrays of the next prefix.
+        let mut mono: bool = true;
+        let mut prev = neg;
+        for k in 1..n + 1 {
+            let cur = max_sum_trionic(
+                prefix_of(nums, k));
+            if cur < prev {
+                mono = false;
+            }
+            prev = cur;
+        }
+        expect(mono and prev == star,
+            mut checks, mut failures);
+        // P17: dropping the first
+        // element cannot raise the
+        // answer.
+        expect(max_sum_trionic(
+                suffix_from(nums, 1)) <= star,
+            mut checks, mut failures);
+        // P18: dropping the last
+        // element cannot raise the
+        // answer.
+        expect(max_sum_trionic(
+                prefix_of(nums, n - 1)) <= star,
+            mut checks, mut failures);
+        // P23: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+        // P24: the star arm is
+        // deterministic.
+        expect(max_sum_trionic(nums) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P25: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 943966976,
+        mut checks, mut failures);
+    // P26: trionic and no-trionic
+    // answers both actually occur
+    // among the random cases.
+    expect(found_count > 0,
+        mut checks, mut failures);
+    expect(none_count > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

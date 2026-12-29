@@ -1,0 +1,672 @@
+// LeetCode #3638: Maximum Balanced
+// Shipments -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: a balanced
+// shipment contains an adjacent descent
+// (the values must step down somewhere
+// from a parcel heavier than the last one
+// to that last parcel), and any adjacent
+// descent is itself a balanced two-parcel
+// shipment, so the optimum equals the
+// maximum number of non-overlapping
+// adjacent descent pairs. The oracle
+// tabulates exactly that matching --
+// dp[i] over the first i parcels, either
+// skipping parcel i - 1 or taking the
+// descent pair ending there -- with no
+// running maximum, no previous-greater
+// stack and no enumeration of subarrays
+// or their maxima. Cases are 1000 random
+// cases from the LCG (seed 3638, the same
+// generation as the harness: half drawn
+// value by value, half nondecreasing),
+// the 125 constructed cases, the
+// structured harness cases, exhaustive
+// sweeps (every length-4 and length-5
+// array over 1..3), constraint-scale
+// cases at n = 100000 against closed-form
+// answers for the star and Solution arms
+// (the brute arm is cubic there, so it is
+// checked at n = 60 instead), and the
+// checksum folds each oracle answer as in
+// the harness.
+//
+
+fn max_balanced_shipments(
+        weight: ref Vec[i64]) -> i64 {
+    let mut ans: i64 = 0;
+    let mut mx: Option[i64] = None;
+    for x in weight.iter() {
+        match mx {
+            Some(m) if *x < m => {
+                ans += 1;
+                mx = None;
+            }
+            Some(m) => {
+                mx = Some(m.max(*x));
+            }
+            None => {
+                mx = Some(*x);
+            }
+        }
+    }
+    ans
+}
+
+fn prev_greater_max_balanced_shipments(
+        weight: ref Vec[i64]) -> i64 {
+    let n = weight.len();
+    let mut best: Vec[i64] =
+        Vec.filled(n, 0);
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        while not stack.is_empty()
+                and weight[stack[
+                    stack.len() - 1]]
+                    <= weight[i] {
+            stack.pop();
+        }
+        let mut prev: i64 = -1;
+        if not stack.is_empty() {
+            prev = stack[stack.len() - 1];
+        }
+        let mut dp: i64 = 0;
+        if prev >= 0 {
+            dp = 1;
+            if prev > 0 {
+                dp += best[prev - 1];
+            }
+        }
+        let mut carry: i64 = 0;
+        if i > 0 {
+            carry = best[i - 1];
+        }
+        best[i] = carry.max(dp);
+        stack.push(i);
+    }
+    if n == 0 { 0 } else { best[n - 1] }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_balanced_shipments(
+            weight: ref Vec[i64]) -> i64 {
+        prev_greater_max_balanced_shipments(
+            weight)
+    }
+}
+
+fn max_balanced_shipments_brute(
+        weight: ref Vec[i64]) -> i64 {
+    let n = weight.len();
+    let mut best: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for end in 1..n + 1 {
+        best[end] = best[end - 1];
+        for start in 0..end {
+            let mut mx = weight[start];
+            for k in start..end {
+                mx = mx.max(weight[k]);
+            }
+            if weight[end - 1] < mx
+                    and best[start] + 1
+                        > best[end] {
+                best[end] = best[start] + 1;
+            }
+        }
+    }
+    best[n]
+}
+
+fn oracle(weight: ref Vec[i64]) -> i64 {
+    let n = weight.len();
+    let mut dp: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for i in 1..n + 1 {
+        dp[i] = dp[i - 1];
+        if i >= 2
+                and weight[i - 2]
+                    > weight[i - 1]
+                and dp[i - 2] + 1 > dp[i] {
+            dp[i] = dp[i - 2] + 1;
+        }
+    }
+    dp[n]
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let kind = next_random(mut seed) % 2;
+    let n = 2 + next_random(mut seed) % 8;
+    if kind == 0 {
+        let mut weight: Vec[i64] = [];
+        for _i in 0..n {
+            weight.push(
+                1 + next_random(mut seed) % 5);
+        }
+        weight
+    } else {
+        let mut cur =
+            1 + next_random(mut seed) % 3;
+        let mut weight: Vec[i64] = [cur];
+        for _i in 1..n {
+            cur += next_random(mut seed) % 3;
+            weight.push(cur);
+        }
+        weight
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    [1 + x, 1 + y, 1 + z, 1 + x, 1 + y]
+}
+
+fn appended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out = v.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for i in 0..v.len() {
+        out.push(v[i]);
+    }
+    out
+}
+
+fn shifted(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] + k);
+    }
+    out
+}
+
+fn scaled(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * k);
+    }
+    out
+}
+
+fn cubed(v: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * v[i] * v[i]);
+    }
+    out
+}
+
+fn nondecreasing(v: ref Vec[i64]) -> bool {
+    for i in 0..v.len() - 1 {
+        if v[i] > v[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn has_descent(v: ref Vec[i64]) -> bool {
+    for i in 0..v.len() - 1 {
+        if v[i] > v[i + 1] {
+            return true;
+        }
+    }
+    false
+}
+
+fn valid_case(weight: ref Vec[i64]) -> bool {
+    if weight.len() < 2
+            or weight.len() > 9 {
+        return false;
+    }
+    for i in 0..weight.len() {
+        if weight[i] < 1
+                or weight[i] > 20 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(weight: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(weight);
+    expect(max_balanced_shipments(weight)
+            == want,
+        mut checks, mut failures);
+    expect(Solution
+            .max_balanced_shipments(weight)
+            == want,
+        mut checks, mut failures);
+    expect(max_balanced_shipments_brute(
+            weight) == want,
+        mut checks, mut failures);
+}
+
+fn check_scale(weight: ref Vec[i64],
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(max_balanced_shipments(weight)
+            == want
+            and Solution
+                .max_balanced_shipments(
+                    weight) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(max_balanced_shipments(
+            [2, 5, 1, 4, 3]) == 2,
+        mut checks, mut failures);
+    expect(max_balanced_shipments(
+            [4, 4]) == 0,
+        mut checks, mut failures);
+    // P21: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [2, 5, 1, 4, 3],
+        [4, 4],
+        [2, 1],
+        [1, 2],
+        [1, 1],
+        [3, 2, 1],
+        [4, 3, 2, 1],
+        [1, 2, 3, 4],
+        [5, 1, 4, 2, 3],
+        [2, 5, 1],
+        [1, 5, 4, 3, 2],
+        [10, 1, 2, 3, 4, 5],
+        [1, 1000000000, 1, 1000000000, 1],
+        [7, 7, 7, 7],
+        [3, 1, 2, 1],
+        [2, 3, 1, 2, 1],
+        [1, 3, 2, 2, 1],
+        [6, 2, 1, 8, 3],
+        [1, 2, 2, 9],
+        [],
+        [7],
+    ];
+    for c in cases.iter() {
+        check_case(c, mut checks,
+            mut failures);
+    }
+    // P22: the 125 constructed cases,
+    // all arms against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let weight =
+                    constructed_case(x, y, z);
+                check_case(weight,
+                    mut checks,
+                    mut failures);
+                big_fold = fold(big_fold,
+                    oracle(weight));
+            }
+        }
+    }
+    expect(big_fold == 685084240,
+        mut checks, mut failures);
+    // P23: exhaustive -- every
+    // length-4 array over 1..3 (81
+    // cases) and every length-5 array
+    // over 1..3 (243 cases), all three
+    // arms against the oracle.
+    for a in 1..4 {
+        for b in 1..4 {
+            for c in 1..4 {
+                for d in 1..4 {
+                    let weight = [a, b, c, d];
+                    let want = oracle(weight);
+                    expect(
+                        max_balanced_shipments(
+                            weight) == want
+                            and Solution
+                                .max_balanced_shipments(
+                                    weight)
+                                == want
+                            and max_balanced_shipments_brute(
+                                weight) == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    for a in 1..4 {
+        for b in 1..4 {
+            for c in 1..4 {
+                for d in 1..4 {
+                    for e in 1..4 {
+                        let weight =
+                            [a, b, c, d, e];
+                        let want =
+                            oracle(weight);
+                        expect(
+                            max_balanced_shipments(
+                                weight) == want
+                                and Solution
+                                    .max_balanced_shipments(
+                                        weight)
+                                    == want
+                                and max_balanced_shipments_brute(
+                                    weight)
+                                    == want,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    // P24: constraint scale at
+    // n = 100000, star and Solution
+    // arms against closed-form
+    // answers: strictly decreasing
+    // packs a shipment into every
+    // pair (50000); strictly
+    // increasing and all-equal have
+    // no descent (0); alternating
+    // 2, 1 is all descent pairs
+    // (50000); alternating 1, 2
+    // wastes the first parcel
+    // (49999); and blocks of
+    // [3, 1, 2] give one shipment
+    // per block (33333). The brute
+    // arm is cubic at this scale, so
+    // it is checked at n = 60:
+    // decreasing answers 30,
+    // increasing and all-equal 0.
+    let mut dec: Vec[i64] = [];
+    for i in 0..100000 {
+        dec.push(100000 - i);
+    }
+    check_scale(dec, 50000,
+        mut checks, mut failures);
+    let mut inc: Vec[i64] = [];
+    for i in 0..100000 {
+        inc.push(i + 1);
+    }
+    check_scale(inc, 0,
+        mut checks, mut failures);
+    let mut eq: Vec[i64] = [];
+    for _i in 0..100000 {
+        eq.push(7);
+    }
+    check_scale(eq, 0,
+        mut checks, mut failures);
+    let mut alt21: Vec[i64] = [];
+    for _i in 0..50000 {
+        alt21.push(2);
+        alt21.push(1);
+    }
+    check_scale(alt21, 50000,
+        mut checks, mut failures);
+    let mut alt12: Vec[i64] = [];
+    for _i in 0..50000 {
+        alt12.push(1);
+        alt12.push(2);
+    }
+    check_scale(alt12, 49999,
+        mut checks, mut failures);
+    let mut blocks: Vec[i64] = [];
+    for _i in 0..33333 {
+        blocks.push(3);
+        blocks.push(1);
+        blocks.push(2);
+    }
+    blocks.push(3);
+    check_scale(blocks, 33333,
+        mut checks, mut failures);
+    let mut dec60: Vec[i64] = [];
+    for i in 0..60 {
+        dec60.push(60 - i);
+    }
+    expect(max_balanced_shipments_brute(
+            dec60) == 30,
+        mut checks, mut failures);
+    let mut inc60: Vec[i64] = [];
+    for i in 0..60 {
+        inc60.push(i + 1);
+    }
+    expect(max_balanced_shipments_brute(
+            inc60) == 0,
+        mut checks, mut failures);
+    let mut eq60: Vec[i64] = [];
+    for _i in 0..60 {
+        eq60.push(7);
+    }
+    expect(max_balanced_shipments_brute(
+            eq60) == 0,
+        mut checks, mut failures);
+    let mut seed = 3638;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_count: i64 = 0;
+    let mut positive_count: i64 = 0;
+    let mut two_plus_count: i64 = 0;
+    for _case in 0..1000 {
+        let weight = random_case(mut seed);
+        let n = weight.len();
+        let want = oracle(weight);
+        let star =
+            max_balanced_shipments(weight);
+        let sol = Solution
+            .max_balanced_shipments(weight);
+        let brute =
+            max_balanced_shipments_brute(
+                weight);
+        if star == 0 {
+            zero_count += 1;
+        } else {
+            positive_count += 1;
+        }
+        if star >= 2 {
+            two_plus_count += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+                and sol == brute,
+            mut checks, mut failures);
+        // P6: every shipment uses at
+        // least two parcels and they do
+        // not overlap.
+        expect(star <= n / 2,
+            mut checks, mut failures);
+        // P7: shifting every weight by
+        // 7 preserves every comparison.
+        expect(max_balanced_shipments(
+                shifted(weight, 7)) == star,
+            mut checks, mut failures);
+        // P8: scaling every weight by 3
+        // preserves every comparison.
+        expect(max_balanced_shipments(
+                scaled(weight, 3)) == star,
+            mut checks, mut failures);
+        // P9: the answer is 0 exactly
+        // when no step descends, since a
+        // balanced shipment needs a
+        // parcel heavier than its last
+        // and a descent pair is itself
+        // balanced.
+        expect((star == 0)
+                == nondecreasing(weight),
+            mut checks, mut failures);
+        // P10: a positive answer needs
+        // an adjacent descent somewhere.
+        expect(star == 0
+                or has_descent(weight),
+            mut checks, mut failures);
+        // P11: appending a duplicate of
+        // the last parcel can add at
+        // most one shipment and never
+        // removes one.
+        let app_dup = max_balanced_shipments(
+            appended(weight, weight[n - 1]));
+        expect(star <= app_dup
+                and app_dup <= star + 1,
+            mut checks, mut failures);
+        // P12: prepending a duplicate
+        // of the first parcel likewise.
+        let pre_dup = max_balanced_shipments(
+            prepended(weight, weight[0]));
+        expect(star <= pre_dup
+                and pre_dup <= star + 1,
+            mut checks, mut failures);
+        // P13: appending a parcel far
+        // heavier than every generated
+        // weight changes nothing: it
+        // can never be the last parcel
+        // of a balanced shipment, and
+        // shipments not using it are
+        // unchanged.
+        expect(max_balanced_shipments(
+                appended(weight, 1000))
+                == star,
+            mut checks, mut failures);
+        // P14: prepending 0, lighter
+        // than every generated weight,
+        // changes nothing: no shipment
+        // starting there ends below a
+        // maximum the rest of the array
+        // does not already supply.
+        expect(max_balanced_shipments(
+                prepended(weight, 0))
+                == star,
+            mut checks, mut failures);
+        // P15: appending 0 can add at
+        // most one shipment.
+        let app_zero =
+            max_balanced_shipments(
+                appended(weight, 0));
+        expect(star <= app_zero
+                and app_zero <= star + 1,
+            mut checks, mut failures);
+        // P16: prepending a far heavier
+        // parcel can add at most one
+        // shipment.
+        let pre_huge =
+            max_balanced_shipments(
+                prepended(weight, 1000));
+        expect(star <= pre_huge
+                and pre_huge <= star + 1,
+            mut checks, mut failures);
+        // P17: dropping the first
+        // parcel loses at most one
+        // shipment.
+        let drop_first =
+            max_balanced_shipments(
+                weight[1..n].to_vec());
+        expect(star - 1 <= drop_first
+                and drop_first <= star,
+            mut checks, mut failures);
+        // P18: dropping the last
+        // parcel loses at most one
+        // shipment.
+        let drop_last =
+            max_balanced_shipments(
+                weight[0..n - 1].to_vec());
+        expect(star - 1 <= drop_last
+                and drop_last <= star,
+            mut checks, mut failures);
+        // P19: splitting at the middle,
+        // the two halves' optima sum to
+        // at most the whole optimum,
+        // and at most one shipment can
+        // cross the split, so the whole
+        // exceeds the sum by at most 1.
+        let mid = n / 2;
+        let left = max_balanced_shipments(
+            weight[0..mid].to_vec());
+        let right = max_balanced_shipments(
+            weight[mid..n].to_vec());
+        expect(left + right <= star
+                and star <= left + right + 1,
+            mut checks, mut failures);
+        // P20: cubing is strictly
+        // increasing on positive
+        // weights, so it preserves
+        // every comparison.
+        expect(max_balanced_shipments(
+                cubed(weight)) == star,
+            mut checks, mut failures);
+        // P25: the generated case is in
+        // the valid domain.
+        expect(valid_case(weight),
+            mut checks, mut failures);
+        // P26: the star arm is
+        // deterministic.
+        expect(max_balanced_shipments(
+                weight) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P27: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 153140311,
+        mut checks, mut failures);
+    // P28: zero, positive and
+    // at-least-two answers all
+    // actually occur among the
+    // random cases.
+    expect(zero_count > 0,
+        mut checks, mut failures);
+    expect(positive_count > 0,
+        mut checks, mut failures);
+    expect(two_plus_count > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
