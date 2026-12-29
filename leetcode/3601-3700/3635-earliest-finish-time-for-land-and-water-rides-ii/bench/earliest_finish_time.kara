@@ -1,0 +1,113 @@
+// Bench for LeetCode #3635: the star
+// arm on 50 queries, each at the
+// constraint ceiling of n = m = 50000
+// rides, generated in the loop from the
+// LCG seeded 3635 -- state = (state *
+// 1103515245 + 12345) % 2147483648,
+// draw = state / 65536 -- continuing
+// across queries. Each query draws the
+// 50000 land starts, 50000 land
+// durations, 50000 water starts and
+// 50000 water durations in that order,
+// each value 1 + draw % 100000, so
+// starts and durations spread over
+// the whole 1..100000 constraint
+// range.
+// Generation is inside the timed region
+// for every implementation. The sink
+// folds every answer as check = (check
+// * 131 + got) % 1000000007 and prints
+// "50 cases: checksum N".
+//
+
+fn earliest_after(
+        first_start: ref Vec[i64],
+        first_duration: ref Vec[i64],
+        second_start: ref Vec[i64],
+        second_duration: ref Vec[i64])
+        -> i64 {
+    let mut first_end =
+        first_start[0] + first_duration[0];
+    for i in 1..first_start.len() {
+        let end =
+            first_start[i] + first_duration[i];
+        if end < first_end {
+            first_end = end;
+        }
+    }
+    let mut best: i64 = 0;
+    let mut seen: bool = false;
+    for j in 0..second_start.len() {
+        let mut start = second_start[j];
+        if first_end > start {
+            start = first_end;
+        }
+        let cand = start + second_duration[j];
+        if not seen or cand < best {
+            best = cand;
+            seen = true;
+        }
+    }
+    best
+}
+
+fn earliest_finish_time(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64])
+        -> i64 {
+    if land_start.len() == 0
+            or water_start.len() == 0 {
+        return 0;
+    }
+    let land_first = earliest_after(
+        land_start, land_duration,
+        water_start, water_duration);
+    let water_first = earliest_after(
+        water_start, water_duration,
+        land_start, land_duration);
+    if land_first < water_first {
+        land_first
+    } else {
+        water_first
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut state: i64 = 3635;
+    let mut check: i64 = 0;
+    for _q in 0..50 {
+        let mut land_start: Vec[i64] = [];
+        for _i in 0..50000 {
+            land_start.push(
+                1 + next_random(mut state) % 100000);
+        }
+        let mut land_duration: Vec[i64] = [];
+        for _i in 0..50000 {
+            land_duration.push(
+                1 + next_random(mut state) % 100000);
+        }
+        let mut water_start: Vec[i64] = [];
+        for _i in 0..50000 {
+            water_start.push(
+                1 + next_random(mut state) % 100000);
+        }
+        let mut water_duration: Vec[i64] = [];
+        for _i in 0..50000 {
+            water_duration.push(
+                1 + next_random(mut state) % 100000);
+        }
+        check = (check * 131
+            + earliest_finish_time(land_start,
+                land_duration, water_start,
+                water_duration)) % 1000000007;
+    }
+    println(f"50 cases: checksum {check}");
+}

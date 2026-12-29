@@ -1,0 +1,386 @@
+// LeetCode #3636: Threshold Majority
+// Queries -- the star arm. Each query
+// [l, r, threshold] asks for the
+// element of nums[l..r] with the
+// highest frequency (the smallest such
+// element on a tie), provided that
+// frequency is at least threshold, and
+// -1 otherwise.
+//
+// Sqrt decomposition. Values are
+// compressed to ids in sorted order
+// (so a smaller id is a smaller value,
+// which makes tie-breaking an id
+// comparison), each id keeps its sorted
+// position list, and the array is cut
+// into blocks of about sqrt(n). For
+// every pair of blocks (i, j) the mode
+// of the whole blocks i..j is
+// precomputed by extending j one block
+// at a time and tracking frequencies.
+// A query then only has to price a few
+// candidates exactly, by binary search
+// in their position lists: every
+// distinct id in the two partial edge
+// blocks, plus the precomputed mode of
+// the whole blocks in between. That
+// last candidate is enough for the
+// middle: an id occurring only in the
+// middle has frequency at most the
+// middle mode's (and a larger value if
+// it ties, or the mode would have been
+// it), while an id occurring in an
+// edge is already priced exactly,
+// middle occurrences included. The
+// best candidate wins if it reaches
+// the threshold. Preprocessing is
+// O(n sqrt n), each query O(sqrt n log
+// n), space O(n + number of blocks^2).
+// At n = 10000 and 50000 queries that
+// is about 10^6 preprocessing steps and
+// about 100 edge positions per query.
+// An empty nums is outside the
+// constraints and answers -1 per query.
+// Idiomatic probing: Vec[Vec[i64]]
+// queries iterated by reference with
+// q[0]..q[2], clone + sort for
+// compression, Vec.filled(m, []) for
+// the position lists, and mut ref
+// best-id / best-frequency parameters
+// all checked and ran as written. No
+// gaps (classification: none).
+//
+
+fn majority_compress(nums: ref Vec[i64])
+        -> (Vec[i64], Vec[i64]) {
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut values: Vec[i64] = [];
+    for v in sorted.iter() {
+        if values.len() == 0
+                or values[values.len() - 1]
+                    != *v {
+            values.push(*v);
+        }
+    }
+    let mut ids: Vec[i64] = [];
+    for v in nums.iter() {
+        let mut lo: i64 = 0;
+        let mut hi = values.len();
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if values[mid] < *v {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        ids.push(lo);
+    }
+    (values, ids)
+}
+
+fn majority_count(
+        positions: ref Vec[Vec[i64]],
+        id: i64, l: i64, r: i64) -> i64 {
+    let pos = ref positions[id];
+    let mut lo: i64 = 0;
+    let mut hi = pos.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if pos[mid] < l {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let first = lo;
+    lo = first;
+    hi = pos.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if pos[mid] <= r {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo - first
+}
+
+fn majority_consider(
+        positions: ref Vec[Vec[i64]],
+        id: i64, l: i64, r: i64,
+        best_id: mut ref i64,
+        best_freq: mut ref i64) {
+    let freq = majority_count(
+        positions, id, l, r);
+    if freq > *best_freq
+            or (freq == *best_freq
+                and freq > 0
+                and id < *best_id) {
+        *best_id = id;
+        *best_freq = freq;
+    }
+}
+
+fn subarray_majority(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return Vec.filled(queries.len(), -1);
+    }
+    let (values, ids) = majority_compress(nums);
+    let m = values.len();
+    let mut positions: Vec[Vec[i64]] =
+        Vec.filled(m, []);
+    for i in 0..n {
+        positions[ids[i]].push(i);
+    }
+    let mut block: i64 = 1;
+    while (block + 1) * (block + 1) <= n {
+        block += 1;
+    }
+    let nb = (n + block - 1) / block;
+    let mut block_best: Vec[i64] =
+        Vec.filled(nb * nb, -1);
+    for i in 0..nb {
+        let mut freq: Vec[i64] =
+            Vec.filled(m, 0);
+        let mut cur: i64 = -1;
+        let mut cur_freq: i64 = 0;
+        for j in i..nb {
+            let start = j * block;
+            let mut end = start + block;
+            if end > n {
+                end = n;
+            }
+            for p in start..end {
+                let id = ids[p];
+                freq[id] += 1;
+                if freq[id] > cur_freq
+                        or (freq[id] == cur_freq
+                            and id < cur) {
+                    cur = id;
+                    cur_freq = freq[id];
+                }
+            }
+            block_best[i * nb + j] = cur;
+        }
+    }
+    let mut seen: Vec[i64] = Vec.filled(m, 0);
+    let mut mark: i64 = 0;
+    let mut out: Vec[i64] = [];
+    for q in queries.iter() {
+        let l = q[0];
+        let r = q[1];
+        let threshold = q[2];
+        mark += 1;
+        let mut cand: Vec[i64] = [];
+        let bl = l / block;
+        let br = r / block;
+        if bl == br {
+            for p in l..r + 1 {
+                let id = ids[p];
+                if seen[id] != mark {
+                    seen[id] = mark;
+                    cand.push(id);
+                }
+            }
+        } else {
+            let left_end = (bl + 1) * block;
+            for p in l..left_end {
+                let id = ids[p];
+                if seen[id] != mark {
+                    seen[id] = mark;
+                    cand.push(id);
+                }
+            }
+            for p in br * block..r + 1 {
+                let id = ids[p];
+                if seen[id] != mark {
+                    seen[id] = mark;
+                    cand.push(id);
+                }
+            }
+            if br - bl >= 2 {
+                let mid = block_best[
+                    (bl + 1) * nb + (br - 1)];
+                if seen[mid] != mark {
+                    seen[mid] = mark;
+                    cand.push(mid);
+                }
+            }
+        }
+        let mut best_id: i64 = -1;
+        let mut best_freq: i64 = 0;
+        for id in cand.iter() {
+            majority_consider(positions, *id,
+                l, r, mut best_id,
+                mut best_freq);
+        }
+        if best_freq >= threshold
+                and best_id >= 0 {
+            out.push(values[best_id]);
+        } else {
+            out.push(-1);
+        }
+    }
+    out
+}
+
+// ---- test harness
+// ------------------------ The first
+// two cases are the examples in the
+// README: [1, 1, 2, 2, 1, 1] answering
+// 1, -1, 2 and [3, 2, 3, 2, 3, 2, 3]
+// answering 3, 2, 3, 2. Then extras: a
+// single element; a tie broken to the
+// smallest value, with the threshold
+// above and at the tied frequency; all
+// distinct; all the same; the value
+// ceiling 1000000000 tying with 1; a
+// threshold equal to the length with
+// and without a unanimous subarray; a
+// mode that changes between subranges;
+// a descending-frequency array; the
+// global mode excluded by the range,
+// and a range whose mode is not the
+// global one; a twenty-element pattern
+// spanning several blocks; an empty
+// nums, outside the constraints,
+// answering -1; and an empty queries
+// list answering nothing. Answers are
+// printed flattened, space-separated,
+// on the first line. Then a big case
+// folding the 125 constructed cases
+// with x, y and z each in 0..4 (eight
+// values built from x, y, z modulo 3
+// and 2, four fixed queries with
+// thresholds from x and y). And 1000
+// random cases from the LCG (seed
+// 3636): n uniform in 1..12, values
+// uniform in 1..4, then 1..6 queries,
+// each drawing l uniform in 0..n-1, r
+// uniform in l..n-1 and threshold
+// uniform in 1..r-l+1. Every checksum
+// folds an answer as check = (check *
+// 131 + got + 1) % 1000000007, the +1
+// keeping -1 answers nonnegative.
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got + 1) % 1000000007
+}
+
+fn fold_all(check: i64, ans: ref Vec[i64])
+        -> i64 {
+    let mut out = check;
+    for a in ans.iter() {
+        out = fold(out, *a);
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 4);
+    }
+    let q = 1 + next_random(mut seed) % 6;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _i in 0..q {
+        let l = next_random(mut seed) % n;
+        let r = l
+            + next_random(mut seed) % (n - l);
+        let t = 1 + next_random(mut seed)
+            % (r - l + 1);
+        queries.push([l, r, t]);
+    }
+    (nums, queries)
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let nums = [1 + x % 3, 1 + y % 3,
+        1 + z % 3, 1 + (x + y) % 3,
+        1 + (y + z) % 3, 1 + (x + z) % 3,
+        1 + x % 2, 1 + y % 2];
+    let queries = [[0, 7, 1 + x % 3],
+        [0, 3, 1 + y % 2], [2, 7, 2],
+        [4, 4, 1]];
+    (nums, queries)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64],
+            Vec[Vec[i64]])] = [
+        ([1, 1, 2, 2, 1, 1],
+            [[0, 5, 4], [0, 3, 3], [2, 3, 2]]),
+        ([3, 2, 3, 2, 3, 2, 3],
+            [[0, 6, 4], [1, 5, 2], [2, 4, 1],
+                [3, 3, 1]]),
+        ([5], [[0, 0, 1]]),
+        ([2, 1, 2, 1],
+            [[0, 3, 2], [0, 3, 3], [0, 3, 1]]),
+        ([9, 7, 8], [[0, 2, 1], [0, 2, 2]]),
+        ([4, 4, 4, 4], [[0, 3, 4], [1, 2, 2]]),
+        ([1000000000, 1, 1000000000, 1,
+                1000000000],
+            [[0, 4, 3], [0, 3, 2], [1, 4, 2]]),
+        ([1, 2, 1], [[0, 2, 3], [0, 2, 2]]),
+        ([3, 1, 2, 3, 1, 3],
+            [[0, 5, 3], [0, 4, 2], [2, 5, 2],
+                [0, 2, 1]]),
+        ([5, 5, 5, 4, 4, 3],
+            [[0, 5, 3], [3, 5, 2], [0, 5, 4]]),
+        ([1, 1, 1, 2, 2, 3, 3, 3],
+            [[3, 4, 2], [5, 7, 3], [0, 7, 3],
+                [2, 5, 2]]),
+        ([2, 2, 1, 1, 1, 2, 3, 3, 3, 3,
+                1, 1, 2, 2, 2, 3, 1, 3, 3, 2],
+            [[0, 19, 6], [0, 19, 7], [4, 15, 4],
+                [10, 19, 4], [0, 9, 4]]),
+        ([], [[0, 0, 1]]),
+        ([1, 2], []),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = subarray_majority(c.0, c.1);
+        for a in ans.iter() {
+            shown.push(f"{*a}");
+        }
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let (nums, queries) =
+                    constructed_case(x, y, z);
+                big = fold_all(big,
+                    subarray_majority(nums,
+                        queries));
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3636;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, queries) =
+            random_case(mut seed);
+        check = fold_all(check,
+            subarray_majority(nums, queries));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,661 @@
+// LeetCode #3637: Trionic Array I --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery
+// of properties. The oracle shares
+// no mechanism with any arm: it
+// forgets the values and runs a
+// state machine over the direction
+// of each adjacent step -- state 0
+// before any step, 1 in the first
+// rise, 2 in the fall, 3 in the
+// second rise, 4 dead. An up step
+// moves 0 -> 1 and 2 -> 3 and holds
+// 1 and 3, a down step moves 1 -> 2
+// and holds 2 but kills 0 and 3, and
+// a flat step kills every state; the
+// array is trionic exactly when the
+// machine ends in state 3. No phase
+// scan with a shared index, no
+// prefix/suffix tables, and no
+// enumeration of p and q pairs.
+// Cases are 1000 random cases from
+// the LCG (seed 3637, the same
+// generation as the harness: half
+// built trionic segment by segment,
+// half drawn value by value), the
+// 125 constructed cases, the
+// structured harness cases,
+// exhaustive sweeps (every length-4
+// array over -1..1 and every
+// length-5 array over 0..2), and
+// constraint-scale cases at n = 100
+// against closed-form answers,
+// where all three arms run (the
+// brute arm's pairs are cheap at
+// n = 100). The checksum folds each
+// oracle answer bit as in the
+// harness.
+
+fn is_trionic(nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 4 {
+        return false;
+    }
+    let mut i: i64 = 0;
+    while i + 1 < n and nums[i] < nums[i + 1] {
+        i += 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let p = i;
+    while i + 1 < n and nums[i] > nums[i + 1] {
+        i += 1;
+    }
+    if i == p or i == n - 1 {
+        return false;
+    }
+    while i + 1 < n and nums[i] < nums[i + 1] {
+        i += 1;
+    }
+    i == n - 1
+}
+
+fn run_length_is_trionic(
+        nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 4 {
+        return false;
+    }
+    let mut pref_inc: Vec[bool] =
+        Vec.filled(n, false);
+    pref_inc[0] = true;
+    for i in 1..n {
+        pref_inc[i] = pref_inc[i - 1]
+            and nums[i - 1] < nums[i];
+    }
+    let mut suff_inc: Vec[bool] =
+        Vec.filled(n, false);
+    suff_inc[n - 1] = true;
+    let mut i = n - 1;
+    while i > 0 {
+        i -= 1;
+        suff_inc[i] = nums[i] < nums[i + 1]
+            and suff_inc[i + 1];
+    }
+    let mut down_run: Vec[i64] =
+        Vec.filled(n, 0);
+    i = n - 1;
+    while i > 0 {
+        i -= 1;
+        if nums[i] > nums[i + 1] {
+            down_run[i] = down_run[i + 1] + 1;
+        }
+    }
+    let mut suff_count: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for j in 0..n {
+        suff_count[j + 1] = suff_count[j];
+        if suff_inc[j] {
+            suff_count[j + 1] += 1;
+        }
+    }
+    for p in 1..n - 1 {
+        if pref_inc[p] and down_run[p] > 0 {
+            let q_lo = p + 1;
+            let mut q_hi = p + down_run[p];
+            if q_hi > n - 2 {
+                q_hi = n - 2;
+            }
+            if q_lo <= q_hi
+                    and suff_count[q_hi + 1]
+                        - suff_count[q_lo] > 0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+struct Solution {}
+
+impl Solution {
+    fn is_trionic(nums: ref Vec[i64]) -> bool {
+        run_length_is_trionic(nums)
+    }
+}
+
+fn is_trionic_brute(nums: ref Vec[i64])
+        -> bool {
+    let n = nums.len();
+    if n < 4 {
+        return false;
+    }
+    for p in 1..n - 1 {
+        for q in p + 1..n - 1 {
+            let mut ok: bool = true;
+            for i in 0..p {
+                if nums[i] >= nums[i + 1] {
+                    ok = false;
+                }
+            }
+            for i in p..q {
+                if nums[i] <= nums[i + 1] {
+                    ok = false;
+                }
+            }
+            for i in q..n - 1 {
+                if nums[i] >= nums[i + 1] {
+                    ok = false;
+                }
+            }
+            if ok {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn oracle(nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 2 {
+        return false;
+    }
+    let mut state: i64 = 0;
+    for i in 0..n - 1 {
+        let mut dir: i64 = 0;
+        if nums[i] < nums[i + 1] {
+            dir = 1;
+        } else if nums[i] > nums[i + 1] {
+            dir = -1;
+        }
+        if dir == 0 {
+            state = 4;
+        } else if state == 0 {
+            if dir == 1 {
+                state = 1;
+            } else {
+                state = 4;
+            }
+        } else if state == 1 {
+            if dir == -1 {
+                state = 2;
+            }
+        } else if state == 2 {
+            if dir == 1 {
+                state = 3;
+            }
+        } else if state == 3 {
+            if dir == -1 {
+                state = 4;
+            }
+        }
+    }
+    state == 3
+}
+
+fn bit(b: bool) -> i64 {
+    if b { 1 } else { 0 }
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let kind = next_random(mut seed) % 2;
+    if kind == 0 {
+        let a = 1 + next_random(mut seed) % 3;
+        let b = 1 + next_random(mut seed) % 3;
+        let c = 1 + next_random(mut seed) % 3;
+        let mut cur = next_random(mut seed) % 5 - 2;
+        let mut nums: Vec[i64] = [cur];
+        for _i in 0..a {
+            cur += 1 + next_random(mut seed) % 3;
+            nums.push(cur);
+        }
+        for _i in 0..b {
+            cur -= 1 + next_random(mut seed) % 3;
+            nums.push(cur);
+        }
+        for _i in 0..c {
+            cur += 1 + next_random(mut seed) % 3;
+            nums.push(cur);
+        }
+        nums
+    } else {
+        let n = 3 + next_random(mut seed) % 7;
+        let mut nums: Vec[i64] = [];
+        for _i in 0..n {
+            nums.push(
+                next_random(mut seed) % 7 - 3);
+        }
+        nums
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    [x, 2 + y, 4 - z, 1 + x, 3 + z]
+}
+
+fn reversed(v: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = v.len();
+    while i > 0 {
+        i -= 1;
+        out.push(v[i]);
+    }
+    out
+}
+
+fn appended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out = v.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for i in 0..v.len() {
+        out.push(v[i]);
+    }
+    out
+}
+
+fn shifted(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] + k);
+    }
+    out
+}
+
+fn scaled(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * k);
+    }
+    out
+}
+
+fn cubed(v: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * v[i] * v[i]);
+    }
+    out
+}
+
+fn flattened_first(v: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = v.clone();
+    out[1] = out[0];
+    out
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 3 or nums.len() > 10 {
+        return false;
+    }
+    for i in 0..nums.len() {
+        if nums[i] < -20 or nums[i] > 20 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(is_trionic(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.is_trionic(nums) == want,
+        mut checks, mut failures);
+    expect(is_trionic_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+fn check_scale(nums: ref Vec[i64],
+        want: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(is_trionic(nums) == want
+            and Solution.is_trionic(nums)
+                == want
+            and is_trionic_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(is_trionic([1, 3, 5, 4, 2, 6]),
+        mut checks, mut failures);
+    expect(not is_trionic([2, 1, 3]),
+        mut checks, mut failures);
+    // P19: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [1, 3, 5, 4, 2, 6],
+        [2, 1, 3],
+        [1, 5, 3, 7],
+        [1, 2, 1, 2],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1],
+        [1, 2, 3, 2, 1],
+        [3, 2, 1, 2, 3],
+        [1, 3, 2, 2, 4],
+        [1, 2, 2, 1, 2],
+        [1, 3, 2, 4, 4],
+        [1, 2, 3, 2, 3, 2, 3],
+        [-1000, 1000, 0, 1000],
+        [-5, -2, -4, 0],
+        [0, 0, 0, 0],
+        [1, 2, 1],
+        [2, 1, 2],
+        [1, 2, 3, 4, 3, 2, 1, 2, 3],
+        [],
+        [7],
+    ];
+    for c in cases.iter() {
+        check_case(c, mut checks,
+            mut failures);
+    }
+    // P20: the 125 constructed cases,
+    // all arms against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let nums =
+                    constructed_case(x, y, z);
+                check_case(nums, mut checks,
+                    mut failures);
+                big_fold = fold(big_fold,
+                    bit(oracle(nums)));
+            }
+        }
+    }
+    expect(big_fold == 252509690,
+        mut checks, mut failures);
+    // P21: exhaustive -- every
+    // length-4 array over -1..1 (81
+    // cases) and every length-5 array
+    // over 0..2 (243 cases), all three
+    // arms against the oracle.
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                for d in 0..3 {
+                    let nums = [a - 1, b - 1,
+                        c - 1, d - 1];
+                    let want = oracle(nums);
+                    expect(is_trionic(nums)
+                                == want
+                            and Solution
+                                .is_trionic(nums)
+                                == want
+                            and is_trionic_brute(
+                                nums) == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    for a in 0..3 {
+        for b in 0..3 {
+            for c in 0..3 {
+                for d in 0..3 {
+                    for e in 0..3 {
+                        let nums = [a, b, c, d, e];
+                        let want = oracle(nums);
+                        expect(is_trionic(nums)
+                                    == want
+                                and Solution
+                                    .is_trionic(
+                                        nums)
+                                    == want
+                                and is_trionic_brute(
+                                    nums) == want,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    // P22: constraint scale, n = 100,
+    // all three arms against
+    // closed-form answers. The first
+    // pattern rises 0..39, falls to 9
+    // and rises again to 39, so it is
+    // trionic; the rest are a pure
+    // rise, a pure fall, a rise then a
+    // fall with no final rise, the
+    // trionic pattern with one step
+    // flattened in its fall, and a
+    // strict alternation, all false.
+    let mut tri100: Vec[i64] = [];
+    for i in 0..40 {
+        tri100.push(i);
+    }
+    for i in 1..31 {
+        tri100.push(39 - i);
+    }
+    for i in 1..31 {
+        tri100.push(9 + i);
+    }
+    check_scale(tri100, true,
+        mut checks, mut failures);
+    let mut inc100: Vec[i64] = [];
+    for i in 0..100 {
+        inc100.push(i);
+    }
+    check_scale(inc100, false,
+        mut checks, mut failures);
+    let mut dec100: Vec[i64] = [];
+    for i in 0..100 {
+        dec100.push(100 - i);
+    }
+    check_scale(dec100, false,
+        mut checks, mut failures);
+    let mut up_down100: Vec[i64] = [];
+    for i in 0..50 {
+        up_down100.push(i);
+    }
+    for i in 1..51 {
+        up_down100.push(49 - i);
+    }
+    check_scale(up_down100, false,
+        mut checks, mut failures);
+    let mut flat100 = tri100.clone();
+    flat100[50] = flat100[49];
+    check_scale(flat100, false,
+        mut checks, mut failures);
+    let mut alt100: Vec[i64] = [];
+    for i in 0..100 {
+        alt100.push(i % 2);
+    }
+    check_scale(alt100, false,
+        mut checks, mut failures);
+    let mut seed = 3637;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut true_count: i64 = 0;
+    let mut false_count: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums);
+        let star = is_trionic(nums);
+        let sol = Solution.is_trionic(nums);
+        let brute = is_trionic_brute(nums);
+        if star {
+            true_count += 1;
+        } else {
+            false_count += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: a trionic array has at
+        // least 4 elements and its first
+        // and last steps both rise, since
+        // the first and last segments
+        // each contain a step.
+        expect(not star
+                or (n >= 4
+                    and nums[0] < nums[1]
+                    and nums[n - 2] < nums[n - 1]),
+            mut checks, mut failures);
+        // P7: shifting every value by 7
+        // preserves every comparison.
+        expect(is_trionic(shifted(nums, 7))
+                == star,
+            mut checks, mut failures);
+        // P8: scaling every value by 3
+        // preserves every comparison.
+        expect(is_trionic(scaled(nums, 3))
+                == star,
+            mut checks, mut failures);
+        // P9: negating flips every step,
+        // so an array and its negation
+        // cannot both be trionic -- the
+        // first step would have to rise
+        // and fall.
+        expect(not (star
+                and is_trionic(
+                    scaled(nums, -1))),
+            mut checks, mut failures);
+        // P10: reversing flips and
+        // reorders every step, turning
+        // up-down-up into down-up-down,
+        // so an array and its reversal
+        // cannot both be trionic.
+        expect(not (star
+                and is_trionic(reversed(nums))),
+            mut checks, mut failures);
+        // P11: appending a duplicate of
+        // the last value puts a flat
+        // step at the end, which no
+        // segment can contain.
+        expect(not is_trionic(
+                appended(nums, nums[n - 1])),
+            mut checks, mut failures);
+        // P12: prepending a duplicate of
+        // the first value puts a flat
+        // step at the start.
+        expect(not is_trionic(
+                prepended(nums, nums[0])),
+            mut checks, mut failures);
+        // P13: appending a value far
+        // above the last extends the
+        // final rise, so a trionic array
+        // stays trionic.
+        expect(not star
+                or is_trionic(appended(nums,
+                    nums[n - 1] + 100)),
+            mut checks, mut failures);
+        // P14: prepending a value far
+        // below the first extends the
+        // opening rise, so a trionic
+        // array stays trionic.
+        expect(not star
+                or is_trionic(prepended(nums,
+                    nums[0] - 100)),
+            mut checks, mut failures);
+        // P15: appending a value far
+        // below the last makes the final
+        // step fall, but the last
+        // segment must rise into the
+        // final element.
+        expect(not is_trionic(appended(nums,
+                nums[n - 1] - 100)),
+            mut checks, mut failures);
+        // P16: prepending a value far
+        // above the first makes the
+        // opening step fall, but the
+        // first segment must rise out of
+        // the first element.
+        expect(not is_trionic(prepended(nums,
+                nums[0] + 100)),
+            mut checks, mut failures);
+        // P17: flattening the first step
+        // kills the opening segment.
+        expect(not is_trionic(
+                flattened_first(nums)),
+            mut checks, mut failures);
+        // P18: cubing is strictly
+        // increasing, so it preserves
+        // every comparison.
+        expect(is_trionic(cubed(nums))
+                == star,
+            mut checks, mut failures);
+        // P23: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+        // P24: the star arm is
+        // deterministic.
+        expect(is_trionic(nums) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            bit(want));
+        check_star = fold(check_star,
+            bit(star));
+    }
+    // P25: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 935818489,
+        mut checks, mut failures);
+    // P26: trionic and non-trionic
+    // answers both actually occur
+    // among the random cases.
+    expect(true_count > 0,
+        mut checks, mut failures);
+    expect(false_count > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

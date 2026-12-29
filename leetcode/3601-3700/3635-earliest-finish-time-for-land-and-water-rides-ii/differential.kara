@@ -1,0 +1,910 @@
+// LeetCode #3635: Earliest Finish Time
+// for Land and Water Rides II --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it simulates
+// the tourist minute by minute. Its
+// state is which categories are done,
+// whether a ride is in progress (and
+// which category), and how many minutes
+// remain on it; at each minute an idle
+// tourist may wait or board any open
+// ride of a category not yet done, and
+// a ride in progress counts down,
+// marking its category done in the
+// minute it reaches zero. The first
+// minute at which both categories are
+// done is the answer -- no earliest-
+// finish collapse, no sorted tables or
+// binary search, and no pair formula
+// with a max in it. Reachable states
+// are kept as an explicit list with a
+// boolean seen table for deduplication,
+// so the tick loop only touches states
+// that actually occur. Cases are 1000
+// random cases from the LCG (seed 3635,
+// the same generation as the harness),
+// the 125 constructed cases, the
+// structured harness cases (the two
+// ceiling cases against closed-form
+// values, the oracle's minute
+// simulation being a small-case tool),
+// exhaustive sweeps (every single-ride-
+// each case with starts and durations
+// in 1..3, and every two-rides-each
+// case whose rides are drawn from
+// (1, 1), (1, 3), (3, 1) and (3, 3)),
+// and constraint-scale cases at
+// n = m = 50000 against closed-form
+// values, where only the star and
+// Solution arms run (the brute arm's
+// 2.5 billion pairs and the oracle's
+// minute simulation are both small-case
+// tools there). The checksum folds
+// each oracle answer as in the harness.
+//
+
+fn earliest_after(
+        first_start: ref Vec[i64],
+        first_duration: ref Vec[i64],
+        second_start: ref Vec[i64],
+        second_duration: ref Vec[i64])
+        -> i64 {
+    let mut first_end =
+        first_start[0] + first_duration[0];
+    for i in 1..first_start.len() {
+        let end =
+            first_start[i] + first_duration[i];
+        if end < first_end {
+            first_end = end;
+        }
+    }
+    let mut best: i64 = 0;
+    let mut seen: bool = false;
+    for j in 0..second_start.len() {
+        let mut start = second_start[j];
+        if first_end > start {
+            start = first_end;
+        }
+        let cand = start + second_duration[j];
+        if not seen or cand < best {
+            best = cand;
+            seen = true;
+        }
+    }
+    best
+}
+
+fn earliest_finish_time(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64])
+        -> i64 {
+    if land_start.len() == 0
+            or water_start.len() == 0 {
+        return 0;
+    }
+    let land_first = earliest_after(
+        land_start, land_duration,
+        water_start, water_duration);
+    let water_first = earliest_after(
+        water_start, water_duration,
+        land_start, land_duration);
+    if land_first < water_first {
+        land_first
+    } else {
+        water_first
+    }
+}
+
+fn sorted_earliest_after(
+        first_start: ref Vec[i64],
+        first_duration: ref Vec[i64],
+        second_start: ref Vec[i64],
+        second_duration: ref Vec[i64])
+        -> i64 {
+    let mut rides: Vec[(i64, i64)] = [];
+    for j in 0..second_start.len() {
+        rides.push((second_start[j],
+            second_duration[j]));
+    }
+    rides.sort_by_key(|p| (p.0, p.1));
+    let m = rides.len();
+    let mut pref_dur: Vec[i64] =
+        Vec.filled(m, 0);
+    for j in 0..m {
+        if j == 0
+                or rides[j].1 < pref_dur[j - 1] {
+            pref_dur[j] = rides[j].1;
+        } else {
+            pref_dur[j] = pref_dur[j - 1];
+        }
+    }
+    let mut suff_finish: Vec[i64] =
+        Vec.filled(m, 0);
+    let mut j = m;
+    while j > 0 {
+        j -= 1;
+        let finish = rides[j].0 + rides[j].1;
+        if j == m - 1
+                or finish < suff_finish[j + 1] {
+            suff_finish[j] = finish;
+        } else {
+            suff_finish[j] = suff_finish[j + 1];
+        }
+    }
+    let mut best: i64 = 0;
+    let mut seen: bool = false;
+    for i in 0..first_start.len() {
+        let end =
+            first_start[i] + first_duration[i];
+        let mut lo: i64 = 0;
+        let mut hi = m;
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if rides[mid].0 <= end {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let mut cand: i64 = 0;
+        let mut have: bool = false;
+        if lo > 0 {
+            cand = end + pref_dur[lo - 1];
+            have = true;
+        }
+        if lo < m
+                and (not have
+                    or suff_finish[lo] < cand) {
+            cand = suff_finish[lo];
+            have = true;
+        }
+        if have and (not seen or cand < best) {
+            best = cand;
+            seen = true;
+        }
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn earliest_finish_time(
+            land_start: ref Vec[i64],
+            land_duration: ref Vec[i64],
+            water_start: ref Vec[i64],
+            water_duration: ref Vec[i64])
+            -> i64 {
+        if land_start.len() == 0
+                or water_start.len() == 0 {
+            return 0;
+        }
+        let land_first = sorted_earliest_after(
+            land_start, land_duration,
+            water_start, water_duration);
+        let water_first = sorted_earliest_after(
+            water_start, water_duration,
+            land_start, land_duration);
+        if land_first < water_first {
+            land_first
+        } else {
+            water_first
+        }
+    }
+}
+
+fn earliest_finish_time_brute(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64])
+        -> i64 {
+    let mut best: i64 = 0;
+    let mut seen: bool = false;
+    for i in 0..land_start.len() {
+        let land_end =
+            land_start[i] + land_duration[i];
+        for j in 0..water_start.len() {
+            let water_end =
+                water_start[j] + water_duration[j];
+            let mut start = water_start[j];
+            if land_end > start {
+                start = land_end;
+            }
+            let land_first =
+                start + water_duration[j];
+            start = land_start[i];
+            if water_end > start {
+                start = water_end;
+            }
+            let water_first =
+                start + land_duration[i];
+            let mut cand = land_first;
+            if water_first < cand {
+                cand = water_first;
+            }
+            if not seen or cand < best {
+                best = cand;
+                seen = true;
+            }
+        }
+    }
+    best
+}
+
+fn oracle_code(land_done: i64,
+        water_done: i64, riding: i64,
+        remaining: i64, span: i64) -> i64 {
+    ((land_done * 2 + water_done) * 3
+        + riding) * span + remaining
+}
+
+fn oracle_push(list: mut ref Vec[i64],
+        seen: mut ref Vec[bool], code: i64) {
+    if not seen[code] {
+        seen[code] = true;
+        list.push(code);
+    }
+}
+
+fn oracle(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64])
+        -> i64 {
+    if land_start.len() == 0
+            or water_start.len() == 0 {
+        return 0;
+    }
+    let mut max_dur: i64 = 0;
+    for i in 0..land_duration.len() {
+        if land_duration[i] > max_dur {
+            max_dur = land_duration[i];
+        }
+    }
+    for j in 0..water_duration.len() {
+        if water_duration[j] > max_dur {
+            max_dur = water_duration[j];
+        }
+    }
+    let span = max_dur + 1;
+    let size = 12 * span;
+    let mut cur: Vec[i64] = [0];
+    let mut cur_seen: Vec[bool] =
+        Vec.filled(size, false);
+    cur_seen[0] = true;
+    let mut t: i64 = 0;
+    while t <= 100000 {
+        let done_code =
+            oracle_code(1, 1, 0, 0, span);
+        if cur_seen[done_code] {
+            return t;
+        }
+        let idle_count = cur.len();
+        for s in 0..idle_count {
+            let code = cur[s];
+            let rest = code / span;
+            let riding = rest % 3;
+            if riding == 0 {
+                let cats = rest / 3;
+                let land_done = cats / 2;
+                let water_done = cats % 2;
+                if land_done == 0 {
+                    for i in 0..land_start.len() {
+                        if land_start[i] <= t {
+                            oracle_push(mut cur,
+                                mut cur_seen,
+                                oracle_code(land_done,
+                                    water_done, 1,
+                                    land_duration[i],
+                                    span));
+                        }
+                    }
+                }
+                if water_done == 0 {
+                    for j in 0..water_start.len() {
+                        if water_start[j] <= t {
+                            oracle_push(mut cur,
+                                mut cur_seen,
+                                oracle_code(land_done,
+                                    water_done, 2,
+                                    water_duration[j],
+                                    span));
+                        }
+                    }
+                }
+            }
+        }
+        let mut next: Vec[i64] = [];
+        let mut next_seen: Vec[bool] =
+            Vec.filled(size, false);
+        for s in 0..cur.len() {
+            let code = cur[s];
+            let remaining = code % span;
+            let rest = code / span;
+            let riding = rest % 3;
+            let cats = rest / 3;
+            let land_done = cats / 2;
+            let water_done = cats % 2;
+            if riding == 0 {
+                oracle_push(mut next,
+                    mut next_seen, code);
+            } else if remaining > 1 {
+                oracle_push(mut next,
+                    mut next_seen,
+                    oracle_code(land_done,
+                        water_done, riding,
+                        remaining - 1, span));
+            } else {
+                let mut ld = land_done;
+                let mut wd = water_done;
+                if riding == 1 {
+                    ld = 1;
+                } else {
+                    wd = 1;
+                }
+                oracle_push(mut next,
+                    mut next_seen,
+                    oracle_code(ld, wd, 0, 0, span));
+            }
+        }
+        cur = next;
+        cur_seen = next_seen;
+        t += 1;
+    }
+    -1
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64],
+            Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 4;
+    let m = 1 + next_random(mut seed) % 4;
+    let mut land_start: Vec[i64] = [];
+    for _i in 0..n {
+        land_start.push(
+            1 + next_random(mut seed) % 10);
+    }
+    let mut land_duration: Vec[i64] = [];
+    for _i in 0..n {
+        land_duration.push(
+            1 + next_random(mut seed) % 10);
+    }
+    let mut water_start: Vec[i64] = [];
+    for _i in 0..m {
+        water_start.push(
+            1 + next_random(mut seed) % 10);
+    }
+    let mut water_duration: Vec[i64] = [];
+    for _i in 0..m {
+        water_duration.push(
+            1 + next_random(mut seed) % 10);
+    }
+    (land_start, land_duration,
+        water_start, water_duration)
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> (Vec[i64], Vec[i64],
+            Vec[i64], Vec[i64]) {
+    ([1 + x, 2 + y], [1 + z, 1 + x],
+        [1 + y, 3 + z], [1 + x, 2 + z])
+}
+
+fn reversed(v: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = v.len();
+    while i > 0 {
+        i -= 1;
+        out.push(v[i]);
+    }
+    out
+}
+
+fn appended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out = v.clone();
+    out.push(x);
+    out
+}
+
+fn shifted(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] + k);
+    }
+    out
+}
+
+fn scaled(v: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * k);
+    }
+    out
+}
+
+fn min_of(v: ref Vec[i64]) -> i64 {
+    let mut best = v[0];
+    for i in 1..v.len() {
+        if v[i] < best {
+            best = v[i];
+        }
+    }
+    best
+}
+
+fn max_of(v: ref Vec[i64]) -> i64 {
+    let mut best = v[0];
+    for i in 1..v.len() {
+        if v[i] > best {
+            best = v[i];
+        }
+    }
+    best
+}
+
+fn valid_case(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64])
+        -> bool {
+    if land_start.len() < 1
+            or land_start.len() > 4
+            or water_start.len() < 1
+            or water_start.len() > 4
+            or land_duration.len()
+                != land_start.len()
+            or water_duration.len()
+                != water_start.len() {
+        return false;
+    }
+    for i in 0..land_start.len() {
+        if land_start[i] < 1
+                or land_start[i] > 10
+                or land_duration[i] < 1
+                or land_duration[i] > 10 {
+            return false;
+        }
+    }
+    for j in 0..water_start.len() {
+        if water_start[j] < 1
+                or water_start[j] > 10
+                or water_duration[j] < 1
+                or water_duration[j] > 10 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(land_start, land_duration,
+        water_start, water_duration);
+    expect(earliest_finish_time(land_start,
+            land_duration, water_start,
+            water_duration) == want,
+        mut checks, mut failures);
+    expect(Solution.earliest_finish_time(
+            land_start, land_duration,
+            water_start, water_duration)
+        == want, mut checks, mut failures);
+    expect(earliest_finish_time_brute(
+            land_start, land_duration,
+            water_start, water_duration)
+        == want, mut checks, mut failures);
+}
+
+fn check_closed(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64],
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(earliest_finish_time(land_start,
+            land_duration, water_start,
+            water_duration) == want,
+        mut checks, mut failures);
+    expect(Solution.earliest_finish_time(
+            land_start, land_duration,
+            water_start, water_duration)
+        == want, mut checks, mut failures);
+    expect(earliest_finish_time_brute(
+            land_start, land_duration,
+            water_start, water_duration)
+        == want, mut checks, mut failures);
+}
+
+fn check_scale(
+        land_start: ref Vec[i64],
+        land_duration: ref Vec[i64],
+        water_start: ref Vec[i64],
+        water_duration: ref Vec[i64],
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(earliest_finish_time(land_start,
+                land_duration, water_start,
+                water_duration) == want
+            and Solution.earliest_finish_time(
+                land_start, land_duration,
+                water_start, water_duration)
+                == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(earliest_finish_time(
+            [2, 8], [4, 1], [6], [3]) == 9,
+        mut checks, mut failures);
+    expect(earliest_finish_time(
+            [5], [3], [1], [10]) == 14,
+        mut checks, mut failures);
+    // P19: the structured harness
+    // cases, all arms against the
+    // oracle, except the two ceiling
+    // cases, which are checked against
+    // their closed-form values below
+    // (the oracle would simulate 300000
+    // minutes there).
+    let cases: Vec[(Vec[i64], Vec[i64],
+            Vec[i64], Vec[i64])] = [
+        ([2, 8], [4, 1], [6], [3]),
+        ([5], [3], [1], [10]),
+        ([1], [1], [1], [1]),
+        ([1], [10], [2], [1]),
+        ([10], [1], [1], [1]),
+        ([3, 1], [1, 10], [2], [2]),
+        ([2, 2], [3, 3], [2, 2], [3, 3]),
+        ([1, 100], [1, 1], [1, 100], [1, 1]),
+        ([1], [5], [6, 1], [1, 10]),
+        ([6, 1], [1, 10], [1], [5]),
+        ([1, 9], [8, 1], [2, 8], [7, 2]),
+        ([5], [1], [5], [1]),
+        ([1, 4], [10, 1], [6], [1]),
+        ([8, 1], [1, 5], [7], [1]),
+        ([2], [3], [3], [2]),
+        ([4, 4, 4], [4, 1, 4],
+            [4, 4], [1, 4]),
+        ([], [], [1], [1]),
+        ([1], [1], [], []),
+    ];
+    for c in cases.iter() {
+        check_case(c.0, c.1, c.2, c.3,
+            mut checks, mut failures);
+    }
+    check_closed([100000], [100000],
+        [100000], [100000], 300000,
+        mut checks, mut failures);
+    check_closed([100000, 1],
+        [100000, 1], [100000, 1],
+        [100000, 1], 3,
+        mut checks, mut failures);
+    // P20: the 125 constructed cases,
+    // all arms against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let (ls, ld, ws, wd) =
+                    constructed_case(x, y, z);
+                check_case(ls, ld, ws, wd,
+                    mut checks, mut failures);
+                big_fold = fold(big_fold,
+                    oracle(ls, ld, ws, wd));
+            }
+        }
+    }
+    expect(big_fold == 107057852,
+        mut checks, mut failures);
+    // P21: exhaustive -- every
+    // single-ride-each case with starts
+    // and durations in 1..3 (81 cases),
+    // and every two-rides-each case
+    // whose rides are drawn from (1, 1),
+    // (1, 3), (3, 1) and (3, 3) (256
+    // cases), all three arms against
+    // the oracle.
+    for a in 1..4 {
+        for b in 1..4 {
+            for c in 1..4 {
+                for d in 1..4 {
+                    let want = oracle(
+                        [a], [b], [c], [d]);
+                    expect(earliest_finish_time(
+                                [a], [b], [c], [d])
+                            == want
+                        and Solution
+                            .earliest_finish_time(
+                                [a], [b], [c], [d])
+                            == want
+                        and earliest_finish_time_brute(
+                                [a], [b], [c], [d])
+                            == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    let ride_start: Vec[i64] = [1, 1, 3, 3];
+    let ride_dur: Vec[i64] = [1, 3, 1, 3];
+    for a in 0..4 {
+        for b in 0..4 {
+            for c in 0..4 {
+                for d in 0..4 {
+                    let ls = [ride_start[a],
+                        ride_start[b]];
+                    let ld = [ride_dur[a],
+                        ride_dur[b]];
+                    let ws = [ride_start[c],
+                        ride_start[d]];
+                    let wd = [ride_dur[c],
+                        ride_dur[d]];
+                    let want =
+                        oracle(ls, ld, ws, wd);
+                    expect(earliest_finish_time(
+                                ls, ld, ws, wd)
+                            == want
+                        and Solution
+                            .earliest_finish_time(
+                                ls, ld, ws, wd)
+                            == want
+                        and earliest_finish_time_brute(
+                                ls, ld, ws, wd)
+                            == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    // P22: constraint scale, n = m =
+    // 50000, the star and Solution arms
+    // against closed-form values (the
+    // brute arm's 2.5 billion pairs are
+    // not run there). Every ride opening
+    // at 100000 and lasting 100000
+    // finishes the first at 200000 and
+    // the second at 300000. Starts
+    // 1..50000 with durations 100000 down
+    // to 50001 all end the first ride at
+    // 100001, and the best second ride
+    // is the last, 100001 + 50001 =
+    // 150002. Trivial land rides against
+    // ceiling water rides wait until
+    // 100000 and finish at 200000. Land
+    // rides lasting 100000 from time 1
+    // against water rides opening at
+    // 100000 and lasting 1 finish land
+    // first at 100001 + 1 = 100002.
+    check_scale(Vec.filled(50000, 100000),
+        Vec.filled(50000, 100000),
+        Vec.filled(50000, 100000),
+        Vec.filled(50000, 100000),
+        300000, mut checks, mut failures);
+    let mut ramp_start: Vec[i64] = [];
+    let mut ramp_dur: Vec[i64] = [];
+    for i in 0..50000 {
+        ramp_start.push(i + 1);
+        ramp_dur.push(100000 - i);
+    }
+    check_scale(ramp_start, ramp_dur,
+        ramp_start, ramp_dur,
+        150002, mut checks, mut failures);
+    check_scale(Vec.filled(50000, 1),
+        Vec.filled(50000, 1),
+        Vec.filled(50000, 100000),
+        Vec.filled(50000, 100000),
+        200000, mut checks, mut failures);
+    check_scale(Vec.filled(50000, 1),
+        Vec.filled(50000, 100000),
+        Vec.filled(50000, 100000),
+        Vec.filled(50000, 1),
+        100002, mut checks, mut failures);
+    let mut seed = 3635;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut small: i64 = 0;
+    let mut middle: i64 = 0;
+    let mut large: i64 = 0;
+    for _case in 0..1000 {
+        let (ls, ld, ws, wd) =
+            random_case(mut seed);
+        let want = oracle(ls, ld, ws, wd);
+        let star =
+            earliest_finish_time(ls, ld, ws, wd);
+        let sol = Solution.earliest_finish_time(
+            ls, ld, ws, wd);
+        let brute = earliest_finish_time_brute(
+            ls, ld, ws, wd);
+        if star <= 5 {
+            small += 1;
+        } else if star <= 10 {
+            middle += 1;
+        } else {
+            large += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: bounds -- the first ride
+        // starts at time 1 or later, so
+        // the finish is at least 1 plus
+        // the shortest duration in each
+        // category; and no plan needs to
+        // finish after the latest opening
+        // plus the longest duration in
+        // each category.
+        let mut latest = max_of(ls);
+        if max_of(ws) > latest {
+            latest = max_of(ws);
+        }
+        expect(star >= 1 + min_of(ld)
+                + min_of(wd)
+            and star <= latest + max_of(ld)
+                + max_of(wd),
+            mut checks, mut failures);
+        // P7: swapping the categories
+        // changes nothing.
+        expect(earliest_finish_time(
+                ws, wd, ls, ld) == star,
+            mut checks, mut failures);
+        // P8-P9: reversing either
+        // category's ride order changes
+        // nothing.
+        expect(earliest_finish_time(
+                reversed(ls), reversed(ld),
+                ws, wd) == star,
+            mut checks, mut failures);
+        expect(earliest_finish_time(
+                ls, ld, reversed(ws),
+                reversed(wd)) == star,
+            mut checks, mut failures);
+        // P10-P11: a dominated ride
+        // opening at 100 and lasting 100
+        // in either category cannot beat
+        // answers of at most 27 here, so
+        // appending one changes nothing.
+        expect(earliest_finish_time(
+                appended(ls, 100),
+                appended(ld, 100),
+                ws, wd) == star,
+            mut checks, mut failures);
+        expect(earliest_finish_time(
+                ls, ld, appended(ws, 100),
+                appended(wd, 100)) == star,
+            mut checks, mut failures);
+        // P12-P13: appending a duplicate
+        // of the first ride in either
+        // category changes nothing.
+        expect(earliest_finish_time(
+                appended(ls, ls[0]),
+                appended(ld, ld[0]),
+                ws, wd) == star,
+            mut checks, mut failures);
+        expect(earliest_finish_time(
+                ls, ld, appended(ws, ws[0]),
+                appended(wd, wd[0])) == star,
+            mut checks, mut failures);
+        // P14: shifting every opening
+        // 3 later shifts the whole day
+        // 3 later.
+        expect(earliest_finish_time(
+                shifted(ls, 3), ld,
+                shifted(ws, 3), wd)
+            == star + 3,
+            mut checks, mut failures);
+        // P15: lengthening every ride
+        // by 1 delays the finish by 1 or
+        // 2 -- the second ride is a
+        // minute longer and starts no
+        // earlier, and the old plan with
+        // both rides longer finishes at
+        // most 2 later, waiting time
+        // absorbing the rest.
+        let longer = earliest_finish_time(
+            ls, shifted(ld, 1),
+            ws, shifted(wd, 1));
+        expect(longer >= star + 1
+            and longer <= star + 2,
+            mut checks, mut failures);
+        // P16-P17: an extra ride in
+        // either category can only help.
+        expect(earliest_finish_time(
+                appended(ls, 2),
+                appended(ld, 2),
+                ws, wd) <= star,
+            mut checks, mut failures);
+        expect(earliest_finish_time(
+                ls, ld, appended(ws, 2),
+                appended(wd, 2)) <= star,
+            mut checks, mut failures);
+        // P18: doubling every opening
+        // and duration doubles the
+        // answer.
+        expect(earliest_finish_time(
+                scaled(ls, 2), scaled(ld, 2),
+                scaled(ws, 2), scaled(wd, 2))
+            == 2 * star,
+            mut checks, mut failures);
+        // P23: the generated case is in
+        // the valid domain.
+        expect(valid_case(ls, ld, ws, wd),
+            mut checks, mut failures);
+        // P24: the star arm is
+        // deterministic.
+        expect(earliest_finish_time(
+                ls, ld, ws, wd) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P25: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 176000869,
+        mut checks, mut failures);
+    // P26: small, middle and large
+    // answers all actually occur among
+    // the random cases.
+    expect(small > 0,
+        mut checks, mut failures);
+    expect(middle > 0,
+        mut checks, mut failures);
+    expect(large > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
