@@ -1,0 +1,984 @@
+// LeetCode #3624: Number of Integers
+// With Popcount-Depth Equal to K II --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it keeps a
+// plain copy of the array, and for a
+// type-1 query it histograms the range
+// by popcount -- counting the ones
+// (depth 0) separately and binning
+// every other value by count_ones --
+// then sums the bins whose popcount c
+// has depth(c) = k - 1, read from a
+// fixed table of depth(c) for c in
+// 0..63, since depth(x) = 1 +
+// depth(popcount(x)) for x > 1. No
+// Fenwick tree, no blocks, no
+// per-element depth iteration. Cases
+// are 1000 random cases from the LCG
+// (seed 3624, the same generation as
+// the harness), the ten constructed big
+// configurations, the structured
+// harness cases, exhaustive sweeps
+// (every length-3 array over [1, 2, 3,
+// 7] under a fixed script, and every
+// single update of [1, 2, 3, 7, 127]
+// asked at every k), and
+// constraint-scale cases at n = 100000
+// where only the star and Solution arms
+// run against closed-form values (the
+// brute arm and the oracle would scan
+// 10^5 elements per query). The
+// checksum folds each oracle answer as
+// in the harness.
+
+fn star_depth_of(x: i64) -> i64 {
+    if x <= 0 {
+        return -1;
+    }
+    let mut v = x;
+    let mut d: i64 = 0;
+    while v != 1 {
+        v = v.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn star_bit_add(bit: mut ref Vec[i64],
+        n: i64, k: i64, idx: i64,
+        delta: i64) {
+    let stride = n + 2;
+    let mut i = idx + 1;
+    while i <= n {
+        bit[k * stride + i] += delta;
+        i += i & -i;
+    }
+}
+
+fn star_bit_prefix(bit: ref Vec[i64],
+        n: i64, k: i64, idx: i64) -> i64 {
+    if idx < 0 {
+        return 0;
+    }
+    let stride = n + 2;
+    let mut total: i64 = 0;
+    let mut i = idx + 1;
+    while i > 0 {
+        total += bit[k * stride + i];
+        i -= i & -i;
+    }
+    total
+}
+
+fn popcount_depth_ii(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    let stride = n + 2;
+    let mut depths: Vec[i64] = [];
+    for x in nums.iter() {
+        depths.push(star_depth_of(*x));
+    }
+    let mut bit: Vec[i64] =
+        Vec.filled(6 * stride, 0);
+    for i in 0..n {
+        let d = depths[i];
+        if d >= 0 and d <= 5 {
+            bit[d * stride + i + 1] += 1;
+        }
+    }
+    for i in 1..n + 1 {
+        let j = i + (i & -i);
+        if j <= n {
+            for k in 0..6 {
+                bit[k * stride + j] +=
+                    bit[k * stride + i];
+            }
+        }
+    }
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        if q.len() >= 1 and q[0] == 1 {
+            if q.len() != 4 {
+                continue;
+            }
+            let l = q[1];
+            let r = q[2];
+            let k = q[3];
+            if k < 0 or k > 5 or l < 0
+                    or r >= n or l > r {
+                answers.push(0);
+            } else {
+                answers.push(
+                    star_bit_prefix(bit, n, k, r)
+                    - star_bit_prefix(
+                        bit, n, k, l - 1));
+            }
+        } else if q.len() >= 1
+                and q[0] == 2 {
+            if q.len() != 3 {
+                continue;
+            }
+            let idx = q[1];
+            if idx < 0 or idx >= n {
+                continue;
+            }
+            let old = depths[idx];
+            let new = star_depth_of(q[2]);
+            if old != new {
+                if old >= 0 and old <= 5 {
+                    star_bit_add(mut bit, n,
+                        old, idx, -1);
+                }
+                if new >= 0 and new <= 5 {
+                    star_bit_add(mut bit, n,
+                        new, idx, 1);
+                }
+                depths[idx] = new;
+            }
+        }
+    }
+    answers
+}
+
+fn sol_depth_of(x: i64) -> i64 {
+    if x <= 0 {
+        return -1;
+    }
+    let mut v = x;
+    let mut d: i64 = 0;
+    while v != 1 {
+        let mut c: i64 = 0;
+        let mut t = v;
+        while t > 0 {
+            t = t & (t - 1);
+            c += 1;
+        }
+        v = c;
+        d += 1;
+    }
+    d
+}
+
+struct Solution {}
+
+impl Solution {
+    fn popcount_depth_ii(
+            nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = nums.len();
+        let mut block: i64 = 1;
+        while block * block < n {
+            block += 1;
+        }
+        let mut nblocks: i64 = 0;
+        if n > 0 {
+            nblocks = (n + block - 1) / block;
+        }
+        let mut depths: Vec[i64] = [];
+        let mut counts: Vec[i64] =
+            Vec.filled(nblocks * 6, 0);
+        for i in 0..n {
+            let d = sol_depth_of(nums[i]);
+            depths.push(d);
+            if d >= 0 and d <= 5 {
+                counts[(i / block) * 6 + d]
+                    += 1;
+            }
+        }
+        let mut answers: Vec[i64] = [];
+        for q in queries.iter() {
+            if q.len() >= 1 and q[0] == 1 {
+                if q.len() != 4 {
+                    continue;
+                }
+                let l = q[1];
+                let r = q[2];
+                let k = q[3];
+                if k < 0 or k > 5 or l < 0
+                        or r >= n or l > r {
+                    answers.push(0);
+                    continue;
+                }
+                let mut total: i64 = 0;
+                let bl = l / block;
+                let br = r / block;
+                if bl == br {
+                    for i in l..r + 1 {
+                        if depths[i] == k {
+                            total += 1;
+                        }
+                    }
+                } else {
+                    let end_left =
+                        (bl + 1) * block;
+                    for i in l..end_left {
+                        if depths[i] == k {
+                            total += 1;
+                        }
+                    }
+                    for b in bl + 1..br {
+                        total +=
+                            counts[b * 6 + k];
+                    }
+                    for i in br * block..r + 1 {
+                        if depths[i] == k {
+                            total += 1;
+                        }
+                    }
+                }
+                answers.push(total);
+            } else if q.len() >= 1
+                    and q[0] == 2 {
+                if q.len() != 3 {
+                    continue;
+                }
+                let idx = q[1];
+                if idx < 0 or idx >= n {
+                    continue;
+                }
+                let old = depths[idx];
+                let new =
+                    sol_depth_of(q[2]);
+                if old != new {
+                    let b = idx / block;
+                    if old >= 0 and old <= 5 {
+                        counts[b * 6 + old]
+                            -= 1;
+                    }
+                    if new >= 0 and new <= 5 {
+                        counts[b * 6 + new]
+                            += 1;
+                    }
+                    depths[idx] = new;
+                }
+            }
+        }
+        answers
+    }
+}
+
+fn brute_depth_of(x: i64) -> i64 {
+    if x <= 0 {
+        return -1;
+    }
+    let mut v = x;
+    let mut d: i64 = 0;
+    while v != 1 {
+        let mut c: i64 = 0;
+        let mut t = v;
+        while t > 0 {
+            if t % 2 == 1 {
+                c += 1;
+            }
+            t /= 2;
+        }
+        v = c;
+        d += 1;
+    }
+    d
+}
+
+fn popcount_depth_ii_brute(
+        nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut vals = nums.clone();
+    let n = vals.len();
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        if q.len() >= 1 and q[0] == 1 {
+            if q.len() != 4 {
+                continue;
+            }
+            let l = q[1];
+            let r = q[2];
+            let k = q[3];
+            if k < 0 or k > 5 or l < 0
+                    or r >= n or l > r {
+                answers.push(0);
+                continue;
+            }
+            let mut total: i64 = 0;
+            for i in l..r + 1 {
+                if brute_depth_of(vals[i])
+                        == k {
+                    total += 1;
+                }
+            }
+            answers.push(total);
+        } else if q.len() >= 1
+                and q[0] == 2 {
+            if q.len() != 3 {
+                continue;
+            }
+            let idx = q[1];
+            if idx >= 0 and idx < n {
+                vals[idx] = q[2];
+            }
+        }
+    }
+    answers
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_answers(check: i64,
+        answers: ref Vec[i64]) -> i64 {
+    let mut out = check;
+    for a in answers.iter() {
+        out = fold(out, *a);
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn pool() -> Vec[i64] {
+    [1, 2, 3, 4, 7, 15, 31, 127,
+            255, 1024, 1000000000000000,
+            562949953421312]
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let vals = pool();
+    let n = 10 * t;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(vals[(i * t) % 12]);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for j in 0..20 * t {
+        if j % 3 == 2 {
+            queries.push([2, (j * 7) % n,
+                vals[(j + t) % 12]]);
+        } else {
+            let mut l = (j * 3) % n;
+            let mut r = (j * 5 + t) % n;
+            if l > r {
+                let tmp = l;
+                l = r;
+                r = tmp;
+            }
+            queries.push([1, l, r,
+                (j + t) % 6]);
+        }
+    }
+    (nums, queries)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let vals = pool();
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(
+            vals[next_random(mut seed) % 12]);
+    }
+    let q = 1 + next_random(mut seed) % 24;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _j in 0..q {
+        if next_random(mut seed) % 3 == 2 {
+            let idx =
+                next_random(mut seed) % n;
+            let val = vals[
+                next_random(mut seed) % 12];
+            queries.push([2, idx, val]);
+        } else {
+            let mut l =
+                next_random(mut seed) % n;
+            let mut r =
+                next_random(mut seed) % n;
+            if l > r {
+                let tmp = l;
+                l = r;
+                r = tmp;
+            }
+            let k = next_random(mut seed) % 6;
+            queries.push([1, l, r, k]);
+        }
+    }
+    (nums, queries)
+}
+
+
+fn oracle(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let table: Vec[i64] = [-1, 0, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 2,
+            1, 2, 2, 3, 2, 3, 3, 2, 2, 3, 3, 2, 3, 2, 2, 3,
+            1, 2, 2, 3, 2, 3, 3, 2, 2, 3, 3, 2, 3, 2, 2, 3,
+            2, 3, 3, 2, 3, 2, 2, 3, 3, 2, 2, 3, 2, 3, 3, 3];
+    let mut vals = nums.clone();
+    let n = vals.len();
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        if q.len() >= 1 and q[0] == 1 {
+            if q.len() != 4 {
+                continue;
+            }
+            let l = q[1];
+            let r = q[2];
+            let k = q[3];
+            if k < 0 or k > 5 or l < 0
+                    or r >= n or l > r {
+                answers.push(0);
+                continue;
+            }
+            let mut ones: i64 = 0;
+            let mut bins: Vec[i64] =
+                Vec.filled(64, 0);
+            for i in l..r + 1 {
+                if vals[i] == 1 {
+                    ones += 1;
+                } else if vals[i] > 1 {
+                    bins[vals[i].count_ones()]
+                        += 1;
+                }
+            }
+            if k == 0 {
+                answers.push(ones);
+            } else {
+                let mut total: i64 = 0;
+                for c in 1..64 {
+                    if table[c] == k - 1 {
+                        total += bins[c];
+                    }
+                }
+                answers.push(total);
+            }
+        } else if q.len() >= 1
+                and q[0] == 2 {
+            if q.len() != 3 {
+                continue;
+            }
+            let idx = q[1];
+            if idx >= 0 and idx < n {
+                vals[idx] = q[2];
+            }
+        }
+    }
+    answers
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, queries);
+    expect(popcount_depth_ii(nums, queries)
+        == want, mut checks,
+        mut failures);
+    expect(Solution.popcount_depth_ii(
+            nums, queries) == want,
+        mut checks, mut failures);
+    expect(popcount_depth_ii_brute(
+            nums, queries) == want,
+        mut checks, mut failures);
+}
+
+fn valid_case(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> bool {
+    if nums.len() < 1 or nums.len() > 12 {
+        return false;
+    }
+    for x in nums.iter() {
+        if *x < 1
+                or *x > 1000000000000000 {
+            return false;
+        }
+    }
+    for q in queries.iter() {
+        if q.len() >= 1 and q[0] == 1 {
+            if q.len() != 4 or q[1] < 0
+                    or q[2] >= nums.len()
+                    or q[1] > q[2]
+                    or q[3] < 0 or q[3] > 5 {
+                return false;
+            }
+        } else if q.len() >= 1
+                and q[0] == 2 {
+            if q.len() != 3 or q[1] < 0
+                    or q[1] >= nums.len()
+                    or q[2] < 1
+                    or q[2]
+                        > 1000000000000000 {
+                return false;
+            }
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+fn type1_count(queries: ref Vec[Vec[i64]])
+        -> i64 {
+    let mut total: i64 = 0;
+    for q in queries.iter() {
+        if q.len() == 4 and q[0] == 1 {
+            total += 1;
+        }
+    }
+    total
+}
+
+fn answers_bounded(
+        answers: ref Vec[i64], n: i64)
+        -> bool {
+    for a in answers.iter() {
+        if *a < 0 or *a > n {
+            return false;
+        }
+    }
+    true
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(popcount_depth_ii([2, 4],
+            [[1, 0, 1, 1], [2, 1, 1],
+                [1, 0, 1, 0]]) == [2, 1],
+        mut checks, mut failures);
+    expect(popcount_depth_ii([3, 5, 6],
+            [[1, 0, 2, 2], [2, 1, 4],
+                [1, 1, 2, 1],
+                [1, 0, 1, 0]]) == [3, 1, 0],
+        mut checks, mut failures);
+    expect(popcount_depth_ii([1, 2],
+            [[1, 0, 1, 1], [2, 0, 3],
+                [1, 0, 0, 1],
+                [1, 0, 0, 2]]) == [1, 0, 1],
+        mut checks, mut failures);
+    // P13: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let case_nums: Vec[Vec[i64]] = [
+        [2, 4],
+        [3, 5, 6],
+        [1, 2],
+        [1],
+        [127],
+        [],
+        [2, 3, 7],
+        [2, 3],
+        [1, 2, 3, 7, 127],
+        [2, 2, 2],
+        [3, 1, 3, 1, 3],
+        [1000000000000000,
+            562949953421312,
+            999999999999999],
+        [2, 3],
+        [127, 2047, 8191],
+        [1, 2, 4, 8, 16, 1024],
+    ];
+    let case_queries:
+            Vec[Vec[Vec[i64]]] = [
+        [[1, 0, 1, 1], [2, 1, 1],
+            [1, 0, 1, 0]],
+        [[1, 0, 2, 2], [2, 1, 4],
+            [1, 1, 2, 1], [1, 0, 1, 0]],
+        [[1, 0, 1, 1], [2, 0, 3],
+            [1, 0, 0, 1], [1, 0, 0, 2]],
+        [[1, 0, 0, 0], [1, 0, 0, 1],
+            [1, 0, 0, 2], [1, 0, 0, 3],
+            [1, 0, 0, 4], [1, 0, 0, 5]],
+        [[1, 0, 0, 3], [1, 0, 0, 4],
+            [1, 0, 0, 5], [2, 0, 1],
+            [1, 0, 0, 0], [1, 0, 0, 4]],
+        [[1, 0, 0, 0], [2, 0, 5]],
+        [],
+        [[2, 0, 7], [2, 1, 1]],
+        [[1, 0, 4, 0], [1, 0, 4, 1],
+            [1, 0, 4, 2], [1, 0, 4, 3],
+            [1, 0, 4, 4], [1, 0, 4, 5],
+            [1, 1, 3, 2], [1, 1, 3, 3]],
+        [[1, 0, 2, 1], [2, 1, 2],
+            [1, 0, 2, 1], [2, 1, 3],
+            [1, 0, 2, 1], [1, 0, 2, 2],
+            [2, 1, 1], [1, 0, 2, 0]],
+        [[1, 0, 0, 2], [1, 4, 4, 2],
+            [1, 0, 4, 0], [1, 2, 2, 2],
+            [2, 0, 1], [2, 4, 1],
+            [1, 0, 4, 0], [1, 0, 4, 2]],
+        [[1, 0, 2, 3], [1, 0, 2, 1],
+            [1, 0, 2, 4], [2, 1, 127],
+            [1, 0, 2, 4], [1, 0, 2, 1]],
+        [[1, 0, 1], [3, 0, 1, 1], [2, 0],
+            [1, 0, 1, 9], [1, 1, 0, 1],
+            [2, 5, 7], [1, 0, 1, 1],
+            [1, 0, 1, 2]],
+        [[1, 0, 2, 5], [1, 0, 2, 4],
+            [2, 1, 255], [1, 0, 2, 4],
+            [1, 0, 2, 2]],
+        [[1, 0, 5, 0], [1, 0, 5, 1],
+            [1, 0, 5, 2]],
+    ];
+    for i in 0..case_nums.len() {
+        check_case(case_nums[i],
+            case_queries[i],
+            mut checks, mut failures);
+    }
+    // P14: the ten constructed big
+    // configurations, all arms
+    // against the oracle, folding
+    // to the harness big checksum.
+    let mut big_fold: i64 = 0;
+    for t in 1..11 {
+        let (nums, queries) = big_case(t);
+        check_case(nums, queries,
+            mut checks, mut failures);
+        big_fold = fold_answers(big_fold,
+            oracle(nums, queries));
+    }
+    expect(big_fold == 696394620,
+        mut checks, mut failures);
+    // P15: exhaustive -- every
+    // length-3 array over
+    // [1, 2, 3, 7] (depths 0..3)
+    // under a fixed script that
+    // asks every k, updates the
+    // middle to 127, asks again,
+    // updates the head to 1 and
+    // asks once more.
+    let digits: Vec[i64] = [1, 2, 3, 7];
+    for code in 0..64 {
+        let nums: Vec[i64] = [
+            digits[code % 4],
+            digits[(code / 4) % 4],
+            digits[(code / 16) % 4]];
+        let queries: Vec[Vec[i64]] = [
+            [1, 0, 2, 0], [1, 0, 2, 1],
+            [1, 0, 2, 2], [1, 0, 2, 3],
+            [1, 0, 2, 4], [1, 0, 2, 5],
+            [2, 1, 127], [1, 0, 2, 4],
+            [1, 0, 1, 1], [2, 0, 1],
+            [1, 0, 2, 0]];
+        let want = oracle(nums, queries);
+        expect(popcount_depth_ii(
+                nums, queries) == want
+            and Solution.popcount_depth_ii(
+                nums, queries) == want
+            and popcount_depth_ii_brute(
+                nums, queries) == want,
+            mut checks, mut failures);
+    }
+    // P16: exhaustive -- every
+    // single update of
+    // [1, 2, 3, 7, 127] (one of
+    // each depth) to each of six
+    // values, asked at every k,
+    // full range and at the
+    // updated index.
+    let base: Vec[i64] = [1, 2, 3, 7, 127];
+    let vals: Vec[i64] =
+        [1, 2, 3, 7, 127, 255];
+    for idx in 0..5 {
+        for vi in 0..6 {
+            for k in 0..6 {
+                let queries:
+                        Vec[Vec[i64]] = [
+                    [2, idx, vals[vi]],
+                    [1, 0, 4, k],
+                    [1, idx, idx, k]];
+                let want =
+                    oracle(base, queries);
+                expect(popcount_depth_ii(
+                        base, queries)
+                        == want
+                    and Solution
+                        .popcount_depth_ii(
+                            base, queries)
+                        == want
+                    and popcount_depth_ii_brute(
+                        base, queries)
+                        == want,
+                    mut checks,
+                    mut failures);
+            }
+        }
+    }
+    // P17: constraint scale, star
+    // and Solution arms against
+    // closed-form values at
+    // n = 100000: all ones with
+    // one update to 127,
+    // alternating 1 and 2 with one
+    // update to 3, all 127 asked
+    // at k = 4 and k = 5, and
+    // 5000 full-range queries over
+    // all twos.
+    let mut ones: Vec[i64] = [];
+    for _i in 0..100000 {
+        ones.push(1);
+    }
+    let ones_q: Vec[Vec[i64]] = [
+        [1, 0, 99999, 0], [1, 0, 99999, 1],
+        [2, 50000, 127], [1, 0, 99999, 4],
+        [1, 0, 99999, 0], [1, 0, 49999, 0],
+        [1, 50000, 99999, 0]];
+    let ones_want: Vec[i64] = [
+        100000, 0, 1, 99999, 50000, 49999];
+    expect(popcount_depth_ii(ones, ones_q)
+            == ones_want
+        and Solution.popcount_depth_ii(
+            ones, ones_q) == ones_want,
+        mut checks, mut failures);
+    let mut alt: Vec[i64] = [];
+    for i in 0..100000 {
+        if i % 2 == 0 {
+            alt.push(1);
+        } else {
+            alt.push(2);
+        }
+    }
+    let alt_q: Vec[Vec[i64]] = [
+        [1, 0, 99999, 0], [1, 0, 99999, 1],
+        [1, 0, 99999, 2], [2, 0, 3],
+        [1, 0, 99999, 0], [1, 0, 99999, 2]];
+    let alt_want: Vec[i64] = [
+        50000, 50000, 0, 49999, 1];
+    expect(popcount_depth_ii(alt, alt_q)
+            == alt_want
+        and Solution.popcount_depth_ii(
+            alt, alt_q) == alt_want,
+        mut checks, mut failures);
+    let mut deep: Vec[i64] = [];
+    for _i in 0..100000 {
+        deep.push(127);
+    }
+    let deep_q: Vec[Vec[i64]] = [
+        [1, 0, 99999, 4], [1, 0, 99999, 5],
+        [1, 0, 99999, 3]];
+    expect(popcount_depth_ii(deep, deep_q)
+            == [100000, 0, 0]
+        and Solution.popcount_depth_ii(
+            deep, deep_q)
+            == [100000, 0, 0],
+        mut checks, mut failures);
+    let mut twos: Vec[i64] = [];
+    for _i in 0..100000 {
+        twos.push(2);
+    }
+    let mut many_q: Vec[Vec[i64]] = [];
+    for _i in 0..5000 {
+        many_q.push([1, 0, 99999, 1]);
+    }
+    let star_many =
+        popcount_depth_ii(twos, many_q);
+    let sol_many = Solution
+        .popcount_depth_ii(twos, many_q);
+    let mut star_sum: i64 = 0;
+    for a in star_many.iter() {
+        star_sum += *a;
+    }
+    let mut sol_sum: i64 = 0;
+    for a in sol_many.iter() {
+        sol_sum += *a;
+    }
+    expect(star_many.len() == 5000
+        and sol_many.len() == 5000
+        and star_sum == 500000000
+        and sol_sum == 500000000,
+        mut checks, mut failures);
+    let mut seed = 3624;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut above_one: i64 = 0;
+    for case_idx in 0..1000 {
+        let (nums, queries) =
+            random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums, queries);
+        let star =
+            popcount_depth_ii(nums, queries);
+        let sol = Solution
+            .popcount_depth_ii(nums, queries);
+        let brute = popcount_depth_ii_brute(
+            nums, queries);
+        for a in star.iter() {
+            if *a == 0 {
+                zeros += 1;
+            } else {
+                positives += 1;
+            }
+            if *a > 1 {
+                above_one += 1;
+            }
+        }
+        // P1-P4: arms against the
+        // oracle and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: one answer per type-1
+        // query, each between 0
+        // and n.
+        expect(star.len()
+                == type1_count(queries)
+            and answers_bounded(star, n),
+            mut checks, mut failures);
+        // P7: the full-range counts
+        // over k = 0..5 sum to n,
+        // and k = 5 alone is 0,
+        // since depth is at most 4
+        // under the constraints.
+        let mut full_q: Vec[Vec[i64]] = [];
+        for k in 0..6 {
+            full_q.push([1, 0, n - 1, k]);
+        }
+        let full =
+            popcount_depth_ii(nums, full_q);
+        let mut full_sum: i64 = 0;
+        for a in full.iter() {
+            full_sum += *a;
+        }
+        expect(full_sum == n
+            and full[5] == 0,
+            mut checks, mut failures);
+        // P8: the star arm is
+        // deterministic.
+        expect(popcount_depth_ii(
+                nums, queries) == star,
+            mut checks, mut failures);
+        // P9: reversing the array
+        // and mirroring every index
+        // changes no answer.
+        let mut rev_nums: Vec[i64] = [];
+        let mut ri = n;
+        while ri > 0 {
+            ri -= 1;
+            rev_nums.push(nums[ri]);
+        }
+        let mut rev_q: Vec[Vec[i64]] = [];
+        for q in queries.iter() {
+            if q[0] == 1 {
+                rev_q.push([1,
+                    n - 1 - q[2],
+                    n - 1 - q[1], q[3]]);
+            } else {
+                rev_q.push([2,
+                    n - 1 - q[1], q[2]]);
+            }
+        }
+        expect(popcount_depth_ii(
+                rev_nums, rev_q) == star,
+            mut checks, mut failures);
+        // P10: appending a 1 leaves
+        // the original queries'
+        // answers unchanged.
+        let mut grown = nums.clone();
+        grown.push(1);
+        expect(popcount_depth_ii(
+                grown, queries) == star,
+            mut checks, mut failures);
+        // P11: that appended 1 is
+        // exactly one more depth-0
+        // element on the full range.
+        let grown_full = popcount_depth_ii(
+            grown, [[1, 0, n, 0]]);
+        expect(grown_full[0] == full[0] + 1,
+            mut checks, mut failures);
+        // P12: the generated case is
+        // in the valid domain.
+        expect(valid_case(nums, queries),
+            mut checks, mut failures);
+        // P20: prepending a no-op
+        // update changes nothing.
+        let mut noop_q: Vec[Vec[i64]] = [
+            [2, 0, nums[0]]];
+        for q in queries.iter() {
+            noop_q.push(q.clone());
+        }
+        expect(popcount_depth_ii(
+                nums, noop_q) == star,
+            mut checks, mut failures);
+        // P21: a full-range count
+        // splits additively at the
+        // midpoint.
+        let kk = case_idx % 6;
+        let mid = n / 2;
+        let whole = popcount_depth_ii(
+            nums, [[1, 0, n - 1, kk]]);
+        let left = popcount_depth_ii(
+            nums, [[1, 0, mid, kk]]);
+        let right = popcount_depth_ii(
+            nums, [[1, mid + 1, n - 1, kk]]);
+        expect(whole[0]
+                == left[0] + right[0],
+            mut checks, mut failures);
+        // P22: replacing the head by
+        // a different value of the
+        // same depth changes no
+        // answer. Representatives
+        // of depths 0..4 are 1, 2,
+        // 3, 7 and 127.
+        let reps: Vec[i64] =
+            [1, 2, 3, 7, 127];
+        let head_depth =
+            brute_depth_of(nums[0]);
+        let mut same_q: Vec[Vec[i64]] = [
+            [2, 0, reps[head_depth]]];
+        for q in queries.iter() {
+            same_q.push(q.clone());
+        }
+        expect(popcount_depth_ii(
+                nums, same_q) == star,
+            mut checks, mut failures);
+        check_oracle = fold_answers(
+            check_oracle, want);
+        check_star =
+            fold_answers(check_star, star);
+    }
+    // P18: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 457708530,
+        mut checks, mut failures);
+    // P19: zero, positive and
+    // above-one answers all
+    // actually occur among the
+    // random cases.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    expect(above_one > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

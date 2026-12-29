@@ -1,0 +1,219 @@
+// Bench for LeetCode #3620: the star
+// arm on 20 queries, each a DAG of n
+// = 50000 nodes (the constraint
+// ceiling) and m = 100000 edges (the
+// constraint ceiling) generated in
+// the loop from the LCG seeded 3620
+// -- state = (state * 1103515245 +
+// 12345) % 2147483648, draw = state /
+// 65536 -- continuing across queries.
+// A draw is only 15 bits, so node
+// indices and costs use a wide draw,
+// draw * 32768 + draw. Per query:
+// each intermediate node is offline
+// when draw % 10 == 0; the chain
+// edges i -> i + 1 for i in 0..n-2
+// with cost wide % 10^9; then random
+// forward edges u -> v (u = wide % (n
+// - 1), v = u + 1 + wide % (n - 1 -
+// u), cost wide % 10^9) until there
+// are 100000 edges. The budget is
+// fixed at k = 10^12. Generation is
+// inside the timed region for every
+// implementation. The sink folds
+// every answer as check = (check *
+// 131 + ans) % 1000000007 (modulus
+// added back for a -1 answer) and
+// prints "20 cases: checksum N".
+
+fn star_valid(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> bool {
+    let n = online.len();
+    if n < 2 or k < 0 or not online[0]
+            or not online[n - 1] {
+        return false;
+    }
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        adj.push(empty);
+    }
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    for e in edges.iter() {
+        if e.len() != 3 {
+            return false;
+        }
+        let u = e[0];
+        let v = e[1];
+        if u < 0 or u >= n or v < 0
+                or v >= n or u == v
+                or e[2] < 0 {
+            return false;
+        }
+        adj[u].push(v);
+        indeg[v] += 1;
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut seen: i64 = 0;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        seen += 1;
+        for v in adj[u].iter() {
+            indeg[*v] -= 1;
+            if indeg[*v] == 0 {
+                stack.push(*v);
+            }
+        }
+    }
+    seen == n
+}
+
+fn star_adj(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool])
+        -> Vec[Vec[(i64, i64)]] {
+    let n = online.len();
+    let mut adj: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n {
+        let empty: Vec[(i64, i64)] = [];
+        adj.push(empty);
+    }
+    for e in edges.iter() {
+        let u = e[0];
+        let v = e[1];
+        let u_ok = u == 0 or online[u];
+        let v_ok = v == n - 1 or online[v];
+        if u_ok and v_ok {
+            adj[u].push((v, e[2]));
+        }
+    }
+    adj
+}
+
+fn star_feasible(adj: ref Vec[Vec[(i64, i64)]],
+        topo: ref Vec[i64], x: i64,
+        k: i64) -> bool {
+    let n = topo.len();
+    let inf: i64 = 4000000000000000000;
+    let mut dist: Vec[i64] =
+        Vec.filled(n, inf);
+    dist[0] = 0;
+    for u in topo.iter() {
+        if dist[*u] <= k {
+            for e in adj[*u].iter() {
+                if e.1 >= x
+                        and e.1 <= k - dist[*u]
+                        and dist[*u] + e.1
+                            < dist[e.0] {
+                    dist[e.0] = dist[*u] + e.1;
+                }
+            }
+        }
+    }
+    dist[n - 1] <= k
+}
+
+fn network_recovery(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> i64 {
+    if not star_valid(edges, online, k) {
+        return -1;
+    }
+    let n = online.len();
+    let adj = star_adj(edges, online);
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    let mut costs: Vec[i64] = [];
+    for u in 0..n {
+        for e in adj[u].iter() {
+            indeg[e.0] += 1;
+            costs.push(e.1);
+        }
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut topo: Vec[i64] = [];
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        topo.push(u);
+        for e in adj[u].iter() {
+            indeg[e.0] -= 1;
+            if indeg[e.0] == 0 {
+                stack.push(e.0);
+            }
+        }
+    }
+    costs.sort();
+    costs.dedup();
+    let mut lo: i64 = 0;
+    let mut hi: i64 = costs.len() - 1;
+    let mut ans: i64 = -1;
+    while lo <= hi {
+        let mid = (lo + hi) / 2;
+        if star_feasible(adj, topo,
+                costs[mid], k) {
+            ans = costs[mid];
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    ans
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn next_wide(seed: mut ref i64) -> i64 {
+    next_random(mut seed) * 32768
+        + next_random(mut seed)
+}
+
+fn main() {
+    let mut state: i64 = 3620;
+    let mut check: i64 = 0;
+    for _q in 0..20 {
+        let mut online: Vec[bool] = [true];
+        for _i in 1..49999 {
+            online.push(
+                next_random(mut state) % 10
+                    != 0);
+        }
+        online.push(true);
+        let mut edges: Vec[Vec[i64]] = [];
+        for i in 0..49999 {
+            let c = next_wide(mut state)
+                % 1000000000;
+            edges.push([i, i + 1, c]);
+        }
+        while edges.len() < 100000 {
+            let u = next_wide(mut state)
+                % 49999;
+            let v = u + 1
+                + next_wide(mut state)
+                    % (49999 - u);
+            let c = next_wide(mut state)
+                % 1000000000;
+            edges.push([u, v, c]);
+        }
+        let ans = network_recovery(edges,
+            online, 1000000000000);
+        check = ((check * 131 + ans)
+            % 1000000007 + 1000000007)
+            % 1000000007;
+    }
+    println(f"20 cases: checksum {check}");
+}

@@ -1,0 +1,184 @@
+// Bench for LeetCode #3624: the star
+// arm on 3 cases, each with n = 100000
+// elements and q = 100000 queries (both
+// constraint ceilings) generated in the
+// loop from the LCG seeded 3624 --
+// state = (state * 1103515245 + 12345)
+// % 2147483648, draw = state / 65536 --
+// continuing across cases. Each element
+// is pool[draw % 12] for the
+// twelve-value pool of depths 0..4 used
+// in the harness. Each query draws kind
+// = draw % 3: kind 2 is an update [2,
+// draw % n, pool[draw % 12]]; otherwise
+// a range count [1, l, r, draw % 6]
+// with l and r two draws modulo n,
+// swapped into order. Generation is
+// inside the timed region for every
+// implementation. The sink folds every
+// answer as check = (check * 131 + got)
+// % 1000000007 and prints "3 cases:
+// checksum 242435102".
+
+fn depth_of(x: i64) -> i64 {
+    if x <= 0 {
+        return -1;
+    }
+    let mut v = x;
+    let mut d: i64 = 0;
+    while v != 1 {
+        v = v.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn bit_add(bit: mut ref Vec[i64],
+        n: i64, k: i64, idx: i64,
+        delta: i64) {
+    let stride = n + 2;
+    let mut i = idx + 1;
+    while i <= n {
+        bit[k * stride + i] += delta;
+        i += i & -i;
+    }
+}
+
+fn bit_prefix(bit: ref Vec[i64],
+        n: i64, k: i64, idx: i64) -> i64 {
+    if idx < 0 {
+        return 0;
+    }
+    let stride = n + 2;
+    let mut total: i64 = 0;
+    let mut i = idx + 1;
+    while i > 0 {
+        total += bit[k * stride + i];
+        i -= i & -i;
+    }
+    total
+}
+
+fn popcount_depth_ii(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let n = nums.len();
+    let stride = n + 2;
+    let mut depths: Vec[i64] = [];
+    for x in nums.iter() {
+        depths.push(depth_of(*x));
+    }
+    let mut bit: Vec[i64] =
+        Vec.filled(6 * stride, 0);
+    for i in 0..n {
+        let d = depths[i];
+        if d >= 0 and d <= 5 {
+            bit[d * stride + i + 1] += 1;
+        }
+    }
+    for i in 1..n + 1 {
+        let j = i + (i & -i);
+        if j <= n {
+            for k in 0..6 {
+                bit[k * stride + j] +=
+                    bit[k * stride + i];
+            }
+        }
+    }
+    let mut answers: Vec[i64] = [];
+    for q in queries.iter() {
+        if q.len() >= 1 and q[0] == 1 {
+            if q.len() != 4 {
+                continue;
+            }
+            let l = q[1];
+            let r = q[2];
+            let k = q[3];
+            if k < 0 or k > 5 or l < 0
+                    or r >= n or l > r {
+                answers.push(0);
+            } else {
+                answers.push(
+                    bit_prefix(bit, n, k, r)
+                    - bit_prefix(
+                        bit, n, k, l - 1));
+            }
+        } else if q.len() >= 1
+                and q[0] == 2 {
+            if q.len() != 3 {
+                continue;
+            }
+            let idx = q[1];
+            if idx < 0 or idx >= n {
+                continue;
+            }
+            let old = depths[idx];
+            let new = depth_of(q[2]);
+            if old != new {
+                if old >= 0 and old <= 5 {
+                    bit_add(mut bit, n,
+                        old, idx, -1);
+                }
+                if new >= 0 and new <= 5 {
+                    bit_add(mut bit, n,
+                        new, idx, 1);
+                }
+                depths[idx] = new;
+            }
+        }
+    }
+    answers
+}
+
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let vals: Vec[i64] = [1, 2, 3, 4, 7, 15, 31, 127,
+            255, 1024, 1000000000000000,
+            562949953421312];
+    let mut state: i64 = 3624;
+    let mut check: i64 = 0;
+    for _case in 0..3 {
+        let mut nums: Vec[i64] = [];
+        for _i in 0..100000 {
+            nums.push(vals[
+                next_random(mut state) % 12]);
+        }
+        let mut queries: Vec[Vec[i64]] = [];
+        for _j in 0..100000 {
+            if next_random(mut state) % 3
+                    == 2 {
+                let idx = next_random(
+                    mut state) % 100000;
+                let val = vals[next_random(
+                    mut state) % 12];
+                queries.push([2, idx, val]);
+            } else {
+                let mut l = next_random(
+                    mut state) % 100000;
+                let mut r = next_random(
+                    mut state) % 100000;
+                if l > r {
+                    let tmp = l;
+                    l = r;
+                    r = tmp;
+                }
+                let k = next_random(
+                    mut state) % 6;
+                queries.push([1, l, r, k]);
+            }
+        }
+        let answers =
+            popcount_depth_ii(nums, queries);
+        for a in answers.iter() {
+            check = (check * 131 + *a)
+                % 1000000007;
+        }
+    }
+    println(f"3 cases: checksum {check}");
+}

@@ -1,0 +1,309 @@
+// LeetCode #3622: Check Divisibility by
+// Digit Sum and Product -- differential
+// test of the three arms against an
+// independent oracle, with more
+// properties. The oracle never peels a
+// digit off the least significant end,
+// never formats n as a string, and never
+// materialises a digit Vec: it walks the
+// fixed place values 10^6 down to 10^0
+// from the most significant place,
+// taking each digit as remainder / place
+// once the number has started, and
+// rebuilds n from those digits as it
+// goes. Its divisibility test is also
+// different: (n / divisor) * divisor == n
+// by quotient reconstruction, not a
+// modulo and not repeated subtraction.
+// Cases are 1000 random n in 1..=1000000
+// from the LCG (seed 3622, two draws per
+// case, the harness generation), plus
+// the structured harness cases, an
+// exhaustive sweep of 1..=2000, and the
+// harness big sweep 1..=20000 folded to
+// its checksum.
+
+// ---- digit_divisibility.kara ----
+
+fn a0_check_divisibility(n: i64) -> bool {
+    if n <= 0 {
+        return false;
+    }
+    let mut sum: i64 = 0;
+    let mut product: i64 = 1;
+    let mut x = n;
+    while x > 0 {
+        let d = x % 10;
+        sum += d;
+        product *= d;
+        x = x / 10;
+    }
+    n % (sum + product) == 0
+}
+
+// ---- digit_divisibility_solution.kara ----
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn check_divisibility(n: i64) -> bool {
+        if n <= 0 {
+            return false;
+        }
+        let mut sum: i64 = 0;
+        let mut product: i64 = 1;
+        for ch in f"{n}".chars() {
+            let d = ch as i64 - 48;
+            sum += d;
+            product *= d;
+        }
+        n % (sum + product) == 0
+    }
+}
+
+// ---- digit_divisibility_brute.kara ----
+
+fn a2_check_divisibility(n: i64) -> bool {
+    if n <= 0 {
+        return false;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut x = n;
+    while x > 0 {
+        digits.push(x % 10);
+        x = x / 10;
+    }
+    let divisor = digits.iter().sum()
+        + digits.iter().product();
+    let mut rem = n;
+    while rem > 0 {
+        rem = rem - divisor;
+    }
+    rem == 0
+}
+
+// ---- oracle + properties --------------------------------------------------
+
+struct Parts {
+    sum: i64,
+    product: i64,
+    rebuilt: i64,
+    count: i64,
+}
+
+// Place values descending, most
+// significant first. Leading places
+// before the first nonzero digit are
+// skipped (they are not digits of n);
+// the units place always counts, so a
+// trailing zero digit is included.
+fn oracle_parts(n: i64) -> Parts {
+    let places: Vec[i64] = [
+        1000000, 100000, 10000, 1000, 100,
+        10, 1,
+    ];
+    let mut sum: i64 = 0;
+    let mut product: i64 = 1;
+    let mut rebuilt: i64 = 0;
+    let mut count: i64 = 0;
+    let mut rem = n;
+    let mut started = false;
+    for place in places.iter() {
+        let d = rem / *place;
+        if d > 0 or started or *place == 1 {
+            sum += d;
+            product *= d;
+            rebuilt += d * *place;
+            count += 1;
+            started = true;
+        }
+        rem = rem - d * *place;
+    }
+    Parts {
+        sum: sum,
+        product: product,
+        rebuilt: rebuilt,
+        count: count,
+    }
+}
+
+fn oracle(n: i64) -> bool {
+    if n <= 0 {
+        return false;
+    }
+    let parts = oracle_parts(n);
+    let divisor = parts.sum + parts.product;
+    (n / divisor) * divisor == n
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eqb(mut ref self, a: bool, b: bool) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn eqi(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let v = if got { 1 } else { 0 };
+    (check * 131 + v) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn random_n(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    (hi * 32768 + lo) % 1000000 + 1
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 3622;
+    let mut check: i64 = 0;
+    let mut trues: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_n(mut seed);
+        let a0 = a0_check_divisibility(n);
+        let a1 = Solution1.check_divisibility(n);
+        let a2 = a2_check_divisibility(n);
+        let want = oracle(n);
+        let parts = oracle_parts(n);
+        let divisor = parts.sum + parts.product;
+        if a0 { trues += 1; }
+        // P1/P2/P3 each arm agrees with the
+        // place-value oracle.
+        t.eqb(a0, want);
+        t.eqb(a1, want);
+        t.eqb(a2, want);
+        // P4 the arms agree with each other.
+        t.eqb(a0, a1);
+        t.eqb(a0, a2);
+        // P5 the worked examples.
+        t.eqb(a0_check_divisibility(99), true);
+        t.eqb(Solution1.check_divisibility(23),
+            false);
+        // P6 the divisor is never zero and
+        // never above the constraint maximum
+        // 54 + 9^6 = 531495 (n = 999999).
+        t.yes(divisor >= 1);
+        t.yes(divisor <= 531495);
+        // P7 digit sum and product bounds:
+        // sum in 1..=54, product in
+        // 0..=531441.
+        t.yes(parts.sum >= 1 and parts.sum <= 54);
+        t.yes(parts.product >= 0
+            and parts.product <= 531441);
+        // P8 a true answer needs divisor <= n
+        // (a larger positive divisor cannot
+        // divide n).
+        t.yes(not want or divisor <= n);
+        // P9 every single digit is false: its
+        // divisor is twice itself.
+        t.eqb(a0_check_divisibility(n % 9 + 1),
+            false);
+        // P10 powers of ten are true: sum 1,
+        // product 0, divisor 1.
+        t.eqb(a0_check_divisibility(1000), true);
+        t.eqb(Solution1.check_divisibility(1000000),
+            true);
+        // P11 the oracle's place digits
+        // rebuild n exactly.
+        t.eqi(parts.rebuilt, n);
+        // P12 digit count matches magnitude:
+        // 1..=7 digits in range.
+        t.yes(parts.count >= 1 and parts.count <= 7);
+        // P13 casting out nines: n and its
+        // digit sum agree modulo 9.
+        t.eqi(n % 9, parts.sum % 9);
+        // P14 appending a zero digit zeroes
+        // the product and keeps the sum, so
+        // the answer is divisibility of 10m
+        // by the digit sum of m.
+        let m = n % 10000 + 1;
+        t.eqb(a0_check_divisibility(10 * m),
+            (10 * m) % oracle_parts(m).sum == 0);
+        // P15 a constructed trailing-zero
+        // case: product 0, so the answer is
+        // divisibility by the digit sum.
+        let z = (n % 900 + 100) * 10;
+        t.eqi(oracle_parts(z).product, 0);
+        t.eqb(a0_check_divisibility(z),
+            z % oracle_parts(z).sum == 0);
+        // P16 a trailing zero digit in n
+        // itself forces product 0.
+        if n % 10 == 0 {
+            t.eqi(parts.product, 0);
+        } else {
+            t.yes(n % 10 != 0);
+        }
+        // P17 true answers reconstruct by
+        // quotient; false answers leave a
+        // nonzero remainder.
+        t.yes(not want or (n / divisor) * divisor == n);
+        t.yes(want or n % divisor != 0);
+        // P18 the generated case is in the
+        // constraint range and the star arm
+        // is deterministic.
+        t.yes(n >= 1 and n <= 1000000);
+        t.eqb(a0_check_divisibility(n), a0);
+        check = fold_check(check, a0);
+    }
+    // P19 the structured harness cases, all
+    // three arms against the oracle.
+    let cases: Vec[i64] = [
+        99, 23, 1, 9, 10, 11, 19, 20, 42,
+        100, 101, 102, 120, 999, 999999,
+        1000000,
+    ];
+    for n in cases.iter() {
+        t.eqb(a0_check_divisibility(*n),
+            oracle(*n));
+        t.eqb(Solution1.check_divisibility(*n),
+            oracle(*n));
+        t.eqb(a2_check_divisibility(*n),
+            oracle(*n));
+    }
+    // P20 exhaustive: every n in 1..=2000,
+    // all three arms against the oracle.
+    for n in 1..2001 {
+        t.eqb(a0_check_divisibility(n), oracle(n));
+        t.eqb(Solution1.check_divisibility(n),
+            oracle(n));
+        t.eqb(a2_check_divisibility(n), oracle(n));
+    }
+    // P21 the harness big sweep 1..=20000
+    // folds to the harness big checksum,
+    // from the star arm and the oracle.
+    let mut big_star: i64 = 0;
+    let mut big_oracle: i64 = 0;
+    for n in 1..20001 {
+        big_star = fold_check(big_star,
+            a0_check_divisibility(n));
+        big_oracle = fold_check(big_oracle,
+            oracle(n));
+    }
+    t.eqi(big_star, 959468141);
+    t.eqi(big_oracle, 959468141);
+    // P22 out of constraint, every arm
+    // answers false.
+    t.eqb(a0_check_divisibility(0), false);
+    t.eqb(Solution1.check_divisibility(-5), false);
+    t.eqb(a2_check_divisibility(0), false);
+    // P23 both outcomes actually occur
+    // among the random cases.
+    t.yes(trues > 0 and trues < 1000);
+    println(f"1000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

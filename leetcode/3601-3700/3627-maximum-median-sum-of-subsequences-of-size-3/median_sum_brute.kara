@@ -1,0 +1,214 @@
+// LeetCode #3627: Maximum Median Sum of
+// Subsequences of Size 3 -- the brute
+// arm: the literal definition, with no
+// sorting or selection shortcut.
+// Partition the array into triples and
+// maximize the sum of the triple
+// medians.
+//
+// The search fixes the first unused
+// index i, tries every pair j < l of
+// still-unused indices to complete i's
+// triple, adds that triple's median --
+// the middle of the three values, found
+// by direct comparisons -- and recurses
+// on what remains, keeping the best
+// total over all completions. Fixing i
+// first means each partition is
+// generated exactly once. The number of
+// partitions is (3k)! / (k! * 6^k),
+// already about 1.5 * 10^4 at n = 12
+// and hopeless at the n = 5 * 10^5
+// ceiling, which is the point of the
+// arm: it assumes no sorted-index
+// invariant, so the differential can
+// check the cleverer arms against it on
+// small cases. A length that is not a
+// multiple of 3 answers 0, as in every
+// arm. Idiomatic probing: recursion
+// taking used as a mut ref Vec[bool],
+// marking and unmarking entries around
+// the recursive call, and Vec.filled
+// for the used array all checked and
+// ran as written. No gaps
+// (classification: none in this arm).
+
+fn median3(a: i64, b: i64, c: i64) -> i64 {
+    if (a <= b and b <= c)
+            or (c <= b and b <= a) {
+        return b;
+    }
+    if (b <= a and a <= c)
+            or (c <= a and a <= b) {
+        return a;
+    }
+    c
+}
+
+fn brute_rec(nums: ref Vec[i64],
+        used: mut ref Vec[bool],
+        left: i64) -> i64 {
+    if left == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while used[i] {
+        i += 1;
+    }
+    used[i] = true;
+    let mut best: i64 = 0;
+    let mut seen: bool = false;
+    for j in i + 1..nums.len() {
+        if not used[j] {
+            for l in j + 1..nums.len() {
+                if not used[l] {
+                    used[j] = true;
+                    used[l] = true;
+                    let cand = median3(nums[i],
+                            nums[j], nums[l])
+                        + brute_rec(nums,
+                            mut used, left - 3);
+                    used[j] = false;
+                    used[l] = false;
+                    if not seen or cand > best {
+                        best = cand;
+                        seen = true;
+                    }
+                }
+            }
+        }
+    }
+    used[i] = false;
+    best
+}
+
+fn median_sum_brute(nums: ref Vec[i64])
+        -> i64 {
+    if nums.len() % 3 != 0 {
+        return 0;
+    }
+    let mut used: Vec[bool] =
+        Vec.filled(nums.len(), false);
+    brute_rec(nums, mut used, nums.len())
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README: [2, 1, 3, 2, 1, 3]
+// answering 5 and [1, 1, 10, 10, 10,
+// 10] answering 20. Then extras: no
+// elements; lengths 1, 2 and 4, none a
+// multiple of 3, answering 0; a single
+// triple out of order; three equal
+// values; 1..6 and 6..1; interleaved
+// small and large values; three 10s
+// with three 1s, both ways round; three
+// copies of the 10^9 ceiling; two 1s
+// with one ceiling value; ceiling
+// values alternating with 1s; 1..9 and
+// 9..1; nine 5s; the triple [1, 2, 9]
+// repeated three times; 1..12; five 2s
+// with a 9; one 1 with five 9s; and 8s
+// alternating with 1s over nine
+// elements. Answers are printed
+// space-separated on the first line: 5
+// 20 0 0 0 0 2 7 8 8 102 11 101
+// 1000000000 1 1000000001 18 18 15 13
+// 32 4 18 17. Then a big case folding
+// the answers of 60 constructed arrays:
+// for a in 1..15 and g in 1..4, the 3g
+// values ((i * 29 + a * 17 + g * 7) %
+// 23) + 1 for i below 3g. And 1000
+// random cases from the LCG (seed
+// 3627): k uniform in 1..3, so n = 3k
+// is 3, 6 or 9, values uniform in
+// 1..12, so ties recur. Every checksum
+// folds an answer as check = (check *
+// 131 + got) % 1000000007, folding a
+// negative residue back by adding the
+// modulus.
+
+fn fold(check: i64, got: i64) -> i64 {
+    let mut v = (check * 131 + got)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let k = 1 + next_random(mut seed) % 3;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..3 * k {
+        nums.push(1
+            + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [2, 1, 3, 2, 1, 3],
+        [1, 1, 10, 10, 10, 10],
+        [],
+        [5],
+        [1, 2],
+        [1, 2, 3, 4],
+        [3, 1, 2],
+        [7, 7, 7],
+        [1, 2, 3, 4, 5, 6],
+        [6, 5, 4, 3, 2, 1],
+        [1, 100, 2, 99, 3, 98],
+        [10, 10, 10, 1, 1, 1],
+        [1, 1, 1, 100, 100, 100],
+        [1000000000, 1000000000,
+            1000000000],
+        [1, 1, 1000000000],
+        [1000000000, 1, 1000000000,
+            1, 1000000000, 1],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [9, 8, 7, 6, 5, 4, 3, 2, 1],
+        [5, 5, 5, 5, 5, 5, 5, 5, 5],
+        [1, 2, 9, 1, 2, 9, 1, 2, 9],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9,
+            10, 11, 12],
+        [2, 2, 2, 2, 2, 9],
+        [1, 9, 9, 9, 9, 9],
+        [8, 1, 8, 1, 8, 1, 8, 1, 8],
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = median_sum_brute(c);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for a in 1..16 {
+        for g in 1..5 {
+            let mut nums: Vec[i64] = [];
+            for i in 0..3 * g {
+                nums.push((i * 29 + a * 17
+                    + g * 7) % 23 + 1);
+            }
+            big = fold(big, median_sum_brute(nums));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3627;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold(check, median_sum_brute(nums));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

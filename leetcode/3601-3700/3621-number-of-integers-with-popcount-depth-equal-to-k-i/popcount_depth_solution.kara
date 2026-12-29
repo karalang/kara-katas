@@ -1,0 +1,248 @@
+// LeetCode #3621: Number of Integers
+// With Popcount-Depth Equal to K I --
+// the Solution template's arm, by
+// digit DP over the binary expansion
+// of n. Count the integers in [1, n]
+// whose popcount-depth -- steps of
+// repeatedly replacing x by
+// popcount(x) until reaching 1 -- is
+// exactly k.
+//
+// sol_dfs(pos, ones, tight) counts
+// the completions of the pos bit
+// positions still to choose, given
+// ones set bits already chosen and
+// whether the prefix so far equals
+// n's prefix (tight). A tight step
+// may put at most n's own bit; a
+// loose step may put 0 or 1. At pos =
+// 0 the number is complete: it counts
+// exactly when ones >= 1 (excluding x
+// = 0, which the range [1, n] omits)
+// and depth(ones) = k - 1, because
+// for x > 1, depth(x) = 1 +
+// depth(popcount(x)). Loose states
+// are memoized in a flat table
+// indexed pos * 65 + ones, so each
+// (pos, ones) pair is solved once.
+// The same two corrections as the
+// star arm apply: k = 0 answers 1
+// (only x = 1), and for k = 1 the DP
+// counts x = 1 among the popcount-1
+// numbers, so 1 is subtracted.
+// Degenerate inputs -- n < 1 or k < 0
+// -- answer 0. O(bits^2) states,
+// O(bits) recursion depth; the price
+// against the star arm is exploring
+// every popcount state instead of
+// only the target popcounts, and
+// recursion where the star arm walks
+// bits iteratively.
+//
+// Idiomatic probing: a bool tight
+// parameter, let limit = if tight {
+// ... } else { 1 }, a mut ref
+// Vec[i64] memo table threaded
+// through the recursion, and
+// c.count_ones() all checked and ran
+// as written. No gaps
+// (classification: none in this arm).
+//
+
+fn sol_depth_small(c0: i64) -> i64 {
+    let mut c = c0;
+    let mut d: i64 = 0;
+    while c != 1 {
+        c = c.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn sol_dfs(n: i64, k: i64, pos: i64,
+        ones: i64, tight: bool,
+        memo: mut ref Vec[i64]) -> i64 {
+    if pos == 0 {
+        if ones == 0 {
+            return 0;
+        }
+        if sol_depth_small(ones) == k - 1 {
+            return 1;
+        }
+        return 0;
+    }
+    if not tight
+            and memo[pos * 65 + ones] >= 0 {
+        return memo[pos * 65 + ones];
+    }
+    let limit = if tight {
+        (n >> (pos - 1)) & 1
+    } else {
+        1
+    };
+    let mut total: i64 = 0;
+    for b in 0..limit + 1 {
+        total += sol_dfs(n, k, pos - 1,
+            ones + b, tight and b == limit,
+            mut memo);
+    }
+    if not tight {
+        memo[pos * 65 + ones] = total;
+    }
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn popcount_depth(n: i64, k: i64) -> i64 {
+        if n < 1 or k < 0 {
+            return 0;
+        }
+        if k == 0 {
+            return 1;
+        }
+        let mut bits: i64 = 0;
+        let mut t = n;
+        while t > 0 {
+            bits += 1;
+            t = t >> 1;
+        }
+        let mut memo: Vec[i64] =
+            Vec.filled((bits + 1) * 65, -1);
+        let mut ans = sol_dfs(n, k, bits, 0,
+            true, mut memo);
+        if k == 1 {
+            ans -= 1;
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README: (4, 1)
+// answering 2 (2 and 4) and (7, 2)
+// answering 3 (3, 5 and 6). Then
+// extras: n = 1 at k = 0, 1 and 5
+// (only 1 has depth 0); (2, 1) and
+// (3, 2); (4, 2), where only 3
+// qualifies; (7, 3), where only 7
+// qualifies, and (7, 1); (8, 1), the
+// powers 2, 4, 8; (15, 2) and (15,
+// 3); (16, 1); (31, 3) and (31, 4),
+// the latter 0 because depth 4 first
+// occurs at 127; (127, 4), (128, 4)
+// and (255, 4); (100, 2), (100, 3),
+// (1000, 3) and (1000, 4); (100000,
+// 3) and (100000, 4); and the
+// degenerate inputs -- n = 0, n
+// negative, k negative, and k = 6,
+// past every attainable depth -- all
+// answering 0. Answers are printed
+// space-separated on the first line:
+// 2 3 1 0 0 1 1 1 1 2 3 7 4 4 11 0 1
+// 1 8 47 46 586 113 52330 25499 0 0 0
+// 0. The structured cases stay at n
+// <= 100000 so the brute arm, which
+// iterates every x in [1, n],
+// finishes the shared harness; the
+// 10^15 ceiling is covered by the
+// differential's constraint-scale
+// properties and by the bench. Then a
+// big case folding 100 constructed
+// cases (i in 0..100: n = 3000 + 271
+// * i, so n runs to 32829, and k = i
+// % 6, cycling through every k in the
+// constraint range). And 1000 random
+// cases from the LCG (seed 3621): n
+// uniform in 1..5000 and k uniform in
+// 0..5, so depth 4 occurs (it first
+// appears at n = 127) and k = 5
+// always answers 0. Every checksum
+// folds an answer as check = (check *
+// 131 + ans) % 1000000007, with a
+// negative remainder folded back by
+// adding the modulus (answers here
+// are never negative, so the fold is
+// belt and braces).
+//
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    let mut v = (check * 131 + ans)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64) {
+    let n = 1 + next_random(mut seed) % 5000;
+    let k = next_random(mut seed) % 6;
+    (n, k)
+}
+
+fn main() {
+    let cases: Vec[(i64, i64)] = [
+        (4, 1),
+        (7, 2),
+        (1, 0),
+        (1, 1),
+        (1, 5),
+        (2, 1),
+        (3, 2),
+        (4, 2),
+        (7, 3),
+        (7, 1),
+        (8, 1),
+        (15, 2),
+        (15, 3),
+        (16, 1),
+        (31, 3),
+        (31, 4),
+        (127, 4),
+        (128, 4),
+        (255, 4),
+        (100, 2),
+        (100, 3),
+        (1000, 3),
+        (1000, 4),
+        (100000, 3),
+        (100000, 4),
+        (0, 1),
+        (-5, 1),
+        (10, -1),
+        (10, 6),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = Solution.popcount_depth(c.0, c.1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for i in 0..100 {
+        let n = 3000 + i * 271;
+        let k = i % 6;
+        big = fold(big, Solution.popcount_depth(n, k));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3621;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check, Solution.popcount_depth(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

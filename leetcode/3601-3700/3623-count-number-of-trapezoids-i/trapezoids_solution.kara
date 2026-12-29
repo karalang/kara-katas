@@ -1,0 +1,223 @@
+// LeetCode #3623: Count Number
+// of Trapezoids I -- the Solution
+// template's arm, by sorting.
+// A horizontal trapezoid's four
+// points split into two pairs on
+// two distinct horizontal lines,
+// so a level holding c points
+// offers C(c, 2) horizontal
+// sides and the answer is the
+// sum, over unordered pairs of
+// levels, of the product of
+// their side counts, modulo
+// 10^9 + 7.
+//
+// Instead of a hash map, collect
+// every y, sort the copy, and
+// read the level sizes off as
+// run lengths. The level-pair
+// sum is then closed by the
+// square-of-sum identity: with
+// S the sum of the side counts
+// and Q the sum of their
+// squares, the answer is
+// (S * S - Q) / 2, the diagonal
+// terms S * S counts being
+// exactly Q. Everything is kept
+// modulo 10^9 + 7 and the
+// division by 2 is a multiply by
+// 500000004, the inverse of 2
+// modulo the prime 10^9 + 7, so
+// no intermediate exceeds about
+// (10^9 + 7)^2 in i64. Sorting
+// is the price: O(n log n) time
+// and O(n) space, against the
+// star arm's expected-linear
+// Map, but the order is fully
+// deterministic. A point row
+// that is not exactly [x, y]
+// answers 0, as in every arm.
+// Idiomatic probing: ys.sort()
+// on a Vec[i64] and run-length
+// scanning by index checked and
+// ran as written. No gaps
+// (classification: none in this
+// arm).
+
+struct Solution {}
+
+impl Solution {
+    fn trapezoids(points: ref Vec[Vec[i64]])
+            -> i64 {
+        let mut ys: Vec[i64] = [];
+        for p in points.iter() {
+            if p.len() != 2 {
+                return 0;
+            }
+            ys.push(p[1]);
+        }
+        ys.sort();
+        let mut sum: i64 = 0;
+        let mut squares: i64 = 0;
+        let mut i: i64 = 0;
+        while i < ys.len() {
+            let mut j = i + 1;
+            while j < ys.len()
+                    and ys[j] == ys[i] {
+                j += 1;
+            }
+            let c = j - i;
+            let pairs = (c * (c - 1) / 2)
+                % 1000000007;
+            sum = (sum + pairs) % 1000000007;
+            squares = (squares
+                + pairs * pairs) % 1000000007;
+            i = j;
+        }
+        let diff = (sum * sum - squares
+            + 1000000007) % 1000000007;
+        diff * 500000004 % 1000000007
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README:
+// [[1,0],[2,0],[3,0],[2,2],[3,2]]
+// answering 3 (three sides on
+// y = 0, one on y = 2) and
+// [[0,0],[1,0],[0,1],[2,1]]
+// answering 1. Then extras: no
+// points; three points; four on
+// one level; four on distinct
+// levels; a 2+1+1 split (one
+// horizontal side, not a pair);
+// a 3+1 split; a unit square;
+// 3+3, 4+2, 2+2+2 and 3+2+2
+// level splits; corners at the
+// +/-10^8 coordinate ceiling; a
+// parallelogram with horizontal
+// top and bottom; a malformed
+// one-coordinate row answering 0;
+// 5+5 (10 sides each way, 100);
+// one pair among singletons; and
+// a 3+2 split at negative and
+// positive levels. Answers are
+// printed space-separated on the
+// first line: 3 1 0 0 0 0 0 0 1 9
+// 6 3 7 1 1 0 100 0 3. Then a big
+// case folding the answer for
+// every (levels, per level) with
+// levels in 1..10 and per level
+// in 1..6 (60 grids, point (j, i)
+// for j below per level and i
+// below levels). And 1000 random
+// cases from the LCG (seed 3623):
+// n uniform in 4..12, points
+// drawn without replacement from
+// the 5x4 cell grid x in -2..2,
+// y in -1..2 (cell = draw % 20,
+// retrying used cells), so level
+// collisions and trapezoids both
+// recur. Every checksum folds an
+// answer as check = (check * 131
+// + got) % 1000000007, folding a
+// negative residue back by adding
+// the modulus.
+
+fn fold(check: i64, got: i64) -> i64 {
+    let mut v = (check * 131 + got)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 4 + next_random(mut seed) % 9;
+    let mut used: Vec[bool] =
+        Vec.filled(20, false);
+    let mut points: Vec[Vec[i64]] = [];
+    while points.len() < n {
+        let cell = next_random(mut seed) % 20;
+        if used[cell] {
+            continue;
+        }
+        used[cell] = true;
+        points.push([cell % 5 - 2,
+            cell / 5 - 1]);
+    }
+    points
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 0], [2, 0], [3, 0],
+            [2, 2], [3, 2]],
+        [[0, 0], [1, 0], [0, 1], [2, 1]],
+        [],
+        [[0, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [3, 0]],
+        [[0, 0], [0, 1], [0, 2], [0, 3]],
+        [[0, 0], [2, 0], [1, 1], [3, 2]],
+        [[0, 0], [1, 0], [2, 0], [0, 1]],
+        [[0, 0], [1, 0], [0, 1], [1, 1]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1]],
+        [[0, 0], [1, 0], [0, 1], [1, 1],
+            [0, 2], [1, 2]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [0, 2], [1, 2]],
+        [[-100000000, -100000000],
+            [100000000, -100000000],
+            [-100000000, 100000000],
+            [100000000, 100000000]],
+        [[0, 0], [3, 0], [1, 2], [4, 2]],
+        [[0, 0], [1, 0], [0, 1], [1]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [4, 0], [0, 1], [1, 1], [2, 1],
+            [3, 1], [4, 1]],
+        [[0, 0], [1, 0], [0, 1],
+            [0, 2], [0, 3]],
+        [[-5, -7], [-1, -7], [2, 9],
+            [6, 9], [6, -7]],
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = Solution.trapezoids(c);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for levels in 1..11 {
+        for per in 1..7 {
+            let mut points: Vec[Vec[i64]] = [];
+            for i in 0..levels {
+                for j in 0..per {
+                    points.push([j, i]);
+                }
+            }
+            big = fold(big, Solution.trapezoids(points));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3623;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let points = random_case(mut seed);
+        check = fold(check, Solution.trapezoids(points));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

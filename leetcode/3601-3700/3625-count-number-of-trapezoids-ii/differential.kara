@@ -1,0 +1,758 @@
+// LeetCode #3625: Count Number
+// of Trapezoids II --
+// differential. Copies of the
+// three arms (the shared
+// gcd_abs and choose2 helpers
+// included once) are checked
+// against an independent oracle
+// and a battery of properties.
+// The oracle shares no mechanism
+// with any arm: it enumerates
+// every quadruple of points,
+// builds the convex hull of the
+// four by monotonic chain
+// (popping collinear turns, so
+// 3 + 1 and four-collinear sets
+// have hull size below four, as
+// does a point inside a
+// triangle), and counts the
+// quadruple only when the hull
+// has four vertices and a pair
+// of opposite hull sides is
+// parallel -- no segment
+// grouping, no midpoint or
+// displacement correction, no
+// pairing test. Cases are 1000
+// random cases from the LCG
+// (seed 3625, the same
+// generation as the harness),
+// the 60 constructed big grids,
+// the structured harness cases,
+// exhaustive sweeps (every
+// subset of a 3x3 grid and of a
+// 4x2 grid, both dense in
+// collinear triples and
+// parallelograms), and
+// constraint-scale cases where
+// only the star and Solution
+// arms run against known values
+// (the brute arm and oracle
+// would test C(500, 4), about
+// 2.6 * 10^9, quadruples). The
+// checksum folds each oracle
+// answer as in the harness.
+
+fn gcd_abs(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    if x < 0 {
+        x = -x;
+    }
+    if y < 0 {
+        y = -y;
+    }
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+fn choose2(c: i64) -> i64 {
+    c * (c - 1) / 2
+}
+
+fn trapezoids_ii(points: ref Vec[Vec[i64]])
+        -> i64 {
+    for p in points.iter() {
+        if p.len() != 2 {
+            return 0;
+        }
+    }
+    let mut by_dir: Map[i64, i64] = Map.new();
+    let mut by_line: Map[i64, i64] = Map.new();
+    let mut by_mid: Map[i64, i64] = Map.new();
+    let mut by_mid_dir: Map[i64, i64] =
+        Map.new();
+    let n = points.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            let x1 = points[i][0];
+            let y1 = points[i][1];
+            let x2 = points[j][0];
+            let y2 = points[j][1];
+            let mut dx = x2 - x1;
+            let mut dy = y2 - y1;
+            if dx == 0 and dy == 0 {
+                return 0;
+            }
+            let g = gcd_abs(dx, dy);
+            dx /= g;
+            dy /= g;
+            if dx < 0 or (dx == 0 and dy < 0) {
+                dx = -dx;
+                dy = -dy;
+            }
+            let c = dy * x1 - dx * y1;
+            let dir_key = (dx + 2000) * 4001
+                + (dy + 2000);
+            let line_key = dir_key * 8000001
+                + (c + 4000000);
+            let mid_key = (x1 + x2 + 2000)
+                * 4001 + (y1 + y2 + 2000);
+            let mid_dir_key = mid_key
+                * 16008001 + dir_key;
+            by_dir[dir_key] =
+                by_dir.get(dir_key).unwrap_or(0)
+                + 1;
+            by_line[line_key] =
+                by_line.get(line_key)
+                    .unwrap_or(0) + 1;
+            by_mid[mid_key] =
+                by_mid.get(mid_key).unwrap_or(0)
+                + 1;
+            by_mid_dir[mid_dir_key] =
+                by_mid_dir.get(mid_dir_key)
+                    .unwrap_or(0) + 1;
+        }
+    }
+    let mut ans: i64 = 0;
+    for e in by_dir.iter() {
+        ans += choose2(e.1);
+    }
+    for e in by_line.iter() {
+        ans -= choose2(e.1);
+    }
+    for e in by_mid.iter() {
+        ans -= choose2(e.1);
+    }
+    for e in by_mid_dir.iter() {
+        ans += choose2(e.1);
+    }
+    ans
+}
+
+fn run_pairs(keys: ref Vec[i64]) -> i64 {
+    let mut sorted = keys.clone();
+    sorted.sort();
+    let mut total: i64 = 0;
+    let mut i: i64 = 0;
+    while i < sorted.len() {
+        let mut j = i + 1;
+        while j < sorted.len()
+                and sorted[j] == sorted[i] {
+            j += 1;
+        }
+        total += choose2(j - i);
+        i = j;
+    }
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn trapezoids_ii(points: ref Vec[Vec[i64]])
+            -> i64 {
+        for p in points.iter() {
+            if p.len() != 2 {
+                return 0;
+            }
+        }
+        let mut dir_keys: Vec[i64] = [];
+        let mut line_keys: Vec[i64] = [];
+        let mut vec_keys: Vec[i64] = [];
+        let mut vec_line_keys: Vec[i64] = [];
+        let n = points.len();
+        for i in 0..n {
+            for j in i + 1..n {
+                let x1 = points[i][0];
+                let y1 = points[i][1];
+                let x2 = points[j][0];
+                let y2 = points[j][1];
+                let mut vx = x2 - x1;
+                let mut vy = y2 - y1;
+                if vx == 0 and vy == 0 {
+                    return 0;
+                }
+                if vx < 0
+                        or (vx == 0 and vy < 0) {
+                    vx = -vx;
+                    vy = -vy;
+                }
+                let g = gcd_abs(vx, vy);
+                let dx = vx / g;
+                let dy = vy / g;
+                let c = dy * x1 - dx * y1;
+                let dir_key = (dx + 2000)
+                    * 4001 + (dy + 2000);
+                dir_keys.push(dir_key);
+                line_keys.push(dir_key
+                    * 8000001 + (c + 4000000));
+                let vec_key = vx * 4001
+                    + (vy + 2000);
+                vec_keys.push(vec_key);
+                vec_line_keys.push(vec_key
+                    * 8000001 + (c + 4000000));
+            }
+        }
+        let parallel_pairs =
+            run_pairs(dir_keys)
+            - run_pairs(line_keys);
+        let equal_pairs =
+            run_pairs(vec_keys)
+            - run_pairs(vec_line_keys);
+        parallel_pairs - equal_pairs / 2
+    }
+}
+
+fn cross3(ax: i64, ay: i64,
+        bx: i64, by: i64,
+        cx: i64, cy: i64) -> i64 {
+    (bx - ax) * (cy - ay)
+        - (by - ay) * (cx - ax)
+}
+
+fn parallel_pair(ax: i64, ay: i64,
+        bx: i64, by: i64,
+        cx: i64, cy: i64,
+        dx: i64, dy: i64) -> bool {
+    (bx - ax) * (dy - cy)
+        == (by - ay) * (dx - cx)
+}
+
+fn trapezoids_ii_brute(
+        points: ref Vec[Vec[i64]]) -> i64 {
+    for p in points.iter() {
+        if p.len() != 2 {
+            return 0;
+        }
+    }
+    let n = points.len();
+    let mut ans: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                for l in k + 1..n {
+                    let ax = points[i][0];
+                    let ay = points[i][1];
+                    let bx = points[j][0];
+                    let by = points[j][1];
+                    let cx = points[k][0];
+                    let cy = points[k][1];
+                    let dx = points[l][0];
+                    let dy = points[l][1];
+                    if cross3(ax, ay, bx, by,
+                                cx, cy) != 0
+                            and cross3(ax, ay,
+                                bx, by, dx, dy)
+                                != 0
+                            and cross3(ax, ay,
+                                cx, cy, dx, dy)
+                                != 0
+                            and cross3(bx, by,
+                                cx, cy, dx, dy)
+                                != 0
+                            and (parallel_pair(
+                                ax, ay, bx, by,
+                                cx, cy, dx, dy)
+                            or parallel_pair(
+                                ax, ay, cx, cy,
+                                bx, by, dx, dy)
+                            or parallel_pair(
+                                ax, ay, dx, dy,
+                                bx, by, cx, cy)) {
+                        ans += 1;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    let mut v = (check * 131 + got)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 4 + next_random(mut seed) % 9;
+    let mut used: Vec[bool] =
+        Vec.filled(20, false);
+    let mut points: Vec[Vec[i64]] = [];
+    while points.len() < n {
+        let cell = next_random(mut seed) % 20;
+        if used[cell] {
+            continue;
+        }
+        used[cell] = true;
+        points.push([cell % 5 - 2,
+            cell / 5 - 1]);
+    }
+    points
+}
+
+fn hull_cross(xs: ref Vec[i64],
+        ys: ref Vec[i64],
+        a: i64, b: i64, c: i64) -> i64 {
+    (xs[b] - xs[a]) * (ys[c] - ys[a])
+        - (ys[b] - ys[a]) * (xs[c] - xs[a])
+}
+
+fn oracle_quad(ax: i64, ay: i64,
+        bx: i64, by: i64,
+        cx: i64, cy: i64,
+        dx: i64, dy: i64) -> bool {
+    let mut keys: Vec[i64] = [
+        (ax + 2000) * 4001 + (ay + 2000),
+        (bx + 2000) * 4001 + (by + 2000),
+        (cx + 2000) * 4001 + (cy + 2000),
+        (dx + 2000) * 4001 + (dy + 2000),
+    ];
+    keys.sort();
+    for t in 1..4 {
+        if keys[t] == keys[t - 1] {
+            return false;
+        }
+    }
+    let mut xs: Vec[i64] = [];
+    let mut ys: Vec[i64] = [];
+    for t in 0..4 {
+        xs.push(keys[t] / 4001 - 2000);
+        ys.push(keys[t] % 4001 - 2000);
+    }
+    let mut lower: Vec[i64] =
+        Vec.filled(4, 0);
+    let mut ln: i64 = 0;
+    for idx in 0..4 {
+        while ln >= 2
+                and hull_cross(xs, ys,
+                    lower[ln - 2],
+                    lower[ln - 1],
+                    idx) <= 0 {
+            ln -= 1;
+        }
+        lower[ln] = idx;
+        ln += 1;
+    }
+    let mut upper: Vec[i64] =
+        Vec.filled(4, 0);
+    let mut un: i64 = 0;
+    let mut r: i64 = 4;
+    while r > 0 {
+        r -= 1;
+        while un >= 2
+                and hull_cross(xs, ys,
+                    upper[un - 2],
+                    upper[un - 1],
+                    r) <= 0 {
+            un -= 1;
+        }
+        upper[un] = r;
+        un += 1;
+    }
+    let mut hx: Vec[i64] = [];
+    let mut hy: Vec[i64] = [];
+    for t in 0..ln - 1 {
+        hx.push(xs[lower[t]]);
+        hy.push(ys[lower[t]]);
+    }
+    for t in 0..un - 1 {
+        hx.push(xs[upper[t]]);
+        hy.push(ys[upper[t]]);
+    }
+    if hx.len() != 4 {
+        return false;
+    }
+    ((hx[1] - hx[0]) * (hy[3] - hy[2])
+            == (hy[1] - hy[0])
+                * (hx[3] - hx[2]))
+        or ((hx[2] - hx[1]) * (hy[0] - hy[3])
+            == (hy[2] - hy[1])
+                * (hx[0] - hx[3]))
+}
+
+fn oracle(points: ref Vec[Vec[i64]]) -> i64 {
+    for p in points.iter() {
+        if p.len() != 2 {
+            return 0;
+        }
+    }
+    let n = points.len();
+    let mut ans: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                for l in k + 1..n {
+                    if oracle_quad(
+                            points[i][0],
+                            points[i][1],
+                            points[j][0],
+                            points[j][1],
+                            points[k][0],
+                            points[k][1],
+                            points[l][0],
+                            points[l][1]) {
+                        ans += 1;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn valid_case(points: ref Vec[Vec[i64]])
+        -> bool {
+    for i in 0..points.len() {
+        if points[i].len() != 2
+                or points[i][0] < -1000
+                or points[i][0] > 1000
+                or points[i][1] < -1000
+                or points[i][1] > 1000 {
+            return false;
+        }
+        for j in i + 1..points.len() {
+            if points[i][0] == points[j][0]
+                    and points[i][1]
+                        == points[j][1] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn reversed(points: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = points.len();
+    while i > 0 {
+        i -= 1;
+        out.push(points[i].clone());
+    }
+    out
+}
+
+fn mapped(points: ref Vec[Vec[i64]],
+        ax: i64, bx: i64,
+        ay: i64, by: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for p in points.iter() {
+        out.push([ax * p[0] + bx,
+            ay * p[1] + by]);
+    }
+    out
+}
+
+fn sheared(points: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for p in points.iter() {
+        out.push([p[0] + p[1], p[1]]);
+    }
+    out
+}
+
+fn rotated(points: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for p in points.iter() {
+        out.push([-p[1], p[0]]);
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(points: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(points);
+    expect(trapezoids_ii(points) == want,
+        mut checks, mut failures);
+    expect(Solution.trapezoids_ii(points)
+        == want, mut checks,
+        mut failures);
+    expect(trapezoids_ii_brute(points)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(trapezoids_ii(
+        [[-3, 2], [3, 0], [2, 3],
+            [3, 2], [2, -3]]) == 2,
+        mut checks, mut failures);
+    expect(trapezoids_ii(
+        [[0, 0], [1, 0], [0, 1],
+            [2, 1]]) == 1,
+        mut checks, mut failures);
+    // P15: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[-3, 2], [3, 0], [2, 3],
+            [3, 2], [2, -3]],
+        [[0, 0], [1, 0], [0, 1], [2, 1]],
+        [],
+        [[0, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [3, 0]],
+        [[-2, 0], [-1, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [0, 1]],
+        [[0, 0], [1, 0], [0, 1], [1, 1]],
+        [[0, 0], [3, 0], [1, 2], [4, 2]],
+        [[0, 0], [4, 0], [1, 2], [3, 2]],
+        [[0, 0], [3, 0], [4, 2], [1, 3]],
+        [[0, 0], [6, 0], [0, 6], [2, 1]],
+        [[0, 0], [2, 2], [2, 0], [0, 2]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1],
+            [0, 2], [1, 2], [2, 2]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1]],
+        [[-1000, -1000], [1000, -1000],
+            [-1000, 1000], [1000, 1000]],
+        [[0, 0], [1, 0], [0, 1], [1]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1], [2, 1], [3, 1]],
+        [[-2, 0], [-1, 0], [1, 0], [2, 0],
+            [-1, 1], [1, 1]],
+        [[0, 0], [5, 0], [2, 3], [3, 3],
+            [2, 1]],
+        [[0, 0], [2, 0], [3, 1], [1, 1],
+            [0, 2], [2, 2]],
+    ];
+    for c in cases.iter() {
+        check_case(c, mut checks,
+            mut failures);
+    }
+    // P16: the 60 constructed big
+    // grids, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for levels in 1..11 {
+        for per in 1..7 {
+            let mut points: Vec[Vec[i64]] = [];
+            for i in 0..levels {
+                for j in 0..per {
+                    points.push([j, i]);
+                }
+            }
+            check_case(points, mut checks,
+                mut failures);
+            big_fold = fold(big_fold,
+                oracle(points));
+        }
+    }
+    expect(big_fold == 891629956,
+        mut checks, mut failures);
+    // P17: exhaustive -- every
+    // subset of the 3x3 grid, all
+    // three arms against the
+    // oracle.
+    for code in 0..512 {
+        let mut points: Vec[Vec[i64]] = [];
+        for cell in 0..9 {
+            if (code / (1 << cell)) % 2 == 1 {
+                points.push([cell % 3,
+                    cell / 3]);
+            }
+        }
+        let want = oracle(points);
+        expect(trapezoids_ii(points) == want
+            and Solution.trapezoids_ii(points)
+                == want
+            and trapezoids_ii_brute(points)
+                == want,
+            mut checks, mut failures);
+    }
+    // P18: exhaustive -- every
+    // subset of the 4x2 grid, all
+    // three arms against the
+    // oracle.
+    for code in 0..256 {
+        let mut points: Vec[Vec[i64]] = [];
+        for cell in 0..8 {
+            if (code / (1 << cell)) % 2 == 1 {
+                points.push([cell % 4,
+                    cell / 4]);
+            }
+        }
+        let want = oracle(points);
+        expect(trapezoids_ii(points) == want
+            and Solution.trapezoids_ii(points)
+                == want
+            and trapezoids_ii_brute(points)
+                == want,
+            mut checks, mut failures);
+    }
+    // P19: constraint scale, star
+    // and Solution arms against
+    // known values. The 25x20 grid
+    // (n = 500) answers 63639398;
+    // two rows of 250 answer
+    // 968765625; 500 collinear
+    // points answer 0.
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..20 {
+        for j in 0..25 {
+            grid.push([j, i]);
+        }
+    }
+    expect(trapezoids_ii(grid) == 63639398
+        and Solution.trapezoids_ii(grid)
+            == 63639398,
+        mut checks, mut failures);
+    let mut two_rows: Vec[Vec[i64]] = [];
+    for i in 0..2 {
+        for j in 0..250 {
+            two_rows.push([j, i]);
+        }
+    }
+    expect(trapezoids_ii(two_rows)
+            == 968765625
+        and Solution.trapezoids_ii(two_rows)
+            == 968765625,
+        mut checks, mut failures);
+    let mut collinear: Vec[Vec[i64]] = [];
+    for i in 0..500 {
+        collinear.push([i - 250, 0]);
+    }
+    expect(trapezoids_ii(collinear) == 0
+        and Solution.trapezoids_ii(collinear)
+            == 0,
+        mut checks, mut failures);
+    let mut seed = 3625;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut above_one: i64 = 0;
+    for _case in 0..1000 {
+        let points = random_case(mut seed);
+        let want = oracle(points);
+        let star = trapezoids_ii(points);
+        let sol = Solution.trapezoids_ii(points);
+        let brute = trapezoids_ii_brute(points);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        if star > 1 {
+            above_one += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is between 0
+        // and C(n, 4).
+        let n = points.len();
+        let mut bound: i64 = 0;
+        if n >= 4 {
+            bound = n * (n - 1) * (n - 2)
+                * (n - 3) / 24;
+        }
+        expect(star >= 0 and star <= bound,
+            mut checks, mut failures);
+        // P7: reversing the point
+        // order changes nothing.
+        expect(trapezoids_ii(reversed(points))
+            == star, mut checks,
+            mut failures);
+        // P8: translating every point
+        // by (7, -3) changes nothing.
+        expect(trapezoids_ii(
+                mapped(points, 1, 7, 1, -3))
+            == star, mut checks,
+            mut failures);
+        // P9: reflecting x changes
+        // nothing.
+        expect(trapezoids_ii(
+                mapped(points, -1, 0, 1, 0))
+            == star, mut checks,
+            mut failures);
+        // P10: scaling y by 3, an
+        // affine map, preserves
+        // parallelism and convexity.
+        expect(trapezoids_ii(
+                mapped(points, 1, 0, 3, 0))
+            == star, mut checks,
+            mut failures);
+        // P11: shearing x by y is
+        // affine; nothing changes.
+        expect(trapezoids_ii(sheared(points))
+            == star, mut checks,
+            mut failures);
+        // P12: rotating 90 degrees
+        // changes nothing.
+        expect(trapezoids_ii(rotated(points))
+            == star, mut checks,
+            mut failures);
+        // P13: the generated case is
+        // in the valid domain.
+        expect(valid_case(points),
+            mut checks, mut failures);
+        // P14: the star arm is
+        // deterministic.
+        expect(trapezoids_ii(points) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P20: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 781985331,
+        mut checks, mut failures);
+    // P21: zero, positive and
+    // above-one answers all
+    // actually occur among the
+    // random cases.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    expect(above_one > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

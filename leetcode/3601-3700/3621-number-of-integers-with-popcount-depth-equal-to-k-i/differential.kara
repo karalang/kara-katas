@@ -1,0 +1,574 @@
+// LeetCode #3621: Number of Integers
+// With Popcount-Depth Equal to K I --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it runs an
+// iterative tight/loose automaton
+// over the bits of n, keeping
+// loose[ones], the count of prefixes
+// already below n with each popcount,
+// and the popcount of the one tight
+// prefix that still equals n; each
+// bit shifts the loose counts by 0 or
+// 1 and, when n has a set bit, drops
+// the tight prefix's 0-branch into
+// loose. At the end loose[c], plus 1
+// for n itself when popcount(n) = c,
+// is the count of numbers in [1, n]
+// with popcount c -- no binomial
+// table, no recursion or memo, and
+// not the brute arm's per-x
+// iteration. Cases are 1000 random
+// cases from the LCG (seed 3621, the
+// same generation as the harness),
+// the 100 constructed big cases, the
+// structured harness cases, an
+// exhaustive sweep of n in 1..200 at
+// every k in 0..5, and constraint-
+// scale cases at n = 10^15 and near
+// 2^50 where only the star arm, the
+// Solution arm and the oracle run
+// (the brute arm would iterate 10^15
+// values). The checksum folds each
+// oracle answer as in the harness.
+//
+
+fn star_depth_small(c0: i64) -> i64 {
+    let mut c = c0;
+    let mut d: i64 = 0;
+    while c != 1 {
+        c = c.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn popcount_depth(n: i64, k: i64) -> i64 {
+    if n < 1 or k < 0 {
+        return 0;
+    }
+    if k == 0 {
+        return 1;
+    }
+    let mut bits: i64 = 0;
+    let mut t = n;
+    while t > 0 {
+        bits += 1;
+        t = t >> 1;
+    }
+    let w = bits + 1;
+    let mut comb: Vec[i64] =
+        Vec.filled(w * w, 0);
+    for i in 0..w {
+        comb[i * w] = 1;
+        comb[i * w + i] = 1;
+        for j in 1..i {
+            comb[i * w + j] =
+                comb[(i - 1) * w + j - 1]
+                + comb[(i - 1) * w + j];
+        }
+    }
+    let mut ans: i64 = 0;
+    for c in 1..w {
+        if star_depth_small(c) != k - 1 {
+            continue;
+        }
+        let mut ones: i64 = 0;
+        let mut pos = bits;
+        while pos > 0 {
+            pos -= 1;
+            if (n >> pos) & 1 == 1 {
+                let need = c - ones;
+                if need >= 0 and need <= pos {
+                    ans += comb[pos * w + need];
+                }
+                ones += 1;
+                if ones > c {
+                    break;
+                }
+            }
+        }
+        if ones == c {
+            ans += 1;
+        }
+    }
+    if k == 1 {
+        ans -= 1;
+    }
+    ans
+}
+
+fn sol_depth_small(c0: i64) -> i64 {
+    let mut c = c0;
+    let mut d: i64 = 0;
+    while c != 1 {
+        c = c.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn sol_dfs(n: i64, k: i64, pos: i64,
+        ones: i64, tight: bool,
+        memo: mut ref Vec[i64]) -> i64 {
+    if pos == 0 {
+        if ones == 0 {
+            return 0;
+        }
+        if sol_depth_small(ones) == k - 1 {
+            return 1;
+        }
+        return 0;
+    }
+    if not tight
+            and memo[pos * 65 + ones] >= 0 {
+        return memo[pos * 65 + ones];
+    }
+    let limit = if tight {
+        (n >> (pos - 1)) & 1
+    } else {
+        1
+    };
+    let mut total: i64 = 0;
+    for b in 0..limit + 1 {
+        total += sol_dfs(n, k, pos - 1,
+            ones + b, tight and b == limit,
+            mut memo);
+    }
+    if not tight {
+        memo[pos * 65 + ones] = total;
+    }
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn popcount_depth(n: i64, k: i64) -> i64 {
+        if n < 1 or k < 0 {
+            return 0;
+        }
+        if k == 0 {
+            return 1;
+        }
+        let mut bits: i64 = 0;
+        let mut t = n;
+        while t > 0 {
+            bits += 1;
+            t = t >> 1;
+        }
+        let mut memo: Vec[i64] =
+            Vec.filled((bits + 1) * 65, -1);
+        let mut ans = sol_dfs(n, k, bits, 0,
+            true, mut memo);
+        if k == 1 {
+            ans -= 1;
+        }
+        ans
+    }
+}
+
+fn brute_depth(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut d: i64 = 0;
+    while x != 1 {
+        x = x.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn popcount_depth_brute(n: i64, k: i64)
+        -> i64 {
+    if n < 1 or k < 0 {
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for x in 1..=n {
+        if brute_depth(x) == k {
+            ans += 1;
+        }
+    }
+    ans
+}
+
+fn oracle_depth_small(c0: i64) -> i64 {
+    let mut c = c0;
+    let mut d: i64 = 0;
+    while c != 1 {
+        c = c.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn oracle(n: i64, k: i64) -> i64 {
+    if n < 1 or k < 0 {
+        return 0;
+    }
+    if k == 0 {
+        return 1;
+    }
+    let mut bits: i64 = 0;
+    let mut t = n;
+    while t > 0 {
+        bits += 1;
+        t = t >> 1;
+    }
+    let mut loose: Vec[i64] =
+        Vec.filled(bits + 1, 0);
+    let mut tight_ones: i64 = 0;
+    let mut pos = bits;
+    while pos > 0 {
+        pos -= 1;
+        let mut next_loose: Vec[i64] =
+            Vec.filled(bits + 1, 0);
+        for ones in 0..bits + 1 {
+            if loose[ones] != 0 {
+                next_loose[ones] += loose[ones];
+                if ones + 1 <= bits {
+                    next_loose[ones + 1] +=
+                        loose[ones];
+                }
+            }
+        }
+        if (n >> pos) & 1 == 1 {
+            next_loose[tight_ones] += 1;
+            tight_ones += 1;
+        }
+        loose = next_loose;
+    }
+    let mut ans: i64 = 0;
+    for c in 1..bits + 1 {
+        if oracle_depth_small(c) == k - 1 {
+            ans += loose[c];
+            if tight_ones == c {
+                ans += 1;
+            }
+        }
+    }
+    if k == 1 {
+        ans -= 1;
+    }
+    ans
+}
+
+fn literal_depth(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut d: i64 = 0;
+    while x != 1 {
+        x = x.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    let mut v = (check * 131 + ans)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64) {
+    let n = 1 + next_random(mut seed) % 5000;
+    let k = next_random(mut seed) % 6;
+    (n, k)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64, k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, k);
+    expect(popcount_depth(n, k) == want,
+        mut checks, mut failures);
+    expect(Solution.popcount_depth(n, k)
+        == want, mut checks,
+        mut failures);
+    expect(popcount_depth_brute(n, k)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(popcount_depth(4, 1) == 2,
+        mut checks, mut failures);
+    expect(popcount_depth(7, 2) == 3,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[(i64, i64)] = [
+        (4, 1),
+        (7, 2),
+        (1, 0),
+        (1, 1),
+        (1, 5),
+        (2, 1),
+        (3, 2),
+        (4, 2),
+        (7, 3),
+        (7, 1),
+        (8, 1),
+        (15, 2),
+        (15, 3),
+        (16, 1),
+        (31, 3),
+        (31, 4),
+        (127, 4),
+        (128, 4),
+        (255, 4),
+        (100, 2),
+        (100, 3),
+        (1000, 3),
+        (1000, 4),
+        (100000, 3),
+        (100000, 4),
+        (0, 1),
+        (-5, 1),
+        (10, -1),
+        (10, 6),
+    ];
+    for c in cases.iter() {
+        check_case(c.0, c.1,
+            mut checks, mut failures);
+    }
+    // P17: the 100 constructed big
+    // cases, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for i in 0..100 {
+        let n = 3000 + i * 271;
+        let k = i % 6;
+        check_case(n, k,
+            mut checks, mut failures);
+        big_fold = fold(big_fold, oracle(n, k));
+    }
+    expect(big_fold == 960064260,
+        mut checks, mut failures);
+    // P18: exhaustive -- every n in
+    // 1..200 at every k in 0..5,
+    // all three arms against the
+    // oracle.
+    for n in 1..201 {
+        for k in 0..6 {
+            let want = oracle(n, k);
+            expect(popcount_depth(n, k)
+                    == want
+                and Solution.popcount_depth(
+                    n, k) == want
+                and popcount_depth_brute(
+                    n, k) == want,
+                mut checks, mut failures);
+        }
+    }
+    // P19: constraint scale -- n at
+    // and near the 10^15 ceiling
+    // and 2^50, every k in 0..5,
+    // star and Solution arms
+    // against the oracle (the brute
+    // arm cannot iterate 10^15
+    // values).
+    let big_ns: Vec[i64] = [
+        1000000000000000,
+        999999999999999,
+        562949953421312,
+        1125899906842623,
+        999999999999989,
+    ];
+    for n in big_ns.iter() {
+        for k in 0..6 {
+            let want = oracle(*n, k);
+            expect(popcount_depth(*n, k)
+                    == want
+                and Solution.popcount_depth(
+                    *n, k) == want,
+                mut checks, mut failures);
+        }
+    }
+    // P20: known values at the
+    // ceiling: only 1 has depth 0,
+    // the depth-1 numbers up to
+    // 10^15 are 2^1..2^49, depth 5
+    // never occurs, and up to
+    // 2^50 - 1 the depth-1 count is
+    // again 49.
+    expect(popcount_depth(
+            1000000000000000, 0) == 1,
+        mut checks, mut failures);
+    expect(popcount_depth(
+            1000000000000000, 1) == 49,
+        mut checks, mut failures);
+    expect(popcount_depth(
+            1000000000000000, 5) == 0,
+        mut checks, mut failures);
+    expect(popcount_depth(
+            1125899906842623, 1) == 49,
+        mut checks, mut failures);
+    // P21: the depths partition
+    // [1, 10^15]: the answers over
+    // k in 0..5 sum to 10^15.
+    let mut partition: i64 = 0;
+    for k in 0..6 {
+        partition += popcount_depth(
+            1000000000000000, k);
+    }
+    expect(partition == 1000000000000000,
+        mut checks, mut failures);
+    let mut seed = 3621;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut k_seen: Vec[i64] =
+        Vec.filled(6, 0);
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let n = c.0;
+        let k = c.1;
+        k_seen[k] += 1;
+        let want = oracle(n, k);
+        let star = popcount_depth(n, k);
+        let sol = Solution.popcount_depth(
+            n, k);
+        let brute = popcount_depth_brute(
+            n, k);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol
+            and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is between 0
+        // and n.
+        expect(star >= 0 and star <= n,
+            mut checks, mut failures);
+        // P7: the depths partition
+        // [1, n]: answers over k in
+        // 0..5 sum to n.
+        let mut total: i64 = 0;
+        for kk in 0..6 {
+            total += popcount_depth(n, kk);
+        }
+        expect(total == n,
+            mut checks, mut failures);
+        // P8: widening n by one adds
+        // at most the new number.
+        let grown = popcount_depth(n + 1, k);
+        expect(grown >= star
+            and grown <= star + 1,
+            mut checks, mut failures);
+        // P9: the increment happens
+        // exactly when depth(n + 1),
+        // computed literally, is k.
+        expect((grown == star + 1)
+            == (literal_depth(n + 1) == k),
+            mut checks, mut failures);
+        // P10: k = 0 counts only 1;
+        // k = 5 and k = 6 never occur.
+        expect(popcount_depth(n, 0) == 1
+            and popcount_depth(n, 5) == 0
+            and popcount_depth(n, 6) == 0,
+            mut checks, mut failures);
+        // P11: depth-1 numbers are the
+        // powers of two past 1: up to
+        // 2^m there are m of them, up
+        // to 2^m - 1 there are m - 1.
+        let m = 1 + n % 20;
+        expect(popcount_depth(1 << m, 1) == m
+            and popcount_depth(
+                (1 << m) - 1, 1) == m - 1,
+            mut checks, mut failures);
+        // P12: the depths partition
+        // [1, 2^m - 1] as well.
+        let mut total_m: i64 = 0;
+        for kk in 0..6 {
+            total_m += popcount_depth(
+                (1 << m) - 1, kk);
+        }
+        expect(total_m == (1 << m) - 1,
+            mut checks, mut failures);
+        // P13: 2^m itself has depth 1,
+        // so it raises the k = 1 count
+        // by exactly one over
+        // 2^m - 1, and the partition
+        // over [1, 2^m] sums to 2^m.
+        let mut total_pow: i64 = 0;
+        for kk in 0..6 {
+            total_pow += popcount_depth(
+                1 << m, kk);
+        }
+        expect(total_pow == 1 << m,
+            mut checks, mut failures);
+        // P14: the generated case is
+        // in the valid domain.
+        expect(n >= 1 and n <= 5000
+            and k >= 0 and k <= 5,
+            mut checks, mut failures);
+        // P15: the star arm is
+        // deterministic.
+        expect(popcount_depth(n, k) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P22: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 584820730,
+        mut checks, mut failures);
+    // P23: zero and positive answers
+    // both occur, and every k in
+    // 0..5 was generated.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    let mut all_k = true;
+    for kk in 0..6 {
+        if k_seen[kk] == 0 {
+            all_k = false;
+        }
+    }
+    expect(all_k, mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

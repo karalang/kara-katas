@@ -1,0 +1,196 @@
+// LeetCode #3628: Maximum Number of
+// Subsequences After One Inserting --
+// the brute arm: the literal
+// definition, with no gain formula.
+// Insert at most one uppercase letter
+// anywhere in s to maximize the number
+// of "LCT" subsequences.
+//
+// Every insertion is tried literally:
+// all 26 letters at each of the n + 1
+// positions, building the augmented
+// string each time. Inserting an
+// irrelevant letter such as 'A'
+// reproduces the count with no
+// insertion, so the maximum over
+// insertions is the at-most-one answer.
+// The subsequences of each augmented
+// string are counted by the literal
+// triple loop over index triples i < j
+// < k, counting a triple when its
+// characters are 'L', 'C', 'T' in that
+// order; the guards only skip triples
+// that cannot match. That is 26 * (n +
+// 1) augmented strings each costing
+// O(n^3) triple tests -- hopeless at
+// the n = 10^5 ceiling, which is the
+// point of the arm: it assumes no
+// invariant about which letters or
+// positions can help, so the
+// differential can check the cleverer
+// arms against it on small cases. The
+// count fits in i64 on the small cases
+// it runs. Idiomatic probing: a
+// Vec[char] alphabet literal iterated
+// by reference with *letter
+// dereferenced on push, and three
+// nested index loops over aug[i] all
+// checked and ran as written. No gaps
+// (classification: none in this arm).
+//
+
+fn lct_subsequences_brute(s: ref String)
+        -> i64 {
+    let mut cs: Vec[char] = [];
+    for c in s.chars() {
+        cs.push(c);
+    }
+    let alphabet: Vec[char] = [
+        'A', 'B', 'C', 'D', 'E', 'F', 'G',
+        'H', 'I', 'J', 'K', 'L', 'M', 'N',
+        'O', 'P', 'Q', 'R', 'S', 'T', 'U',
+        'V', 'W', 'X', 'Y', 'Z',
+    ];
+    let mut best: i64 = 0;
+    for pos in 0..cs.len() + 1 {
+        for letter in alphabet.iter() {
+            let mut aug: Vec[char] = [];
+            for i in 0..pos {
+                aug.push(cs[i]);
+            }
+            aug.push(*letter);
+            for i in pos..cs.len() {
+                aug.push(cs[i]);
+            }
+            let mut count: i64 = 0;
+            for i in 0..aug.len() {
+                if aug[i] == 'L' {
+                    for j in i + 1..aug.len() {
+                        if aug[j] == 'C' {
+                            for k in j + 1..aug.len() {
+                                if aug[k] == 'T' {
+                                    count += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if count > best {
+                best = count;
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness
+// ------------------------ The first
+// three cases are the examples in the
+// README: "LMCT" answering 2, "LCCT"
+// answering 4 and "L" answering 0. Then
+// extras: the empty string; a lone "C"
+// and a lone "T"; "CT" (insert an "L"
+// in front), "LC" (insert a "T" at the
+// end) and "LT" (insert a "C" in the
+// middle), each answering 1; "LCT"
+// itself; "LLCT" and "LCTT"; "LLLTTT",
+// where an inserted "C" between the
+// blocks makes 3 * 3 = 9; "CCC", which
+// no single insertion can complete;
+// "TLCT"; "TLC" and "CTL", each one
+// insertion away from a single
+// subsequence; "LLCCTT" (8 already
+// present, 4 more from any of the three
+// useful insertions); and "ABCLTXYZ",
+// where the irrelevant letters change
+// nothing. Answers are printed space-
+// separated on the first line: 2 4 0 0
+// 0 0 1 1 1 2 4 4 9 0 2 1 1 12 1. Then
+// a big case folding the answer for
+// every block string "L" * a + "C" * b
+// + "T" * c with a, b and c each in
+// 0..4 (125 strings). And 1000 random
+// cases from the LCG (seed 3628):
+// length uniform in 0..8, each
+// character drawn from the eight slots
+// "LLCCTTAM" (draw % 8), so "L", "C"
+// and "T" recur often and irrelevant
+// letters appear too. Answers can
+// exceed the checksum modulus, so every
+// checksum folds an answer as check =
+// (check * 131 + got % 1000000007) %
+// 1000000007, reducing got first.
+//
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let n = next_random(mut seed) % 9;
+    let alphabet: Vec[char] = [
+        'L', 'L', 'C', 'C', 'T', 'T', 'A', 'M',
+    ];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        let d = next_random(mut seed);
+        cs.push(alphabet[d % 8]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn block_string(a: i64, b: i64, c: i64)
+        -> String {
+    let mut cs: Vec[char] = [];
+    for _i in 0..a {
+        cs.push('L');
+    }
+    for _i in 0..b {
+        cs.push('C');
+    }
+    for _i in 0..c {
+        cs.push('T');
+    }
+    cs.iter().map(|x| *x).collect()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "LMCT", "LCCT", "L", "", "C", "T",
+        "CT", "LC", "LT", "LCT", "LLCT",
+        "LCTT", "LLLTTT", "CCC", "TLCT",
+        "TLC", "CTL", "LLCCTT", "ABCLTXYZ",
+    ];
+    let mut shown: Vec[String] = [];
+    for s in cases.iter() {
+        let ans = lct_subsequences_brute(s);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                let s = block_string(a, b, c);
+                big = fold(big, lct_subsequences_brute(s));
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3628;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        check = fold(check, lct_subsequences_brute(s));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

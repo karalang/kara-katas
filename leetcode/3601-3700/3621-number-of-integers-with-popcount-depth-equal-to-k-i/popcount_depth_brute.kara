@@ -1,0 +1,191 @@
+// LeetCode #3621: Number of Integers
+// With Popcount-Depth Equal to K I --
+// the brute arm: the statement
+// literally. Count the integers in
+// [1, n] whose popcount-depth --
+// steps of repeatedly replacing x by
+// popcount(x) until reaching 1 -- is
+// exactly k.
+//
+// Every x in [1, n] is visited in
+// turn and its depth computed by the
+// defining iteration, with no
+// reduction to popcounts, no
+// binomials and no DP state: x
+// becomes popcount(x) until it is 1,
+// counting the steps. That is O(n)
+// iterations of a few popcounts each,
+// which is exactly why it cannot run
+// at the 10^15 ceiling -- the shared
+// harness keeps n <= 100000 for this
+// arm, and the differential checks it
+// only where it can finish, against
+// the star and Solution arms at
+// constraint scale. The point of the
+// arm is that it assumes nothing: the
+// depth-4 first occurrence at 127,
+// the k = 1 correction for x = 1, and
+// the emptiness of k >= 5 all fall
+// out of the literal iteration rather
+// than being argued. Degenerate
+// inputs -- n < 1 or k < 0 -- answer
+// 0.
+//
+// Idiomatic probing: the inclusive
+// range 1..=n and x.count_ones() in
+// the defining loop checked and ran
+// as written. No gaps
+// (classification: none in this arm).
+//
+
+fn brute_depth(x0: i64) -> i64 {
+    let mut x = x0;
+    let mut d: i64 = 0;
+    while x != 1 {
+        x = x.count_ones();
+        d += 1;
+    }
+    d
+}
+
+fn popcount_depth_brute(n: i64, k: i64)
+        -> i64 {
+    if n < 1 or k < 0 {
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for x in 1..=n {
+        if brute_depth(x) == k {
+            ans += 1;
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README: (4, 1)
+// answering 2 (2 and 4) and (7, 2)
+// answering 3 (3, 5 and 6). Then
+// extras: n = 1 at k = 0, 1 and 5
+// (only 1 has depth 0); (2, 1) and
+// (3, 2); (4, 2), where only 3
+// qualifies; (7, 3), where only 7
+// qualifies, and (7, 1); (8, 1), the
+// powers 2, 4, 8; (15, 2) and (15,
+// 3); (16, 1); (31, 3) and (31, 4),
+// the latter 0 because depth 4 first
+// occurs at 127; (127, 4), (128, 4)
+// and (255, 4); (100, 2), (100, 3),
+// (1000, 3) and (1000, 4); (100000,
+// 3) and (100000, 4); and the
+// degenerate inputs -- n = 0, n
+// negative, k negative, and k = 6,
+// past every attainable depth -- all
+// answering 0. Answers are printed
+// space-separated on the first line:
+// 2 3 1 0 0 1 1 1 1 2 3 7 4 4 11 0 1
+// 1 8 47 46 586 113 52330 25499 0 0 0
+// 0. The structured cases stay at n
+// <= 100000 so the brute arm, which
+// iterates every x in [1, n],
+// finishes the shared harness; the
+// 10^15 ceiling is covered by the
+// differential's constraint-scale
+// properties and by the bench. Then a
+// big case folding 100 constructed
+// cases (i in 0..100: n = 3000 + 271
+// * i, so n runs to 32829, and k = i
+// % 6, cycling through every k in the
+// constraint range). And 1000 random
+// cases from the LCG (seed 3621): n
+// uniform in 1..5000 and k uniform in
+// 0..5, so depth 4 occurs (it first
+// appears at n = 127) and k = 5
+// always answers 0. Every checksum
+// folds an answer as check = (check *
+// 131 + ans) % 1000000007, with a
+// negative remainder folded back by
+// adding the modulus (answers here
+// are never negative, so the fold is
+// belt and braces).
+//
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    let mut v = (check * 131 + ans)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64) {
+    let n = 1 + next_random(mut seed) % 5000;
+    let k = next_random(mut seed) % 6;
+    (n, k)
+}
+
+fn main() {
+    let cases: Vec[(i64, i64)] = [
+        (4, 1),
+        (7, 2),
+        (1, 0),
+        (1, 1),
+        (1, 5),
+        (2, 1),
+        (3, 2),
+        (4, 2),
+        (7, 3),
+        (7, 1),
+        (8, 1),
+        (15, 2),
+        (15, 3),
+        (16, 1),
+        (31, 3),
+        (31, 4),
+        (127, 4),
+        (128, 4),
+        (255, 4),
+        (100, 2),
+        (100, 3),
+        (1000, 3),
+        (1000, 4),
+        (100000, 3),
+        (100000, 4),
+        (0, 1),
+        (-5, 1),
+        (10, -1),
+        (10, 6),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = popcount_depth_brute(c.0, c.1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for i in 0..100 {
+        let n = 3000 + i * 271;
+        let k = i % 6;
+        big = fold(big, popcount_depth_brute(n, k));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3621;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check, popcount_depth_brute(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

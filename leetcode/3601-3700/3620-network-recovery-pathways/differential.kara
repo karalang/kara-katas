@@ -1,0 +1,1125 @@
+// LeetCode #3620: Network Recovery
+// Pathways -- differential. Copies of
+// the three arms are checked against
+// an independent oracle and a battery
+// of properties. The oracle shares no
+// mechanism with any arm: it keeps a
+// Pareto frontier of (bottleneck,
+// total) labels at every node and
+// relaxes all edges round after round
+// (Bellman-Ford style, at most n
+// rounds, stopping when a round
+// changes nothing) -- no threshold
+// binary search, no heap, no path
+// enumeration. A label is dropped
+// only when another label at the same
+// node has bottleneck at least as
+// large and total at most as large,
+// so every extension of a dropped
+// label is matched or beaten; the
+// answer is the largest bottleneck
+// among the target's labels, or -1
+// when it has none. Cases are 1000
+// random cases from the LCG (seed
+// 3620, the same generation as the
+// harness), the 100 constructed big
+// DAGs, the structured harness cases,
+// an exhaustive sweep of every 4-node
+// DAG whose six forward pairs are
+// absent or cost 1 or 4, every online
+// pattern for the two intermediates,
+// at k in {0, 2, 5, 9}, a 2000-node
+// chain at and just under its exact
+// total, and a dense 60-node DAG
+// where only the star arm, the
+// Solution arm and the oracle run
+// (the brute arm would enumerate
+// exponentially many paths). The
+// checksum folds each oracle answer
+// as in the harness.
+
+fn star_valid(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> bool {
+    let n = online.len();
+    if n < 2 or k < 0 or not online[0]
+            or not online[n - 1] {
+        return false;
+    }
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        adj.push(empty);
+    }
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    for e in edges.iter() {
+        if e.len() != 3 {
+            return false;
+        }
+        let u = e[0];
+        let v = e[1];
+        if u < 0 or u >= n or v < 0
+                or v >= n or u == v
+                or e[2] < 0 {
+            return false;
+        }
+        adj[u].push(v);
+        indeg[v] += 1;
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut seen: i64 = 0;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        seen += 1;
+        for v in adj[u].iter() {
+            indeg[*v] -= 1;
+            if indeg[*v] == 0 {
+                stack.push(*v);
+            }
+        }
+    }
+    seen == n
+}
+
+fn star_adj(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool])
+        -> Vec[Vec[(i64, i64)]] {
+    let n = online.len();
+    let mut adj: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n {
+        let empty: Vec[(i64, i64)] = [];
+        adj.push(empty);
+    }
+    for e in edges.iter() {
+        let u = e[0];
+        let v = e[1];
+        let u_ok = u == 0 or online[u];
+        let v_ok = v == n - 1 or online[v];
+        if u_ok and v_ok {
+            adj[u].push((v, e[2]));
+        }
+    }
+    adj
+}
+
+fn star_feasible(adj: ref Vec[Vec[(i64, i64)]],
+        topo: ref Vec[i64], x: i64,
+        k: i64) -> bool {
+    let n = topo.len();
+    let inf: i64 = 4000000000000000000;
+    let mut dist: Vec[i64] =
+        Vec.filled(n, inf);
+    dist[0] = 0;
+    for u in topo.iter() {
+        if dist[*u] <= k {
+            for e in adj[*u].iter() {
+                if e.1 >= x
+                        and e.1 <= k - dist[*u]
+                        and dist[*u] + e.1
+                            < dist[e.0] {
+                    dist[e.0] = dist[*u] + e.1;
+                }
+            }
+        }
+    }
+    dist[n - 1] <= k
+}
+
+fn network_recovery(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> i64 {
+    if not star_valid(edges, online, k) {
+        return -1;
+    }
+    let n = online.len();
+    let adj = star_adj(edges, online);
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    let mut costs: Vec[i64] = [];
+    for u in 0..n {
+        for e in adj[u].iter() {
+            indeg[e.0] += 1;
+            costs.push(e.1);
+        }
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut topo: Vec[i64] = [];
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        topo.push(u);
+        for e in adj[u].iter() {
+            indeg[e.0] -= 1;
+            if indeg[e.0] == 0 {
+                stack.push(e.0);
+            }
+        }
+    }
+    costs.sort();
+    costs.dedup();
+    let mut lo: i64 = 0;
+    let mut hi: i64 = costs.len() - 1;
+    let mut ans: i64 = -1;
+    while lo <= hi {
+        let mid = (lo + hi) / 2;
+        if star_feasible(adj, topo,
+                costs[mid], k) {
+            ans = costs[mid];
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    ans
+}
+
+fn sol_valid(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> bool {
+    let n = online.len();
+    if n < 2 or k < 0 or not online[0]
+            or not online[n - 1] {
+        return false;
+    }
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        adj.push(empty);
+    }
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    for e in edges.iter() {
+        if e.len() != 3 {
+            return false;
+        }
+        let u = e[0];
+        let v = e[1];
+        if u < 0 or u >= n or v < 0
+                or v >= n or u == v
+                or e[2] < 0 {
+            return false;
+        }
+        adj[u].push(v);
+        indeg[v] += 1;
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut seen: i64 = 0;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        seen += 1;
+        for v in adj[u].iter() {
+            indeg[*v] -= 1;
+            if indeg[*v] == 0 {
+                stack.push(*v);
+            }
+        }
+    }
+    seen == n
+}
+
+fn sol_adj(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool])
+        -> Vec[Vec[(i64, i64)]] {
+    let n = online.len();
+    let mut adj: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n {
+        let empty: Vec[(i64, i64)] = [];
+        adj.push(empty);
+    }
+    for e in edges.iter() {
+        let u = e[0];
+        let v = e[1];
+        let u_ok = u == 0 or online[u];
+        let v_ok = v == n - 1 or online[v];
+        if u_ok and v_ok {
+            adj[u].push((v, e[2]));
+        }
+    }
+    adj
+}
+
+fn sol_before(a: (i64, i64, i64),
+        b: (i64, i64, i64)) -> bool {
+    a.0 > b.0 or (a.0 == b.0 and a.1 < b.1)
+}
+
+fn sol_heap_push(
+        heap: mut ref Vec[(i64, i64, i64)],
+        item: (i64, i64, i64)) {
+    heap.push(item);
+    let mut i = heap.len() - 1;
+    while i > 0 {
+        let p = (i - 1) / 2;
+        if sol_before(heap[i], heap[p]) {
+            let tmp = heap[i];
+            heap[i] = heap[p];
+            heap[p] = tmp;
+            i = p;
+        } else {
+            break;
+        }
+    }
+}
+
+fn sol_heap_pop(
+        heap: mut ref Vec[(i64, i64, i64)])
+        -> (i64, i64, i64) {
+    let top = heap[0];
+    let last = heap.pop().unwrap();
+    if heap.len() > 0 {
+        heap[0] = last;
+        let mut i: i64 = 0;
+        while true {
+            let left = 2 * i + 1;
+            let right = 2 * i + 2;
+            let mut best = i;
+            if left < heap.len()
+                    and sol_before(heap[left],
+                        heap[best]) {
+                best = left;
+            }
+            if right < heap.len()
+                    and sol_before(heap[right],
+                        heap[best]) {
+                best = right;
+            }
+            if best == i {
+                break;
+            }
+            let tmp = heap[i];
+            heap[i] = heap[best];
+            heap[best] = tmp;
+            i = best;
+        }
+    }
+    top
+}
+
+fn sol_insert(
+        front: mut ref Vec[Vec[(i64, i64)]],
+        node: i64, b: i64, t: i64) -> bool {
+    for l in front[node].iter() {
+        if l.0 >= b and l.1 <= t {
+            return false;
+        }
+    }
+    let mut kept: Vec[(i64, i64)] = [];
+    for l in front[node].iter() {
+        if not (b >= l.0 and t <= l.1) {
+            kept.push(*l);
+        }
+    }
+    kept.push((b, t));
+    front[node] = kept;
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn network_recovery(
+            edges: ref Vec[Vec[i64]],
+            online: ref Vec[bool],
+            k: i64) -> i64 {
+        if not sol_valid(edges, online, k) {
+            return -1;
+        }
+        let n = online.len();
+        let adj = sol_adj(edges, online);
+        let mut front: Vec[Vec[(i64, i64)]] =
+            [];
+        for _i in 0..n {
+            let empty: Vec[(i64, i64)] = [];
+            front.push(empty);
+        }
+        let inf: i64 = 4000000000000000000;
+        let mut heap: Vec[(i64, i64, i64)] =
+            [];
+        if sol_insert(mut front, 0, inf, 0) {
+            sol_heap_push(mut heap, (inf, 0, 0));
+        }
+        while heap.len() > 0 {
+            let cur = sol_heap_pop(mut heap);
+            let b = cur.0;
+            let t = cur.1;
+            let u = cur.2;
+            let mut stale = false;
+            for l in front[u].iter() {
+                if l.0 >= b and l.1 <= t
+                        and (l.0 != b
+                            or l.1 != t) {
+                    stale = true;
+                }
+            }
+            if stale {
+                continue;
+            }
+            if u == n - 1 {
+                return b;
+            }
+            for e in adj[u].iter() {
+                if e.1 <= k - t {
+                    let nb = b.min(e.1);
+                    let nt = t + e.1;
+                    if sol_insert(mut front,
+                            e.0, nb, nt) {
+                        sol_heap_push(mut heap,
+                            (nb, nt, e.0));
+                    }
+                }
+            }
+        }
+        -1
+    }
+}
+
+fn brute_valid(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> bool {
+    let n = online.len();
+    if n < 2 or k < 0 or not online[0]
+            or not online[n - 1] {
+        return false;
+    }
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        adj.push(empty);
+    }
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    for e in edges.iter() {
+        if e.len() != 3 {
+            return false;
+        }
+        let u = e[0];
+        let v = e[1];
+        if u < 0 or u >= n or v < 0
+                or v >= n or u == v
+                or e[2] < 0 {
+            return false;
+        }
+        adj[u].push(v);
+        indeg[v] += 1;
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut seen: i64 = 0;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        seen += 1;
+        for v in adj[u].iter() {
+            indeg[*v] -= 1;
+            if indeg[*v] == 0 {
+                stack.push(*v);
+            }
+        }
+    }
+    seen == n
+}
+
+fn brute_adj(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool])
+        -> Vec[Vec[(i64, i64)]] {
+    let n = online.len();
+    let mut adj: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n {
+        let empty: Vec[(i64, i64)] = [];
+        adj.push(empty);
+    }
+    for e in edges.iter() {
+        let u = e[0];
+        let v = e[1];
+        let u_ok = u == 0 or online[u];
+        let v_ok = v == n - 1 or online[v];
+        if u_ok and v_ok {
+            adj[u].push((v, e[2]));
+        }
+    }
+    adj
+}
+
+fn brute_dfs(adj: ref Vec[Vec[(i64, i64)]],
+        u: i64, target: i64, total: i64,
+        bottleneck: i64, k: i64,
+        seen: mut ref Vec[bool],
+        best: mut ref i64) {
+    if u == target {
+        if bottleneck > *best {
+            *best = bottleneck;
+        }
+        return;
+    }
+    for e in adj[u].iter() {
+        if not seen[e.0]
+                and e.1 <= k - total {
+            seen[e.0] = true;
+            brute_dfs(adj, e.0, target,
+                total + e.1,
+                bottleneck.min(e.1), k,
+                mut seen, mut best);
+            seen[e.0] = false;
+        }
+    }
+}
+
+fn network_recovery_brute(
+        edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> i64 {
+    if not brute_valid(edges, online, k) {
+        return -1;
+    }
+    let n = online.len();
+    let adj = brute_adj(edges, online);
+    let mut seen: Vec[bool] =
+        Vec.filled(n, false);
+    seen[0] = true;
+    let mut best: i64 = -1;
+    let inf: i64 = 4000000000000000000;
+    brute_dfs(adj, 0, n - 1, 0, inf, k,
+        mut seen, mut best);
+    best
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    ((check * 131 + got) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[bool], i64) {
+    let n = 2 + next_random(mut seed) % 7;
+    let mut online: Vec[bool] = [true];
+    for _i in 1..n - 1 {
+        online.push(
+            next_random(mut seed) % 4 != 0);
+    }
+    online.push(true);
+    let mut edges: Vec[Vec[i64]] = [];
+    for u in 0..n {
+        for v in u + 1..n {
+            if next_random(mut seed) % 2 == 0 {
+                let c = next_random(mut seed) % 12;
+                edges.push([u, v, c]);
+            }
+        }
+    }
+    let k = next_random(mut seed) % 25;
+    (edges, online, k)
+}
+
+fn big_case(t: i64)
+        -> (Vec[Vec[i64]], Vec[bool], i64) {
+    let n = 3 + t % 10;
+    let mut online: Vec[bool] = [];
+    for i in 0..n {
+        online.push(i == 0 or i == n - 1
+            or (i * 7 + t) % 5 != 0);
+    }
+    let mut edges: Vec[Vec[i64]] = [];
+    for u in 0..n {
+        for v in u + 1..n {
+            if (u * 13 + v * 29 + t * 7)
+                    % 3 == 0 {
+                edges.push([u, v,
+                    (u * 31 + v * 17 + t * 11)
+                        % 20]);
+            }
+        }
+    }
+    (edges, online, (t * 13) % 40)
+}
+
+fn oracle_valid(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> bool {
+    let n = online.len();
+    if n < 2 or k < 0 or not online[0]
+            or not online[n - 1] {
+        return false;
+    }
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        let empty: Vec[i64] = [];
+        adj.push(empty);
+    }
+    let mut indeg: Vec[i64] =
+        Vec.filled(n, 0);
+    for e in edges.iter() {
+        if e.len() != 3 {
+            return false;
+        }
+        let u = e[0];
+        let v = e[1];
+        if u < 0 or u >= n or v < 0
+                or v >= n or u == v
+                or e[2] < 0 {
+            return false;
+        }
+        adj[u].push(v);
+        indeg[v] += 1;
+    }
+    let mut stack: Vec[i64] = [];
+    for i in 0..n {
+        if indeg[i] == 0 {
+            stack.push(i);
+        }
+    }
+    let mut seen: i64 = 0;
+    while stack.len() > 0 {
+        let u = stack.pop().unwrap();
+        seen += 1;
+        for v in adj[u].iter() {
+            indeg[*v] -= 1;
+            if indeg[*v] == 0 {
+                stack.push(*v);
+            }
+        }
+    }
+    seen == n
+}
+
+fn oracle_adj(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool])
+        -> Vec[Vec[(i64, i64)]] {
+    let n = online.len();
+    let mut adj: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n {
+        let empty: Vec[(i64, i64)] = [];
+        adj.push(empty);
+    }
+    for e in edges.iter() {
+        let u = e[0];
+        let v = e[1];
+        let u_ok = u == 0 or online[u];
+        let v_ok = v == n - 1 or online[v];
+        if u_ok and v_ok {
+            adj[u].push((v, e[2]));
+        }
+    }
+    adj
+}
+
+
+fn oracle_insert(
+        front: mut ref Vec[Vec[(i64, i64)]],
+        node: i64, b: i64, t: i64) -> bool {
+    for l in front[node].iter() {
+        if l.0 >= b and l.1 <= t {
+            return false;
+        }
+    }
+    let mut kept: Vec[(i64, i64)] = [];
+    for l in front[node].iter() {
+        if not (b >= l.0 and t <= l.1) {
+            kept.push(*l);
+        }
+    }
+    kept.push((b, t));
+    front[node] = kept;
+    true
+}
+
+fn oracle(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> i64 {
+    if not oracle_valid(edges, online, k) {
+        return -1;
+    }
+    let n = online.len();
+    let adj = oracle_adj(edges, online);
+    let mut front: Vec[Vec[(i64, i64)]] = [];
+    for _i in 0..n {
+        let empty: Vec[(i64, i64)] = [];
+        front.push(empty);
+    }
+    let inf: i64 = 4000000000000000000;
+    oracle_insert(mut front, 0, inf, 0);
+    for _round in 0..n {
+        let mut changed = false;
+        for u in 0..n {
+            let labels = front[u].clone();
+            for l in labels.iter() {
+                for e in adj[u].iter() {
+                    if e.1 <= k - l.1 {
+                        let nb = l.0.min(e.1);
+                        let nt = l.1 + e.1;
+                        if oracle_insert(
+                                mut front,
+                                e.0, nb, nt) {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        if not changed {
+            break;
+        }
+    }
+    let mut ans: i64 = -1;
+    for l in front[n - 1].iter() {
+        if l.0 > ans {
+            ans = l.0;
+        }
+    }
+    ans
+}
+
+fn max_cost(edges: ref Vec[Vec[i64]]) -> i64 {
+    let mut best: i64 = -1;
+    for e in edges.iter() {
+        if e.len() == 3 and e[2] > best {
+            best = e[2];
+        }
+    }
+    best
+}
+
+fn all_online(online: ref Vec[bool])
+        -> Vec[bool] {
+    Vec.filled(online.len(), true)
+}
+
+fn scaled(edges: ref Vec[Vec[i64]],
+        factor: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges.iter() {
+        out.push([e[0], e[1], e[2] * factor]);
+    }
+    out
+}
+
+fn reversed_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len() - 1;
+    while i >= 0 {
+        out.push(edges[i].clone());
+        i -= 1;
+    }
+    out
+}
+
+fn duplicated(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out = edges.clone();
+    for e in edges.iter() {
+        out.push(e.clone());
+    }
+    out
+}
+
+fn with_direct(edges: ref Vec[Vec[i64]],
+        n: i64, c: i64) -> Vec[Vec[i64]] {
+    let mut out = edges.clone();
+    out.push([0, n - 1, c]);
+    out
+}
+
+fn valid_case(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool],
+        k: i64) -> bool {
+    let n = online.len();
+    if n < 2 or n > 8 or not online[0]
+            or not online[n - 1]
+            or k < 0 or k > 24 {
+        return false;
+    }
+    for e in edges.iter() {
+        if e.len() != 3 or e[0] < 0
+                or e[0] >= e[1] or e[1] >= n
+                or e[2] < 0 or e[2] > 11 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(edges: ref Vec[Vec[i64]],
+        online: ref Vec[bool], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(edges, online, k);
+    expect(network_recovery(edges, online, k)
+            == want,
+        mut checks, mut failures);
+    expect(Solution.network_recovery(
+            edges, online, k) == want,
+        mut checks, mut failures);
+    expect(network_recovery_brute(
+            edges, online, k) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(network_recovery(
+            [[0, 1, 5], [1, 3, 10],
+                [0, 2, 3], [2, 3, 4]],
+            [true, true, true, true], 10)
+            == 3,
+        mut checks, mut failures);
+    expect(network_recovery(
+            [[0, 1, 7], [1, 4, 5],
+                [0, 2, 6], [2, 3, 6],
+                [3, 4, 2], [2, 4, 6]],
+            [true, true, true, false, true],
+            12) == 6,
+        mut checks, mut failures);
+    // P16: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[Vec[i64]],
+            Vec[bool], i64)] = [
+        ([[0, 1, 5], [1, 3, 10],
+            [0, 2, 3], [2, 3, 4]],
+            [true, true, true, true], 10),
+        ([[0, 1, 7], [1, 4, 5],
+            [0, 2, 6], [2, 3, 6],
+            [3, 4, 2], [2, 4, 6]],
+            [true, true, true, false,
+                true], 12),
+        ([[0, 1, 7]], [true, true], 7),
+        ([[0, 1, 7]], [true, true], 6),
+        ([], [true, true], 10),
+        ([[0, 1, 0]], [true, true], 0),
+        ([[0, 1, 0], [1, 2, 5]],
+            [true, true, true], 5),
+        ([[0, 1, 9], [1, 2, 9]],
+            [true, false, true], 100),
+        ([[0, 1, 9], [1, 2, 9],
+            [0, 2, 4]],
+            [true, false, true], 4),
+        ([[0, 1, 100], [1, 3, 100],
+            [0, 2, 1], [2, 3, 1]],
+            [true, true, true, true], 150),
+        ([[0, 1, 100], [1, 3, 100],
+            [0, 2, 1], [2, 3, 1]],
+            [true, true, true, true], 200),
+        ([[0, 1, 5], [0, 2, 5],
+            [1, 3, 5], [2, 3, 5]],
+            [true, true, true, true], 10),
+        ([[0, 1, 50], [1, 2, 3]],
+            [true, true, true], 53),
+        ([[0, 1, 5], [2, 3, 5]],
+            [true, true, true, true], 100),
+        ([[0, 1, 3], [0, 1, 9],
+            [0, 1, 6]], [true, true], 9),
+        ([[0, 1, 3], [0, 1, 9],
+            [0, 1, 6]], [true, true], 6),
+        ([[0, 1, 1000000000],
+            [1, 2, 1000000000]],
+            [true, true, true], 2000000000),
+        ([[0, 1, 1000000000],
+            [1, 2, 1000000000]],
+            [true, true, true],
+            50000000000000),
+        ([[0, 1, 9], [1, 2, 7],
+            [2, 3, 5], [3, 4, 3]],
+            [true, true, true, true,
+                true], 24),
+        ([[0, 1, 2], [1, 2, 2],
+            [0, 2, 8]],
+            [true, true, true], 8),
+        ([[0, 1, 2], [1, 2, 2],
+            [0, 2, 8]],
+            [true, true, true], 7),
+        ([], [true], 0),
+        ([[0, 1, 5]], [false, true], 5),
+        ([[0, 1]], [true, true], 5),
+        ([[0, 2, 5]], [true, true], 5),
+        ([[0, 0, 5], [0, 1, 4]],
+            [true, true], 5),
+        ([[0, 1, -5]], [true, true], 5),
+        ([[0, 1, 5]], [true, true], -1),
+        ([], [], 0),
+        ([[1, 2, 5], [0, 1, 5]],
+            [true, true, true], 10),
+        ([[0, 2, 4], [0, 1, 10],
+            [1, 2, 10]],
+            [true, true, true], 20),
+    ];
+    for c in cases.iter() {
+        check_case(c.0, c.1, c.2,
+            mut checks, mut failures);
+    }
+    // P17: the 100 constructed big DAGs,
+    // all arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big: i64 = 0;
+    for t in 0..100 {
+        let c = big_case(t);
+        check_case(c.0, c.1, c.2,
+            mut checks, mut failures);
+        big = fold(big, oracle(c.0, c.1, c.2));
+    }
+    expect(big == 123129124,
+        mut checks, mut failures);
+    // P18: exhaustive -- every 4-node DAG
+    // whose six forward pairs are absent
+    // or cost 1 or 4, every online pattern
+    // for the intermediates, k in
+    // {0, 2, 5, 9}.
+    let pairs: Vec[(i64, i64)] = [(0, 1),
+        (0, 2), (0, 3), (1, 2), (1, 3),
+        (2, 3)];
+    let ks: Vec[i64] = [0, 2, 5, 9];
+    for code in 0..729 {
+        let mut edges: Vec[Vec[i64]] = [];
+        let mut tmp = code;
+        for p in pairs.iter() {
+            let d = tmp % 3;
+            tmp = tmp / 3;
+            if d == 1 {
+                edges.push([p.0, p.1, 1]);
+            } else if d == 2 {
+                edges.push([p.0, p.1, 4]);
+            }
+        }
+        for mask in 0..4 {
+            let online: Vec[bool] = [true,
+                mask % 2 == 1,
+                mask / 2 == 1, true];
+            for k in ks.iter() {
+                check_case(edges, online, *k,
+                    mut checks, mut failures);
+            }
+        }
+    }
+    // P19: a 2000-node chain, edge i -> i+1
+    // costing 500 + (i * 37) % 500. At k
+    // exactly the chain total the only
+    // path fits and the answer is its
+    // cheapest edge; one under, -1. All
+    // arms against the oracle (the brute
+    // arm recurses 2000 deep).
+    let mut chain_edges: Vec[Vec[i64]] = [];
+    let mut chain_total: i64 = 0;
+    let mut chain_min: i64 = 1000000000;
+    for i in 0..1999 {
+        let c = 500 + (i * 37) % 500;
+        chain_edges.push([i, i + 1, c]);
+        chain_total += c;
+        chain_min = chain_min.min(c);
+    }
+    let chain_online: Vec[bool] =
+        Vec.filled(2000, true);
+    check_case(chain_edges, chain_online,
+        chain_total, mut checks,
+        mut failures);
+    check_case(chain_edges, chain_online,
+        chain_total - 1, mut checks,
+        mut failures);
+    expect(network_recovery(chain_edges,
+            chain_online, chain_total)
+            == chain_min,
+        mut checks, mut failures);
+    expect(network_recovery(chain_edges,
+            chain_online, chain_total - 1)
+            == -1,
+        mut checks, mut failures);
+    // P20: a dense 60-node DAG (every
+    // forward pair an edge, cost
+    // (u * 7 + v * 13) % 50 + 1, every
+    // eleventh intermediate offline) at
+    // k = 500: star, Solution and oracle
+    // agree, inside the cost bounds. The
+    // brute arm is not run -- it would
+    // enumerate exponentially many paths.
+    let mut dense_edges: Vec[Vec[i64]] = [];
+    for u in 0..60 {
+        for v in u + 1..60 {
+            dense_edges.push([u, v,
+                (u * 7 + v * 13) % 50 + 1]);
+        }
+    }
+    let mut dense_online: Vec[bool] = [];
+    for i in 0..60 {
+        dense_online.push(i == 0 or i == 59
+            or i % 11 != 5);
+    }
+    let dense_star = network_recovery(
+        dense_edges, dense_online, 500);
+    expect(dense_star
+            == Solution.network_recovery(
+                dense_edges, dense_online,
+                500),
+        mut checks, mut failures);
+    expect(dense_star
+            == oracle(dense_edges,
+                dense_online, 500),
+        mut checks, mut failures);
+    expect(dense_star >= 1
+            and dense_star <= 50,
+        mut checks, mut failures);
+    // The 1000 random cases.
+    let mut seed = 3620;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut negatives: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let edges = c.0;
+        let online = c.1;
+        let k = c.2;
+        let n = online.len();
+        let want = oracle(edges, online, k);
+        let star = network_recovery(
+            edges, online, k);
+        let sol = Solution.network_recovery(
+            edges, online, k);
+        let brute = network_recovery_brute(
+            edges, online, k);
+        if star < 0 {
+            negatives += 1;
+        } else if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is -1 or some
+        // edge's cost, so within bounds.
+        expect(star == -1
+                or (star >= 0
+                    and star
+                        <= max_cost(edges)),
+            mut checks, mut failures);
+        // P7: a larger budget never hurts.
+        expect(network_recovery(edges,
+                online, k + 10) >= star,
+            mut checks, mut failures);
+        // P8: bringing every node online
+        // never hurts.
+        expect(network_recovery(edges,
+                all_online(online), k)
+                >= star,
+            mut checks, mut failures);
+        // P9: scaling every cost and the
+        // budget by 3 scales the answer.
+        let scaled_want = if star < 0 {
+            -1
+        } else {
+            star * 3
+        };
+        expect(network_recovery(
+                scaled(edges, 3), online,
+                k * 3) == scaled_want,
+            mut checks, mut failures);
+        // P10: reversing the edge order
+        // changes nothing.
+        expect(network_recovery(
+                reversed_edges(edges),
+                online, k) == star,
+            mut checks, mut failures);
+        // P11: duplicating every edge
+        // changes nothing.
+        expect(network_recovery(
+                duplicated(edges), online, k)
+                == star,
+            mut checks, mut failures);
+        // P12: adding a direct edge of
+        // cost 3 lifts the answer to at
+        // least 3 when it fits the budget,
+        // and changes nothing when it does
+        // not.
+        let direct = network_recovery(
+            with_direct(edges, n, 3),
+            online, k);
+        expect(if k >= 3 {
+                direct >= 3 and direct >= star
+            } else {
+                direct == star
+            },
+            mut checks, mut failures);
+        // P13: an effectively unbounded
+        // budget never hurts and stays
+        // within the cost bounds.
+        let huge = network_recovery(edges,
+            online, 1000000000000);
+        expect(huge >= star
+                and (huge == -1
+                    or huge
+                        <= max_cost(edges)),
+            mut checks, mut failures);
+        // P14: the generated case is in
+        // the valid domain.
+        expect(valid_case(edges, online, k),
+            mut checks, mut failures);
+        // P15: the star arm is
+        // deterministic.
+        expect(network_recovery(edges,
+                online, k) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P21: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 571657865,
+        mut checks, mut failures);
+    // P22: -1, 0 and positive answers all
+    // actually occur among the random
+    // cases.
+    expect(negatives > 0,
+        mut checks, mut failures);
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

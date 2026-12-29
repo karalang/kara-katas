@@ -1,0 +1,300 @@
+// LeetCode #3625: Count Number
+// of Trapezoids II -- the brute
+// arm: the literal definition,
+// with no counting shortcut. A
+// trapezoid is a convex
+// quadrilateral with at least one
+// pair of parallel sides;
+// parallelograms count, once.
+// Points are distinct, n <= 500,
+// coordinates in [-1000, 1000].
+// Exact integer arithmetic; no
+// floats, and no modulus.
+//
+// Every quadruple of indices
+// i < j < k < l is tested
+// directly. First, no three of
+// the four may be collinear:
+// all four triple cross
+// products must be nonzero.
+// That rejects four collinear
+// points and the 3 + 1 case (a
+// point on the line through two
+// others, or on the segment
+// between them), neither of
+// which is a convex
+// quadrilateral, however the
+// remaining pairings line up.
+// Second, one of the three ways
+// to split four points into two
+// pairs -- (i, j)(k, l),
+// (i, k)(j, l), (i, l)(j, k) --
+// must have both segments
+// parallel, tested by a zero
+// cross product of the segment
+// direction vectors. A crossing
+// (bow-tie) pairing is not a
+// separate case: the point set
+// is what counts, and its convex
+// hull orders the vertices.
+//
+// The two tests together are
+// exactly "convex quadrilateral
+// with a parallel pair". If one
+// point lay inside the triangle
+// of the other three, every
+// pairing would join it to a
+// vertex while the other pair
+// is the opposite side of the
+// triangle; being parallel to
+// that side would put the
+// interior point on the line
+// through the vertex parallel to
+// the opposite side, a supporting
+// line of the triangle meeting
+// it only at the vertex --
+// impossible. So a parallel
+// pairing plus no collinear
+// triple forces hull size four,
+// and the parallel segments are
+// opposite sides. A
+// parallelogram passes through
+// two pairings but is one
+// quadruple, counted once.
+//
+// Cross products of coordinate
+// differences in [-2000, 2000]
+// stay below 8 * 10^6 in
+// magnitude, and the count is at
+// most C(500, 4), exact in i64.
+// O(n^4) quadruples -- hopeless
+// at n = 500, which is the point
+// of the arm: it assumes no
+// segment-counting invariant, so
+// the differential can check the
+// cleverer arms against it on
+// small cases. A point row that
+// is not exactly [x, y] answers
+// 0, as in every arm; a repeated
+// point makes every quadruple
+// containing it have a collinear
+// triple, so it also answers 0.
+
+fn cross3(ax: i64, ay: i64,
+        bx: i64, by: i64,
+        cx: i64, cy: i64) -> i64 {
+    (bx - ax) * (cy - ay)
+        - (by - ay) * (cx - ax)
+}
+
+fn parallel_pair(ax: i64, ay: i64,
+        bx: i64, by: i64,
+        cx: i64, cy: i64,
+        dx: i64, dy: i64) -> bool {
+    (bx - ax) * (dy - cy)
+        == (by - ay) * (dx - cx)
+}
+
+fn trapezoids_ii_brute(
+        points: ref Vec[Vec[i64]]) -> i64 {
+    for p in points.iter() {
+        if p.len() != 2 {
+            return 0;
+        }
+    }
+    let n = points.len();
+    let mut ans: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                for l in k + 1..n {
+                    let ax = points[i][0];
+                    let ay = points[i][1];
+                    let bx = points[j][0];
+                    let by = points[j][1];
+                    let cx = points[k][0];
+                    let cy = points[k][1];
+                    let dx = points[l][0];
+                    let dy = points[l][1];
+                    if cross3(ax, ay, bx, by,
+                                cx, cy) != 0
+                            and cross3(ax, ay,
+                                bx, by, dx, dy)
+                                != 0
+                            and cross3(ax, ay,
+                                cx, cy, dx, dy)
+                                != 0
+                            and cross3(bx, by,
+                                cx, cy, dx, dy)
+                                != 0
+                            and (parallel_pair(
+                                ax, ay, bx, by,
+                                cx, cy, dx, dy)
+                            or parallel_pair(
+                                ax, ay, cx, cy,
+                                bx, by, dx, dy)
+                            or parallel_pair(
+                                ax, ay, dx, dy,
+                                bx, by, cx, cy)) {
+                        ans += 1;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README:
+// [[-3,2],[3,0],[2,3],[3,2],
+// [2,-3]] answering 2 and
+// [[0,0],[1,0],[0,1],[2,1]]
+// answering 1. Then extras: no
+// points; three points; four
+// collinear; four collinear with
+// a shared midpoint (the
+// degenerate diagonal pair);
+// three collinear plus one; a
+// unit square; a slanted
+// parallelogram; a
+// non-parallelogram trapezoid; a
+// quadrilateral with no parallel
+// pair; a point inside a
+// triangle; a square listed in
+// crossing (bow-tie) order; the
+// 3x2 and 3x3 grids; four
+// collinear points under a
+// parallel pair; corners at the
+// +/-1000 coordinate ceiling; a
+// malformed one-coordinate row
+// answering 0; two rows of
+// four; the shared-midpoint
+// collinear four under a
+// parallel pair; a point inside
+// a trapezoid; and two stacked
+// parallelograms sharing a side.
+// Answers are printed
+// space-separated on the first
+// line: 2 1 0 0 0 0 0 1 1 1 0 0
+// 1 9 50 6 1 0 36 6 1 6. Then a
+// big case folding the answer
+// for every (levels, per level)
+// with levels in 1..10 and per
+// level in 1..6 (60 grids, point
+// (j, i) for j below per level
+// and i below levels). And 1000
+// random cases from the LCG
+// (seed 3625): n uniform in
+// 4..12, points drawn without
+// replacement from the 5x4 cell
+// grid x in -2..2, y in -1..2
+// (cell = draw % 20, retrying
+// used cells), so parallel
+// pairs, parallelograms and
+// collinear triples all recur.
+// Every checksum folds an answer
+// as check = (check * 131 + got)
+// % 1000000007, folding a
+// negative residue back by
+// adding the modulus.
+
+fn fold(check: i64, got: i64) -> i64 {
+    let mut v = (check * 131 + got)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 4 + next_random(mut seed) % 9;
+    let mut used: Vec[bool] =
+        Vec.filled(20, false);
+    let mut points: Vec[Vec[i64]] = [];
+    while points.len() < n {
+        let cell = next_random(mut seed) % 20;
+        if used[cell] {
+            continue;
+        }
+        used[cell] = true;
+        points.push([cell % 5 - 2,
+            cell / 5 - 1]);
+    }
+    points
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[-3, 2], [3, 0], [2, 3],
+            [3, 2], [2, -3]],
+        [[0, 0], [1, 0], [0, 1], [2, 1]],
+        [],
+        [[0, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [3, 0]],
+        [[-2, 0], [-1, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [0, 1]],
+        [[0, 0], [1, 0], [0, 1], [1, 1]],
+        [[0, 0], [3, 0], [1, 2], [4, 2]],
+        [[0, 0], [4, 0], [1, 2], [3, 2]],
+        [[0, 0], [3, 0], [4, 2], [1, 3]],
+        [[0, 0], [6, 0], [0, 6], [2, 1]],
+        [[0, 0], [2, 2], [2, 0], [0, 2]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1],
+            [0, 2], [1, 2], [2, 2]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1]],
+        [[-1000, -1000], [1000, -1000],
+            [-1000, 1000], [1000, 1000]],
+        [[0, 0], [1, 0], [0, 1], [1]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1], [2, 1], [3, 1]],
+        [[-2, 0], [-1, 0], [1, 0], [2, 0],
+            [-1, 1], [1, 1]],
+        [[0, 0], [5, 0], [2, 3], [3, 3],
+            [2, 1]],
+        [[0, 0], [2, 0], [3, 1], [1, 1],
+            [0, 2], [2, 2]],
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = trapezoids_ii_brute(c);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for levels in 1..11 {
+        for per in 1..7 {
+            let mut points: Vec[Vec[i64]] = [];
+            for i in 0..levels {
+                for j in 0..per {
+                    points.push([j, i]);
+                }
+            }
+            big = fold(big, trapezoids_ii_brute(points));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3625;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let points = random_case(mut seed);
+        check = fold(check,
+            trapezoids_ii_brute(points));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

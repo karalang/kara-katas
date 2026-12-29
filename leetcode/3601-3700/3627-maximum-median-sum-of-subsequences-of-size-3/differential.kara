@@ -1,0 +1,601 @@
+// LeetCode #3627: Maximum Median Sum of
+// Subsequences of Size 3 --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle is an
+// exhaustive partition search by subset
+// DP, sharing no mechanism with any
+// arm: dp[mask] is the best total
+// obtainable from exactly the elements
+// set in mask, and each step takes the
+// first element not in mask and tries
+// every pair of partners for its
+// triple, relaxing dp[mask with the
+// triple added]. There is no sorting,
+// no heap selection, and no plain
+// recursion over a used array; a
+// triple's median is computed as sum
+// minus min minus max, not by the brute
+// arm's comparisons. Cases are 1000
+// random cases from the LCG (seed 3627,
+// the same generation as the harness),
+// the 60 constructed big arrays, the
+// structured harness cases, exhaustive
+// sweeps (every length-6 array over
+// values 1..3, and every length-9 array
+// over values 1..2), and large-scale
+// cases against closed-form values --
+// the star arm alone at the n = 499998
+// ceiling, both clever arms at n =
+// 49998 and 30000 (the brute arm's
+// partition count and the oracle's 2^n
+// masks are both hopeless at those
+// sizes). The checksum folds each
+// oracle answer as in the harness.
+
+fn median_sum(nums: ref Vec[i64]) -> i64 {
+    if nums.len() % 3 != 0 {
+        return 0;
+    }
+    let mut sorted = nums.clone();
+    sorted.sort();
+    let mut ans: i64 = 0;
+    let mut i = nums.len() / 3;
+    while i < nums.len() {
+        ans += sorted[i];
+        i += 2;
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn median_sum(nums: ref Vec[i64])
+            -> i64 {
+        if nums.len() % 3 != 0 {
+            return 0;
+        }
+        let keep = 2 * (nums.len() / 3);
+        let mut heap: PriorityQueue[i64] =
+            PriorityQueue.new();
+        for i in 0..nums.len() {
+            heap.push(nums[i]);
+            if heap.len() > keep {
+                heap.pop();
+            }
+        }
+        let mut ans: i64 = 0;
+        let mut pos: i64 = 0;
+        while not heap.is_empty() {
+            let v = heap.pop().unwrap();
+            if pos % 2 == 0 {
+                ans += v;
+            }
+            pos += 1;
+        }
+        ans
+    }
+}
+
+fn median3(a: i64, b: i64, c: i64) -> i64 {
+    if (a <= b and b <= c)
+            or (c <= b and b <= a) {
+        return b;
+    }
+    if (b <= a and a <= c)
+            or (c <= a and a <= b) {
+        return a;
+    }
+    c
+}
+
+fn brute_rec(nums: ref Vec[i64],
+        used: mut ref Vec[bool],
+        left: i64) -> i64 {
+    if left == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while used[i] {
+        i += 1;
+    }
+    used[i] = true;
+    let mut best: i64 = 0;
+    let mut seen: bool = false;
+    for j in i + 1..nums.len() {
+        if not used[j] {
+            for l in j + 1..nums.len() {
+                if not used[l] {
+                    used[j] = true;
+                    used[l] = true;
+                    let cand = median3(nums[i],
+                            nums[j], nums[l])
+                        + brute_rec(nums,
+                            mut used, left - 3);
+                    used[j] = false;
+                    used[l] = false;
+                    if not seen or cand > best {
+                        best = cand;
+                        seen = true;
+                    }
+                }
+            }
+        }
+    }
+    used[i] = false;
+    best
+}
+
+fn median_sum_brute(nums: ref Vec[i64])
+        -> i64 {
+    if nums.len() % 3 != 0 {
+        return 0;
+    }
+    let mut used: Vec[bool] =
+        Vec.filled(nums.len(), false);
+    brute_rec(nums, mut used, nums.len())
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    let mut v = (check * 131 + got)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let k = 1 + next_random(mut seed) % 3;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..3 * k {
+        nums.push(1
+            + next_random(mut seed) % 12);
+    }
+    nums
+}
+
+fn oracle_median(a: i64, b: i64, c: i64)
+        -> i64 {
+    let mut lo = a;
+    if b < lo {
+        lo = b;
+    }
+    if c < lo {
+        lo = c;
+    }
+    let mut hi = a;
+    if b > hi {
+        hi = b;
+    }
+    if c > hi {
+        hi = c;
+    }
+    a + b + c - lo - hi
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 or n % 3 != 0 {
+        return 0;
+    }
+    let full = 1 << n;
+    let mut dp: Vec[i64] =
+        Vec.filled(full, -1);
+    dp[0] = 0;
+    for mask in 0..full {
+        if dp[mask] >= 0 {
+            let mut i: i64 = 0;
+            while i < n
+                    and mask & (1 << i) != 0 {
+                i += 1;
+            }
+            if i < n {
+                for j in i + 1..n {
+                    if mask & (1 << j) == 0 {
+                        for l in j + 1..n {
+                            if mask & (1 << l)
+                                    == 0 {
+                                let nmask = mask
+                                    | (1 << i)
+                                    | (1 << j)
+                                    | (1 << l);
+                                let cand = dp[mask]
+                                    + oracle_median(
+                                        nums[i],
+                                        nums[j],
+                                        nums[l]);
+                                if cand > dp[nmask] {
+                                    dp[nmask] = cand;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    dp[full - 1]
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() % 3 != 0
+            or nums.len() < 3
+            or nums.len() > 9 {
+        return false;
+    }
+    for i in 0..nums.len() {
+        if nums[i] < 1 or nums[i] > 12 {
+            return false;
+        }
+    }
+    true
+}
+
+fn reversed(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len();
+    while i > 0 {
+        i -= 1;
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn rotated(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..nums.len() {
+        out.push(nums[i]);
+    }
+    out.push(nums[0]);
+    out
+}
+
+fn mapped(nums: ref Vec[i64],
+        mul: i64, add: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(mul * nums[i] + add);
+    }
+    out
+}
+
+fn sorted_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.sort();
+    out
+}
+
+fn min_value(nums: ref Vec[i64]) -> i64 {
+    let mut best = nums[0];
+    for i in 1..nums.len() {
+        if nums[i] < best {
+            best = nums[i];
+        }
+    }
+    best
+}
+
+fn max_value(nums: ref Vec[i64]) -> i64 {
+    let mut best = nums[0];
+    for i in 1..nums.len() {
+        if nums[i] > best {
+            best = nums[i];
+        }
+    }
+    best
+}
+
+fn replace_max(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    let mut at: i64 = 0;
+    for i in 1..nums.len() {
+        if nums[i] > nums[at] {
+            at = i;
+        }
+    }
+    out[at] = 1000000000;
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(median_sum(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.median_sum(nums)
+        == want, mut checks,
+        mut failures);
+    expect(median_sum_brute(nums)
+        == want, mut checks,
+        mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(median_sum([2, 1, 3, 2, 1, 3])
+        == 5, mut checks, mut failures);
+    expect(median_sum(
+        [1, 1, 10, 10, 10, 10]) == 20,
+        mut checks, mut failures);
+    // P15: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [2, 1, 3, 2, 1, 3],
+        [1, 1, 10, 10, 10, 10],
+        [],
+        [5],
+        [1, 2],
+        [1, 2, 3, 4],
+        [3, 1, 2],
+        [7, 7, 7],
+        [1, 2, 3, 4, 5, 6],
+        [6, 5, 4, 3, 2, 1],
+        [1, 100, 2, 99, 3, 98],
+        [10, 10, 10, 1, 1, 1],
+        [1, 1, 1, 100, 100, 100],
+        [1000000000, 1000000000,
+            1000000000],
+        [1, 1, 1000000000],
+        [1000000000, 1, 1000000000,
+            1, 1000000000, 1],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [9, 8, 7, 6, 5, 4, 3, 2, 1],
+        [5, 5, 5, 5, 5, 5, 5, 5, 5],
+        [1, 2, 9, 1, 2, 9, 1, 2, 9],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9,
+            10, 11, 12],
+        [2, 2, 2, 2, 2, 9],
+        [1, 9, 9, 9, 9, 9],
+        [8, 1, 8, 1, 8, 1, 8, 1, 8],
+    ];
+    for c in cases.iter() {
+        check_case(c, mut checks,
+            mut failures);
+    }
+    // P16: the 60 constructed big
+    // arrays, all arms against the
+    // oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for a in 1..16 {
+        for g in 1..5 {
+            let mut nums: Vec[i64] = [];
+            for i in 0..3 * g {
+                nums.push((i * 29 + a * 17
+                    + g * 7) % 23 + 1);
+            }
+            check_case(nums, mut checks,
+                mut failures);
+            big_fold = fold(big_fold,
+                oracle(nums));
+        }
+    }
+    expect(big_fold == 215129626,
+        mut checks, mut failures);
+    // P17: exhaustive -- every
+    // length-6 array over values
+    // 1..3 (3^6 = 729), all three
+    // arms against the oracle.
+    for code in 0..729 {
+        let mut nums: Vec[i64] = [];
+        let mut t = code;
+        for _i in 0..6 {
+            nums.push(t % 3 + 1);
+            t /= 3;
+        }
+        let want = oracle(nums);
+        expect(median_sum(nums) == want
+            and Solution.median_sum(nums)
+                == want
+            and median_sum_brute(nums)
+                == want,
+            mut checks, mut failures);
+    }
+    // P18: exhaustive -- every
+    // length-9 array over values
+    // 1..2 (2^9 = 512), all three
+    // arms against the oracle.
+    for code in 0..512 {
+        let mut nums: Vec[i64] = [];
+        for i in 0..9 {
+            nums.push(
+                (code / (1 << i)) % 2 + 1);
+        }
+        let want = oracle(nums);
+        expect(median_sum(nums) == want
+            and Solution.median_sum(nums)
+                == want
+            and median_sum_brute(nums)
+                == want,
+            mut checks, mut failures);
+    }
+    // P19: large scale against
+    // closed-form values. The
+    // star arm alone at the
+    // ceiling: 499998 copies of
+    // 10^9 give 166666 medians of
+    // 10^9. Both clever arms at
+    // n = 49998: the ascending
+    // 1..49998 gives indices
+    // 16666, 16668, ..., 49996,
+    // values 16667, 16669, ...,
+    // 49997, an arithmetic series
+    // summing to 555511112. And
+    // at n = 30000: 10000 copies
+    // each of 1, 500000000 and
+    // 1000000000 give 5000
+    // medians of each of the two
+    // larger values.
+    let mut all_max: Vec[i64] = [];
+    for _i in 0..499998 {
+        all_max.push(1000000000);
+    }
+    expect(median_sum(all_max)
+            == 166666000000000,
+        mut checks, mut failures);
+    let mut ascending: Vec[i64] = [];
+    for i in 1..49999 {
+        ascending.push(i);
+    }
+    expect(median_sum(ascending)
+            == 555511112
+        and Solution.median_sum(ascending)
+            == 555511112,
+        mut checks, mut failures);
+    let mut blocks: Vec[i64] = [];
+    for _i in 0..10000 {
+        blocks.push(1);
+        blocks.push(500000000);
+        blocks.push(1000000000);
+    }
+    expect(median_sum(blocks)
+            == 7500000000000
+        and Solution.median_sum(blocks)
+            == 7500000000000,
+        mut checks, mut failures);
+    let mut seed = 3627;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut k1: i64 = 0;
+    let mut k2: i64 = 0;
+    let mut k3: i64 = 0;
+    let mut above20: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        let star = median_sum(nums);
+        let sol = Solution.median_sum(nums);
+        let brute = median_sum_brute(nums);
+        let k = nums.len() / 3;
+        if k == 1 {
+            k1 += 1;
+        } else if k == 2 {
+            k2 += 1;
+        } else {
+            k3 += 1;
+        }
+        if star > 20 {
+            above20 += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: each of the k medians
+        // lies between the smallest
+        // and largest values.
+        expect(star >= k * min_value(nums)
+            and star
+                <= k * max_value(nums),
+            mut checks, mut failures);
+        // P7: reversing the order
+        // changes nothing.
+        expect(median_sum(reversed(nums))
+            == star, mut checks,
+            mut failures);
+        // P8: rotating left by one
+        // changes nothing.
+        expect(median_sum(rotated(nums))
+            == star, mut checks,
+            mut failures);
+        // P9: adding 7 to every
+        // element adds 7 to each of
+        // the k medians.
+        expect(median_sum(
+                mapped(nums, 1, 7))
+            == star + 7 * k,
+            mut checks, mut failures);
+        // P10: scaling every element
+        // by 3 scales the answer by
+        // 3.
+        expect(median_sum(
+                mapped(nums, 3, 0))
+            == 3 * star, mut checks,
+            mut failures);
+        // P11: sorting the input
+        // ascending changes nothing.
+        expect(median_sum(sorted_nums(nums))
+            == star, mut checks,
+            mut failures);
+        // P12: sorting the input
+        // descending changes
+        // nothing.
+        expect(median_sum(
+                reversed(sorted_nums(nums)))
+            == star, mut checks,
+            mut failures);
+        // P13: the generated case is
+        // in the valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+        // P14: the star arm is
+        // deterministic.
+        expect(median_sum(nums) == star,
+            mut checks, mut failures);
+        // P22: raising the largest
+        // element to the 10^9
+        // ceiling cannot lower the
+        // optimum: the old optimal
+        // partition's medians do not
+        // decrease.
+        expect(median_sum(
+                replace_max(nums)) >= star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P20: oracle and star
+    // checksums agree, at the
+    // harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 817244958,
+        mut checks, mut failures);
+    // P21: k = 1, 2 and 3 all
+    // occur among the random
+    // cases, and answers above 20
+    // actually occur.
+    expect(k1 > 0, mut checks,
+        mut failures);
+    expect(k2 > 0, mut checks,
+        mut failures);
+    expect(k3 > 0, mut checks,
+        mut failures);
+    expect(above20 > 0, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

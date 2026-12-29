@@ -1,0 +1,330 @@
+// LeetCode #3625: Count Number
+// of Trapezoids II -- the star
+// arm. A trapezoid is a convex
+// quadrilateral with at least one
+// pair of parallel sides;
+// parallelograms count, once.
+// Points are distinct, n <= 500,
+// coordinates in [-1000, 1000].
+// All arithmetic is exact integer
+// arithmetic; no floats.
+//
+// Count segment pairs first.
+// Every segment has a reduced
+// direction (dx, dy) / gcd,
+// sign-normalized so dx > 0, or
+// dx == 0 and dy > 0, and a line
+// invariant c = dy * x - dx * y
+// that is constant exactly on its
+// supporting line. Pairs of
+// segments with the same
+// direction on distinct lines
+// are C(total, 2) summed over
+// directions, minus C(count, 2)
+// summed over (direction, line)
+// groups. Two segments on
+// distinct parallel lines have
+// four distinct endpoints, no
+// three collinear (a collinear
+// triple would put a point of
+// one line on the other), and
+// each endpoint lies on a
+// supporting line of the four
+// points, so the hull is a
+// convex quadrilateral and the
+// segments are opposite sides.
+// Hence each trapezoid is
+// counted once per pair of
+// parallel sides: once, except
+// parallelograms, counted twice.
+//
+// Subtract the parallelograms.
+// The diagonals of a
+// parallelogram share a midpoint,
+// and two segments sharing a
+// midpoint form a parallelogram
+// unless they are collinear (the
+// degenerate case of four
+// collinear points, e.g.
+// (-2, 0), (-1, 0), (1, 0),
+// (2, 0)). So parallelograms are
+// C(count, 2) summed over
+// midpoint-sum groups (x1 + x2,
+// y1 + y2), minus C(count, 2)
+// summed over (midpoint,
+// direction) groups, the
+// collinear diagonal pairs.
+// Segments sharing a midpoint
+// and an endpoint would be the
+// same segment, so no pair
+// counted here shares a point.
+//
+// Keys are packed into one i64
+// each: reduced components and
+// midpoint sums lie in
+// [-2000, 2000] (offset by 2000,
+// base 4001), and |c| <= 4000000
+// (offset by 4000000, base
+// 8000001), so every packed key
+// is below 4001^4 < 2^63. Counts
+// are exact: at most C(500, 2)
+// segments and C(500, 4) <
+// 2.6 * 10^9 trapezoids, well
+// inside i64; there is no
+// modulus in this problem. Four
+// Maps keyed by the packed i64
+// hold the group counts; the
+// answer is a sum over groups,
+// so Map walk order cannot
+// affect it. O(n^2) segments,
+// expected O(n^2) time and
+// space. A point row that is not
+// exactly [x, y], or a repeated
+// point, is outside the
+// constraints and answers 0, as
+// in every arm.
+
+fn gcd_abs(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    if x < 0 {
+        x = -x;
+    }
+    if y < 0 {
+        y = -y;
+    }
+    while y != 0 {
+        let r = x % y;
+        x = y;
+        y = r;
+    }
+    x
+}
+
+fn choose2(c: i64) -> i64 {
+    c * (c - 1) / 2
+}
+
+fn trapezoids_ii(points: ref Vec[Vec[i64]])
+        -> i64 {
+    for p in points.iter() {
+        if p.len() != 2 {
+            return 0;
+        }
+    }
+    let mut by_dir: Map[i64, i64] = Map.new();
+    let mut by_line: Map[i64, i64] = Map.new();
+    let mut by_mid: Map[i64, i64] = Map.new();
+    let mut by_mid_dir: Map[i64, i64] =
+        Map.new();
+    let n = points.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            let x1 = points[i][0];
+            let y1 = points[i][1];
+            let x2 = points[j][0];
+            let y2 = points[j][1];
+            let mut dx = x2 - x1;
+            let mut dy = y2 - y1;
+            if dx == 0 and dy == 0 {
+                return 0;
+            }
+            let g = gcd_abs(dx, dy);
+            dx /= g;
+            dy /= g;
+            if dx < 0 or (dx == 0 and dy < 0) {
+                dx = -dx;
+                dy = -dy;
+            }
+            let c = dy * x1 - dx * y1;
+            let dir_key = (dx + 2000) * 4001
+                + (dy + 2000);
+            let line_key = dir_key * 8000001
+                + (c + 4000000);
+            let mid_key = (x1 + x2 + 2000)
+                * 4001 + (y1 + y2 + 2000);
+            let mid_dir_key = mid_key
+                * 16008001 + dir_key;
+            by_dir[dir_key] =
+                by_dir.get(dir_key).unwrap_or(0)
+                + 1;
+            by_line[line_key] =
+                by_line.get(line_key)
+                    .unwrap_or(0) + 1;
+            by_mid[mid_key] =
+                by_mid.get(mid_key).unwrap_or(0)
+                + 1;
+            by_mid_dir[mid_dir_key] =
+                by_mid_dir.get(mid_dir_key)
+                    .unwrap_or(0) + 1;
+        }
+    }
+    let mut ans: i64 = 0;
+    for e in by_dir.iter() {
+        ans += choose2(e.1);
+    }
+    for e in by_line.iter() {
+        ans -= choose2(e.1);
+    }
+    for e in by_mid.iter() {
+        ans -= choose2(e.1);
+    }
+    for e in by_mid_dir.iter() {
+        ans += choose2(e.1);
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README:
+// [[-3,2],[3,0],[2,3],[3,2],
+// [2,-3]] answering 2 and
+// [[0,0],[1,0],[0,1],[2,1]]
+// answering 1. Then extras: no
+// points; three points; four
+// collinear; four collinear with
+// a shared midpoint (the
+// degenerate diagonal pair);
+// three collinear plus one; a
+// unit square; a slanted
+// parallelogram; a
+// non-parallelogram trapezoid; a
+// quadrilateral with no parallel
+// pair; a point inside a
+// triangle; a square listed in
+// crossing (bow-tie) order; the
+// 3x2 and 3x3 grids; four
+// collinear points under a
+// parallel pair; corners at the
+// +/-1000 coordinate ceiling; a
+// malformed one-coordinate row
+// answering 0; two rows of
+// four; the shared-midpoint
+// collinear four under a
+// parallel pair; a point inside
+// a trapezoid; and two stacked
+// parallelograms sharing a side.
+// Answers are printed
+// space-separated on the first
+// line: 2 1 0 0 0 0 0 1 1 1 0 0
+// 1 9 50 6 1 0 36 6 1 6. Then a
+// big case folding the answer
+// for every (levels, per level)
+// with levels in 1..10 and per
+// level in 1..6 (60 grids, point
+// (j, i) for j below per level
+// and i below levels). And 1000
+// random cases from the LCG
+// (seed 3625): n uniform in
+// 4..12, points drawn without
+// replacement from the 5x4 cell
+// grid x in -2..2, y in -1..2
+// (cell = draw % 20, retrying
+// used cells), so parallel
+// pairs, parallelograms and
+// collinear triples all recur.
+// Every checksum folds an answer
+// as check = (check * 131 + got)
+// % 1000000007, folding a
+// negative residue back by
+// adding the modulus.
+
+fn fold(check: i64, got: i64) -> i64 {
+    let mut v = (check * 131 + got)
+        % 1000000007;
+    if v < 0 {
+        v += 1000000007;
+    }
+    v
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 4 + next_random(mut seed) % 9;
+    let mut used: Vec[bool] =
+        Vec.filled(20, false);
+    let mut points: Vec[Vec[i64]] = [];
+    while points.len() < n {
+        let cell = next_random(mut seed) % 20;
+        if used[cell] {
+            continue;
+        }
+        used[cell] = true;
+        points.push([cell % 5 - 2,
+            cell / 5 - 1]);
+    }
+    points
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[-3, 2], [3, 0], [2, 3],
+            [3, 2], [2, -3]],
+        [[0, 0], [1, 0], [0, 1], [2, 1]],
+        [],
+        [[0, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [3, 0]],
+        [[-2, 0], [-1, 0], [1, 0], [2, 0]],
+        [[0, 0], [1, 0], [2, 0], [0, 1]],
+        [[0, 0], [1, 0], [0, 1], [1, 1]],
+        [[0, 0], [3, 0], [1, 2], [4, 2]],
+        [[0, 0], [4, 0], [1, 2], [3, 2]],
+        [[0, 0], [3, 0], [4, 2], [1, 3]],
+        [[0, 0], [6, 0], [0, 6], [2, 1]],
+        [[0, 0], [2, 2], [2, 0], [0, 2]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1]],
+        [[0, 0], [1, 0], [2, 0],
+            [0, 1], [1, 1], [2, 1],
+            [0, 2], [1, 2], [2, 2]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1]],
+        [[-1000, -1000], [1000, -1000],
+            [-1000, 1000], [1000, 1000]],
+        [[0, 0], [1, 0], [0, 1], [1]],
+        [[0, 0], [1, 0], [2, 0], [3, 0],
+            [0, 1], [1, 1], [2, 1], [3, 1]],
+        [[-2, 0], [-1, 0], [1, 0], [2, 0],
+            [-1, 1], [1, 1]],
+        [[0, 0], [5, 0], [2, 3], [3, 3],
+            [2, 1]],
+        [[0, 0], [2, 0], [3, 1], [1, 1],
+            [0, 2], [2, 2]],
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        let ans = trapezoids_ii(c);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for levels in 1..11 {
+        for per in 1..7 {
+            let mut points: Vec[Vec[i64]] = [];
+            for i in 0..levels {
+                for j in 0..per {
+                    points.push([j, i]);
+                }
+            }
+            big = fold(big, trapezoids_ii(points));
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3625;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let points = random_case(mut seed);
+        check = fold(check,
+            trapezoids_ii(points));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

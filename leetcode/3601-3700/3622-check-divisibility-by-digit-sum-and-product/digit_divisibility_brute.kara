@@ -1,0 +1,91 @@
+// LeetCode #3622: Check Divisibility by
+// Digit Sum and Product -- the brute
+// arm: the definition taken literally.
+// The digits are first collected into a
+// Vec (least significant first; order
+// does not matter for a sum or a
+// product), then the digit sum and digit
+// product are the iterator sum and
+// product of that Vec -- two separate
+// folds over the materialised digits.
+// Divisibility itself is checked by
+// repeated subtraction: subtract the
+// divisor from n until what remains is
+// at most 0, and n is divisible exactly
+// when the remainder lands on 0. No
+// modulo decides the answer, at the cost
+// of up to n / (sum + product)
+// subtractions -- about 8700 on average
+// over the full constraint range, and
+// 1000000 in the worst case n = 1000000
+// (divisor 1). O(log n) space for the
+// digits.
+
+fn check_divisibility_brute(n: i64) -> bool {
+    if n <= 0 {
+        return false;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut x = n;
+    while x > 0 {
+        digits.push(x % 10);
+        x = x / 10;
+    }
+    let divisor = digits.iter().sum()
+        + digits.iter().product();
+    let mut rem = n;
+    while rem > 0 {
+        rem = rem - divisor;
+    }
+    rem == 0
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn fold_check(check: i64, got: bool) -> i64 {
+    let v = if got { 1 } else { 0 };
+    (check * 131 + v) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// One draw is below 32768, so two draws
+// are combined to cover 1..=1000000.
+fn random_n(seed: mut ref i64) -> i64 {
+    let hi = next_random(mut seed);
+    let lo = next_random(mut seed);
+    (hi * 32768 + lo) % 1000000 + 1
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        99, 23, 1, 9, 10, 11, 19, 20, 42,
+        100, 101, 102, 120, 999, 999999,
+        1000000,
+    ];
+    let mut shown: Vec[String] = [];
+    for n in cases.iter() {
+        shown.push(f"{check_divisibility_brute(*n)}");
+    }
+    println(shown.join(" "));
+    // the big case: every n in 1..=20000,
+    // folded in order.
+    let mut big: i64 = 0;
+    for n in 1..20001 {
+        big = fold_check(big, check_divisibility_brute(n));
+    }
+    println(f"big case: checksum {big}");
+    // 1000 random cases from the LCG (seed
+    // 3622), two draws per case, covering
+    // the full constraint range 1..=1000000.
+    let mut seed = 3622;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_n(mut seed);
+        check = fold_check(check, check_divisibility_brute(n));
+    }
+    println(f"1000 random cases: checksum {check}");
+}

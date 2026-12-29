@@ -1,0 +1,383 @@
+// LeetCode #3624: Number of Integers
+// With Popcount-Depth Equal to K II --
+// the Solution template's arm, by sqrt
+// decomposition. Depth is as in the
+// star arm: iterate popcount until
+// reaching 1, depth(1) = 0, and under
+// the constraints depth is at most 4,
+// so k = 5 always answers 0. A query
+// [1, l, r, k] counts elements of
+// nums[l..r] with depth exactly k; [2,
+// idx, val] sets nums[idx] = val;
+// answers come back in order.
+//
+// Instead of Fenwick trees, cut the
+// array into blocks of about sqrt(n)
+// positions and keep, per block, six
+// counters, one per depth 0..5,
+// alongside the current depth of every
+// position. A range count scans the at
+// most two partial blocks position by
+// position and reads the counters of
+// the whole blocks between them; an
+// update adjusts two counters in one
+// block when the depth changes. Depth
+// here is computed by clearing the
+// lowest set bit, t & (t - 1), rather
+// than count_ones. That is O(sqrt n)
+// per query, O(1) per update and O(n)
+// space -- slower per query than the
+// star arm's O(log n), with no lowbit
+// arithmetic and a purely local update.
+// Malformed rows, bad ranges,
+// out-of-range updates and values <= 0
+// (depth -1) are handled exactly as in
+// the star arm. Idiomatic probing: t &
+// (t - 1) bit clearing and integer
+// division/modulo for block indices
+// checked and ran as written. No gaps
+// (classification: none in this arm).
+
+fn sol_depth_of(x: i64) -> i64 {
+    if x <= 0 {
+        return -1;
+    }
+    let mut v = x;
+    let mut d: i64 = 0;
+    while v != 1 {
+        let mut c: i64 = 0;
+        let mut t = v;
+        while t > 0 {
+            t = t & (t - 1);
+            c += 1;
+        }
+        v = c;
+        d += 1;
+    }
+    d
+}
+
+struct Solution {}
+
+impl Solution {
+    fn popcount_depth_ii(
+            nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]])
+            -> Vec[i64] {
+        let n = nums.len();
+        let mut block: i64 = 1;
+        while block * block < n {
+            block += 1;
+        }
+        let mut nblocks: i64 = 0;
+        if n > 0 {
+            nblocks = (n + block - 1) / block;
+        }
+        let mut depths: Vec[i64] = [];
+        let mut counts: Vec[i64] =
+            Vec.filled(nblocks * 6, 0);
+        for i in 0..n {
+            let d = sol_depth_of(nums[i]);
+            depths.push(d);
+            if d >= 0 and d <= 5 {
+                counts[(i / block) * 6 + d]
+                    += 1;
+            }
+        }
+        let mut answers: Vec[i64] = [];
+        for q in queries.iter() {
+            if q.len() >= 1 and q[0] == 1 {
+                if q.len() != 4 {
+                    continue;
+                }
+                let l = q[1];
+                let r = q[2];
+                let k = q[3];
+                if k < 0 or k > 5 or l < 0
+                        or r >= n or l > r {
+                    answers.push(0);
+                    continue;
+                }
+                let mut total: i64 = 0;
+                let bl = l / block;
+                let br = r / block;
+                if bl == br {
+                    for i in l..r + 1 {
+                        if depths[i] == k {
+                            total += 1;
+                        }
+                    }
+                } else {
+                    let end_left =
+                        (bl + 1) * block;
+                    for i in l..end_left {
+                        if depths[i] == k {
+                            total += 1;
+                        }
+                    }
+                    for b in bl + 1..br {
+                        total +=
+                            counts[b * 6 + k];
+                    }
+                    for i in br * block..r + 1 {
+                        if depths[i] == k {
+                            total += 1;
+                        }
+                    }
+                }
+                answers.push(total);
+            } else if q.len() >= 1
+                    and q[0] == 2 {
+                if q.len() != 3 {
+                    continue;
+                }
+                let idx = q[1];
+                if idx < 0 or idx >= n {
+                    continue;
+                }
+                let old = depths[idx];
+                let new =
+                    sol_depth_of(q[2]);
+                if old != new {
+                    let b = idx / block;
+                    if old >= 0 and old <= 5 {
+                        counts[b * 6 + old]
+                            -= 1;
+                    }
+                    if new >= 0 and new <= 5 {
+                        counts[b * 6 + new]
+                            += 1;
+                    }
+                    depths[idx] = new;
+                }
+            }
+        }
+        answers
+    }
+}
+
+// ---- test harness
+// ------------------------ The first
+// three cases are the examples in the
+// README, answering [2, 1], [3, 1, 0]
+// and [1, 0, 1]. Then extras: a single
+// 1 asked at every k in 0..5; a single
+// 127 (depth 4) updated to 1; no
+// elements; no queries; only updates;
+// one element of each depth 0..4 asked
+// at every k, plus a subrange; no-op
+// and repeated updates of one index;
+// queries and updates at both boundary
+// indices; values at the 10^15 ceiling
+// and 2^49; malformed rows (wrong
+// length, unknown type, k = 9, l > r,
+// an out-of-range update), which the
+// arms handle as documented above;
+// depth-4 values asked at k = 5; and
+// powers of two. Answers print
+// comma-separated per case, cases
+// space-separated, an empty answer list
+// as -: 2,1 3,1,0 1,0,1 1,0,0,0,0,0
+// 0,1,0,1,0 0 - - 1,1,1,1,1,0,1,1
+// 3,3,2,1,1 1,1,2,1,4,1 2,1,0,1,0
+// 0,0,1,1 0,3,2,1 1,5,0. Then a big
+// case: ten constructed configurations
+// t = 1..10 with n = 10 * t elements
+// drawn from a twelve-value pool of
+// depths 0..4 (pool[(i * t) % 12]) and
+// 20 * t queries, every third an
+// update, the rest range counts with l
+// and r from modular strides, folding
+// every answer. And 1000 random cases
+// from the LCG (seed 3624): n uniform
+// in 1..12, values from the same pool,
+// 1..24 queries, one in three an
+// update, the rest range counts with l
+// <= r and k in 0..5, folding every
+// answer in order. Every checksum folds
+// an answer as check = (check * 131 +
+// got) % 1000000007.
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_answers(check: i64,
+        answers: ref Vec[i64]) -> i64 {
+    let mut out = check;
+    for a in answers.iter() {
+        out = fold(out, *a);
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn pool() -> Vec[i64] {
+    [1, 2, 3, 4, 7, 15, 31, 127,
+            255, 1024, 1000000000000000,
+            562949953421312]
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let vals = pool();
+    let n = 10 * t;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(vals[(i * t) % 12]);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for j in 0..20 * t {
+        if j % 3 == 2 {
+            queries.push([2, (j * 7) % n,
+                vals[(j + t) % 12]]);
+        } else {
+            let mut l = (j * 3) % n;
+            let mut r = (j * 5 + t) % n;
+            if l > r {
+                let tmp = l;
+                l = r;
+                r = tmp;
+            }
+            queries.push([1, l, r,
+                (j + t) % 6]);
+        }
+    }
+    (nums, queries)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let vals = pool();
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(
+            vals[next_random(mut seed) % 12]);
+    }
+    let q = 1 + next_random(mut seed) % 24;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _j in 0..q {
+        if next_random(mut seed) % 3 == 2 {
+            let idx =
+                next_random(mut seed) % n;
+            let val = vals[
+                next_random(mut seed) % 12];
+            queries.push([2, idx, val]);
+        } else {
+            let mut l =
+                next_random(mut seed) % n;
+            let mut r =
+                next_random(mut seed) % n;
+            if l > r {
+                let tmp = l;
+                l = r;
+                r = tmp;
+            }
+            let k = next_random(mut seed) % 6;
+            queries.push([1, l, r, k]);
+        }
+    }
+    (nums, queries)
+}
+
+fn main() {
+    let case_nums: Vec[Vec[i64]] = [
+        [2, 4],
+        [3, 5, 6],
+        [1, 2],
+        [1],
+        [127],
+        [],
+        [2, 3, 7],
+        [2, 3],
+        [1, 2, 3, 7, 127],
+        [2, 2, 2],
+        [3, 1, 3, 1, 3],
+        [1000000000000000,
+            562949953421312,
+            999999999999999],
+        [2, 3],
+        [127, 2047, 8191],
+        [1, 2, 4, 8, 16, 1024],
+    ];
+    let case_queries:
+            Vec[Vec[Vec[i64]]] = [
+        [[1, 0, 1, 1], [2, 1, 1],
+            [1, 0, 1, 0]],
+        [[1, 0, 2, 2], [2, 1, 4],
+            [1, 1, 2, 1], [1, 0, 1, 0]],
+        [[1, 0, 1, 1], [2, 0, 3],
+            [1, 0, 0, 1], [1, 0, 0, 2]],
+        [[1, 0, 0, 0], [1, 0, 0, 1],
+            [1, 0, 0, 2], [1, 0, 0, 3],
+            [1, 0, 0, 4], [1, 0, 0, 5]],
+        [[1, 0, 0, 3], [1, 0, 0, 4],
+            [1, 0, 0, 5], [2, 0, 1],
+            [1, 0, 0, 0], [1, 0, 0, 4]],
+        [[1, 0, 0, 0], [2, 0, 5]],
+        [],
+        [[2, 0, 7], [2, 1, 1]],
+        [[1, 0, 4, 0], [1, 0, 4, 1],
+            [1, 0, 4, 2], [1, 0, 4, 3],
+            [1, 0, 4, 4], [1, 0, 4, 5],
+            [1, 1, 3, 2], [1, 1, 3, 3]],
+        [[1, 0, 2, 1], [2, 1, 2],
+            [1, 0, 2, 1], [2, 1, 3],
+            [1, 0, 2, 1], [1, 0, 2, 2],
+            [2, 1, 1], [1, 0, 2, 0]],
+        [[1, 0, 0, 2], [1, 4, 4, 2],
+            [1, 0, 4, 0], [1, 2, 2, 2],
+            [2, 0, 1], [2, 4, 1],
+            [1, 0, 4, 0], [1, 0, 4, 2]],
+        [[1, 0, 2, 3], [1, 0, 2, 1],
+            [1, 0, 2, 4], [2, 1, 127],
+            [1, 0, 2, 4], [1, 0, 2, 1]],
+        [[1, 0, 1], [3, 0, 1, 1], [2, 0],
+            [1, 0, 1, 9], [1, 1, 0, 1],
+            [2, 5, 7], [1, 0, 1, 1],
+            [1, 0, 1, 2]],
+        [[1, 0, 2, 5], [1, 0, 2, 4],
+            [2, 1, 255], [1, 0, 2, 4],
+            [1, 0, 2, 2]],
+        [[1, 0, 5, 0], [1, 0, 5, 1],
+            [1, 0, 5, 2]],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..case_nums.len() {
+        let answers = Solution.popcount_depth_ii(
+            case_nums[i], case_queries[i]);
+        if answers.len() == 0 {
+            shown.push("-");
+        } else {
+            let mut parts: Vec[String] = [];
+            for a in answers.iter() {
+                parts.push(f"{a}");
+            }
+            shown.push(parts.join(","));
+        }
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 1..11 {
+        let (nums, queries) = big_case(t);
+        big = fold_answers(big,
+            Solution.popcount_depth_ii(nums, queries));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3624;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, queries) =
+            random_case(mut seed);
+        check = fold_answers(check,
+            Solution.popcount_depth_ii(nums, queries));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
