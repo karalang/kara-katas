@@ -1,0 +1,809 @@
+// LeetCode #3630: Total Characters
+// in String After Transformations II
+// -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery
+// of properties. The oracle shares
+// no mechanism with any arm: it
+// carries the 26 letter counts
+// forward one transformation at a
+// time, spreading each count over
+// the next nums[c] letters exactly
+// as the statement describes, for
+// exactly t steps -- no matrix, no
+// doubling tables and no literal
+// string. That is O(t * 26 * 25),
+// so it is a small-case tool, which
+// is where it runs: 1000 random
+// cases from the LCG (seed 3630,
+// the same generation as the
+// harness), the 216 constructed big
+// cases, the structured harness
+// cases, and an exhaustive sweep of
+// every string over "a", "b", "y",
+// "z" of length at most 2 against t
+// in 0..3 and six nums patterns
+// (all 1, all 2, all 25, the
+// example nums, the ramp nums and
+// the alternating 1, 3 nums), 504
+// cases in all. Constraint-scale
+// cases run only the star and
+// Solution arms, against closed
+// forms where the nums pattern
+// allows one (all-1 nums keep the
+// length, all-k nums multiply it by
+// k^t) and against values fixed in
+// advance for the example, ramp and
+// alternating patterns at t near
+// 10^9; the brute arm would build a
+// string of length 25^(10^9) there
+// and the oracle would take 10^9
+// steps. The checksum folds each
+// oracle answer as in the harness.
+//
+
+fn mat_mul(a: ref Vec[Vec[i64]],
+        b: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut c: Vec[Vec[i64]] = [];
+    for i in 0..26 {
+        let mut row: Vec[i64] =
+            Vec.filled(26, 0);
+        let mut since: i64 = 0;
+        for j in 0..26 {
+            let aij = a[i][j];
+            if aij != 0 {
+                for k in 0..26 {
+                    row[k] += aij * b[j][k];
+                }
+                since += 1;
+                if since == 8 {
+                    for k in 0..26 {
+                        row[k] %= 1000000007;
+                    }
+                    since = 0;
+                }
+            }
+        }
+        for k in 0..26 {
+            row[k] %= 1000000007;
+        }
+        c.push(row);
+    }
+    c
+}
+
+fn length_after_transformations(
+        s: ref String, t: i64,
+        nums: ref Vec[i64]) -> i64 {
+    let mut base: Vec[Vec[i64]] = [];
+    let mut result: Vec[Vec[i64]] = [];
+    for c in 0..26 {
+        let mut row: Vec[i64] =
+            Vec.filled(26, 0);
+        for j in 1..nums[c] + 1 {
+            row[(c + j) % 26] = 1;
+        }
+        base.push(row);
+        let mut id_row: Vec[i64] =
+            Vec.filled(26, 0);
+        id_row[c] = 1;
+        result.push(id_row);
+    }
+    let mut e = t;
+    while e > 0 {
+        if e & 1 == 1 {
+            result = mat_mul(result, base);
+        }
+        e = e >> 1;
+        if e > 0 {
+            base = mat_mul(base, base);
+        }
+    }
+    let mut cnt: Vec[i64] =
+        Vec.filled(26, 0);
+    for c in s.chars() {
+        cnt[c as i64 - 'a' as i64] += 1;
+    }
+    let mut ans: i64 = 0;
+    for c in 0..26 {
+        if cnt[c] != 0 {
+            let mut row_sum: i64 = 0;
+            for d in 0..26 {
+                row_sum = (row_sum
+                    + result[c][d])
+                    % 1000000007;
+            }
+            ans = (ans + cnt[c] * row_sum)
+                % 1000000007;
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn length_after_transformations(
+            s: ref String, t: i64,
+            nums: ref Vec[i64]) -> i64 {
+        let mut levels: i64 = 0;
+        let mut span: i64 = 1;
+        while span <= t {
+            levels += 1;
+            span *= 2;
+        }
+        let mut up: Vec[Vec[Vec[i64]]] = [];
+        if levels > 0 {
+            let mut first: Vec[Vec[i64]] = [];
+            for c in 0..26 {
+                let mut row: Vec[i64] =
+                    Vec.filled(26, 0);
+                for j in 1..nums[c] + 1 {
+                    row[(c + j) % 26] = 1;
+                }
+                first.push(row);
+            }
+            up.push(first);
+            for level in 1..levels {
+                let mut table: Vec[Vec[i64]] =
+                    [];
+                for c in 0..26 {
+                    let mut row: Vec[i64] =
+                        Vec.filled(26, 0);
+                    let mut since: i64 = 0;
+                    for e in 0..26 {
+                        let ace =
+                            up[level - 1][c][e];
+                        if ace != 0 {
+                            for d in 0..26 {
+                                row[d] += ace
+                                    * up[level - 1]
+                                        [e][d];
+                            }
+                            since += 1;
+                            if since == 8 {
+                                for d in 0..26 {
+                                    row[d] %=
+                                        1000000007;
+                                }
+                                since = 0;
+                            }
+                        }
+                    }
+                    for d in 0..26 {
+                        row[d] %= 1000000007;
+                    }
+                    table.push(row);
+                }
+                up.push(table);
+            }
+        }
+        let mut cnt: Vec[i64] =
+            Vec.filled(26, 0);
+        for c in s.chars() {
+            cnt[c as i64 - 'a' as i64] += 1;
+        }
+        span = 1;
+        for level in 0..levels {
+            if (t / span) % 2 == 1 {
+                let mut next: Vec[i64] =
+                    Vec.filled(26, 0);
+                let mut since: i64 = 0;
+                for c in 0..26 {
+                    if cnt[c] != 0 {
+                        for d in 0..26 {
+                            next[d] += cnt[c]
+                                * up[level][c][d];
+                        }
+                        since += 1;
+                        if since == 8 {
+                            for d in 0..26 {
+                                next[d] %=
+                                    1000000007;
+                            }
+                            since = 0;
+                        }
+                    }
+                }
+                for d in 0..26 {
+                    next[d] %= 1000000007;
+                }
+                cnt = next;
+            }
+            span *= 2;
+        }
+        let mut ans: i64 = 0;
+        for c in 0..26 {
+            ans += cnt[c];
+        }
+        ans % 1000000007
+    }
+}
+
+fn length_after_transformations_brute(
+        s: ref String, t: i64,
+        nums: ref Vec[i64]) -> i64 {
+    let alphabet: Vec[char] = [
+        'a', 'b', 'c', 'd', 'e', 'f', 'g',
+        'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u',
+        'v', 'w', 'x', 'y', 'z',
+    ];
+    let mut cur: Vec[char] = [];
+    for c in s.chars() {
+        cur.push(c);
+    }
+    for _step in 0..t {
+        let mut next: Vec[char] = [];
+        for c in cur.iter() {
+            let idx = *c as i64 - 'a' as i64;
+            for j in 1..nums[idx] + 1 {
+                next.push(
+                    alphabet[(idx + j) % 26]);
+            }
+        }
+        cur = next;
+    }
+    cur.len() % 1000000007
+}
+
+fn oracle(s: ref String, t: i64,
+        nums: ref Vec[i64]) -> i64 {
+    let mut cnt: Vec[i64] =
+        Vec.filled(26, 0);
+    for c in s.chars() {
+        cnt[c as i64 - 'a' as i64] += 1;
+    }
+    for _step in 0..t {
+        let mut next: Vec[i64] =
+            Vec.filled(26, 0);
+        for c in 0..26 {
+            if cnt[c] != 0 {
+                for j in 1..nums[c] + 1 {
+                    let d = (c + j) % 26;
+                    next[d] = (next[d]
+                        + cnt[c])
+                        % 1000000007;
+                }
+            }
+        }
+        cnt = next;
+    }
+    let mut ans: i64 = 0;
+    for c in 0..26 {
+        ans += cnt[c];
+    }
+    ans % 1000000007
+}
+
+fn nums_all(v: i64) -> Vec[i64] {
+    Vec.filled(26, v)
+}
+
+fn nums_example() -> Vec[i64] {
+    let mut nums = Vec.filled(26, 1);
+    nums[25] = 2;
+    nums
+}
+
+fn nums_ramp() -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for i in 0..26 {
+        nums.push(i % 25 + 1);
+    }
+    nums
+}
+
+fn nums_alt() -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for i in 0..26 {
+        if i % 2 == 0 {
+            nums.push(1);
+        } else {
+            nums.push(3);
+        }
+    }
+    nums
+}
+
+fn nums_cycle() -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for i in 0..26 {
+        nums.push(i % 3 + 1);
+    }
+    nums
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        s: mut ref String, t: mut ref i64,
+        nums: mut ref Vec[i64]) {
+    let n = next_random(mut seed) % 7;
+    let alphabet: Vec[char] = [
+        'a', 'b', 'c', 'd', 'e', 'f', 'g',
+        'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u',
+        'v', 'w', 'x', 'y', 'z',
+    ];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        let d = next_random(mut seed);
+        cs.push(alphabet[d % 26]);
+    }
+    *s = cs.iter().map(|c| *c).collect();
+    *t = next_random(mut seed) % 7;
+    let mut ns: Vec[i64] = [];
+    for _i in 0..26 {
+        ns.push(next_random(mut seed) % 3 + 1);
+    }
+    *nums = ns;
+}
+
+fn repeated(c: char, n: i64) -> String {
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(c);
+    }
+    cs.iter().map(|x| *x).collect()
+}
+
+fn powmod(base: i64, e: i64) -> i64 {
+    let mut result: i64 = 1;
+    let mut b = base;
+    let mut exp = e;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            result = result * b % 1000000007;
+        }
+        exp = exp >> 1;
+        if exp > 0 {
+            b = b * b % 1000000007;
+        }
+    }
+    result
+}
+
+fn one_step_sum(s: ref String,
+        nums: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for c in s.chars() {
+        total += nums[c as i64 - 'a' as i64];
+    }
+    total % 1000000007
+}
+
+fn valid_case(s: ref String, t: i64,
+        nums: ref Vec[i64]) -> bool {
+    if s.len() > 6 or t < 0 or t > 6 {
+        return false;
+    }
+    if nums.len() != 26 {
+        return false;
+    }
+    for c in s.chars() {
+        if c < 'a' or c > 'z' {
+            return false;
+        }
+    }
+    for i in 0..26 {
+        if nums[i] < 1 or nums[i] > 3 {
+            return false;
+        }
+    }
+    true
+}
+
+fn reversed(s: ref String) -> String {
+    let mut cs: Vec[char] = [];
+    for c in s.chars() {
+        cs.push(c);
+    }
+    let mut out: Vec[char] = [];
+    let mut i = cs.len();
+    while i > 0 {
+        i -= 1;
+        out.push(cs[i]);
+    }
+    out.iter().map(|x| *x).collect()
+}
+
+fn rotated_s(s: ref String) -> String {
+    let alphabet: Vec[char] = [
+        'a', 'b', 'c', 'd', 'e', 'f', 'g',
+        'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u',
+        'v', 'w', 'x', 'y', 'z',
+    ];
+    let mut cs: Vec[char] = [];
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        cs.push(alphabet[(idx + 1) % 26]);
+    }
+    cs.iter().map(|x| *x).collect()
+}
+
+fn rotated_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] =
+        Vec.filled(26, 0);
+    for i in 0..26 {
+        out[(i + 1) % 26] = nums[i];
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String, t: i64,
+        nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s, t, nums);
+    expect(length_after_transformations(
+            s, t, nums) == want,
+        mut checks, mut failures);
+    expect(Solution
+            .length_after_transformations(
+                s, t, nums) == want,
+        mut checks, mut failures);
+    expect(length_after_transformations_brute(
+            s, t, nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(length_after_transformations(
+            "abcyy", 2, nums_example()) == 7,
+        mut checks, mut failures);
+    expect(length_after_transformations(
+            "azbk", 1, nums_all(2)) == 8,
+        mut checks, mut failures);
+    // P16: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases_s: Vec[String] = [
+        "abcyy", "azbk", "", "a", "a",
+        "z", "z", "a", "az", "abc", "y",
+        "z", "hello", "a", "zzza", "azbk",
+        "q", "abcdefghijklmnopqrstuvwxyz",
+        "mnop",
+    ];
+    let cases_t: Vec[i64] = [
+        2, 1, 5, 0, 1, 1, 2, 3, 1, 1, 1,
+        2, 4, 5, 3, 4, 6, 1, 2,
+    ];
+    let cases_nums: Vec[Vec[i64]] = [
+        nums_example(), nums_all(2),
+        nums_all(2), nums_all(25),
+        nums_all(1), nums_example(),
+        nums_example(), nums_all(2),
+        nums_all(25), nums_ramp(),
+        nums_all(3), nums_all(25),
+        nums_all(1), nums_alt(),
+        nums_example(), nums_alt(),
+        nums_all(2), nums_ramp(),
+        nums_all(3),
+    ];
+    for i in 0..cases_s.len() {
+        check_case(cases_s[i], cases_t[i],
+            cases_nums[i], mut checks,
+            mut failures);
+    }
+    // P17: the 216 constructed big
+    // cases, all arms against the
+    // oracle, folding to the harness
+    // big checksum.
+    let big_s: Vec[String] = [
+        "a", "z", "az", "abcyy", "zzza",
+        "bk",
+    ];
+    let big_nums: Vec[Vec[i64]] = [
+        nums_all(1), nums_all(2),
+        nums_all(3), nums_example(),
+        nums_alt(), nums_cycle(),
+    ];
+    let mut big_fold: i64 = 0;
+    for s in big_s.iter() {
+        for t in 0..6 {
+            for nums in big_nums.iter() {
+                check_case(s, t, nums,
+                    mut checks,
+                    mut failures);
+                big_fold = fold(big_fold,
+                    oracle(s, t, nums));
+            }
+        }
+    }
+    expect(big_fold == 768228612,
+        mut checks, mut failures);
+    // P18: exhaustive -- every string
+    // over "a", "b", "y", "z" of length
+    // at most 2 (21 strings), t in
+    // 0..3, and six nums patterns
+    // including all-25 and the ramp,
+    // all three arms against the
+    // oracle.
+    let letters: Vec[char] =
+        ['a', 'b', 'y', 'z'];
+    let sweep_nums: Vec[Vec[i64]] = [
+        nums_all(1), nums_all(2),
+        nums_all(25), nums_example(),
+        nums_ramp(), nums_alt(),
+    ];
+    for len in 0..3 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut cs: Vec[char] = [];
+            let mut rest = code;
+            for _i in 0..len {
+                cs.push(letters[rest % 4]);
+                rest /= 4;
+            }
+            let s: String =
+                cs.iter().map(|x| *x).collect();
+            for t in 0..4 {
+                for nums in sweep_nums.iter() {
+                    let want = oracle(s, t,
+                        nums);
+                    expect(
+                        length_after_transformations(
+                            s, t, nums) == want
+                        and Solution
+                            .length_after_transformations(
+                                s, t, nums)
+                            == want
+                        and length_after_transformations_brute(
+                            s, t, nums) == want,
+                        mut checks,
+                        mut failures);
+                }
+            }
+        }
+    }
+    // P19: constraint scale, star and
+    // Solution arms. 100000 letters
+    // under all-1 nums keep their
+    // length at t = 10^9; under all-2
+    // and all-25 nums the length is
+    // 100000 * 2^(10^9) and
+    // 100000 * 25^(10^9) modulo
+    // 1000000007; and the example,
+    // ramp and alternating patterns
+    // at t near 10^9 answer the values
+    // fixed in advance.
+    let many_a = repeated('a', 100000);
+    expect(length_after_transformations(
+            many_a, 1000000000, nums_all(1))
+            == 100000
+        and Solution
+            .length_after_transformations(
+                many_a, 1000000000,
+                nums_all(1)) == 100000,
+        mut checks, mut failures);
+    expect(length_after_transformations(
+            many_a, 1000000000, nums_all(2))
+            == 500001566
+        and Solution
+            .length_after_transformations(
+                many_a, 1000000000,
+                nums_all(2)) == 500001566,
+        mut checks, mut failures);
+    let many_z = repeated('z', 100000);
+    expect(length_after_transformations(
+            many_z, 1000000000, nums_all(25))
+            == 714227205
+        and Solution
+            .length_after_transformations(
+                many_z, 1000000000,
+                nums_all(25)) == 714227205,
+        mut checks, mut failures);
+    expect(length_after_transformations(
+            "abcyy", 1000000000,
+            nums_example()) == 806404081
+        and Solution
+            .length_after_transformations(
+                "abcyy", 1000000000,
+                nums_example()) == 806404081,
+        mut checks, mut failures);
+    expect(length_after_transformations(
+            "azbk", 999999937, nums_ramp())
+            == 961420869
+        and Solution
+            .length_after_transformations(
+                "azbk", 999999937,
+                nums_ramp()) == 961420869,
+        mut checks, mut failures);
+    expect(length_after_transformations(
+            "hello", 1000000000, nums_alt())
+            == 750000005
+        and Solution
+            .length_after_transformations(
+                "hello", 1000000000,
+                nums_alt()) == 750000005,
+        mut checks, mut failures);
+    let mut seed = 3630;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut above_one: i64 = 0;
+    let mut above_hundred: i64 = 0;
+    for _case in 0..1000 {
+        let mut s = "";
+        let mut t: i64 = 0;
+        let mut nums: Vec[i64] = [];
+        random_case(mut seed, mut s, mut t,
+            mut nums);
+        let want = oracle(s, t, nums);
+        let star = length_after_transformations(
+            s, t, nums);
+        let sol = Solution
+            .length_after_transformations(
+                s, t, nums);
+        let brute =
+            length_after_transformations_brute(
+                s, t, nums);
+        if star == 0 {
+            zeros += 1;
+        } else {
+            positives += 1;
+        }
+        if star > 1 {
+            above_one += 1;
+        }
+        if star > 100 {
+            above_hundred += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is a residue
+        // modulo 1000000007.
+        expect(star >= 0
+            and star < 1000000007,
+            mut checks, mut failures);
+        // P7: zero transformations
+        // leave the length unchanged.
+        expect(length_after_transformations(
+                s, 0, nums) == s.len(),
+            mut checks, mut failures);
+        // P8: one transformation gains
+        // exactly nums[c] per letter.
+        expect(length_after_transformations(
+                s, 1, nums)
+            == one_step_sum(s, nums),
+            mut checks, mut failures);
+        // P9-P10: the answer is linear
+        // in the starting string:
+        // appending a letter adds that
+        // letter's own contribution, and
+        // doubling the string doubles
+        // the answer.
+        expect(length_after_transformations(
+                s + "a", t, nums)
+            == (star
+                + length_after_transformations(
+                    "a", t, nums))
+                % 1000000007,
+            mut checks, mut failures);
+        expect(length_after_transformations(
+                s + s, t, nums)
+            == 2 * star % 1000000007,
+            mut checks, mut failures);
+        // P11: only the letter counts
+        // matter, so reversing s
+        // changes nothing.
+        expect(length_after_transformations(
+                reversed(s), t, nums) == star,
+            mut checks, mut failures);
+        // P12: all-1 nums only rotate
+        // the letters, so the length is
+        // kept even at t = 10^9.
+        expect(length_after_transformations(
+                s, 1000000000, nums_all(1))
+            == s.len(),
+            mut checks, mut failures);
+        // P13: all-k nums multiply the
+        // length by k at every step.
+        expect(length_after_transformations(
+                s, t, nums_all(2))
+            == s.len() * powmod(2, t)
+                % 1000000007
+            and length_after_transformations(
+                s, t, nums_all(3))
+            == s.len() * powmod(3, t)
+                % 1000000007,
+            mut checks, mut failures);
+        // P14-P15: on these small cases
+        // the exact length is far below
+        // the modulus, every letter
+        // produces at least one and at
+        // most three, so one more
+        // transformation cannot shrink
+        // the answer and it lies between
+        // the starting length and that
+        // length times 3^t.
+        expect(length_after_transformations(
+                s, t + 1, nums) >= star,
+            mut checks, mut failures);
+        expect(star >= s.len()
+            and star <= s.len() * powmod(3, t),
+            mut checks, mut failures);
+        // P20: the generated case is in
+        // the valid domain: length at
+        // most 6 over lowercase letters,
+        // t at most 6, nums entries in
+        // 1..3.
+        expect(valid_case(s, t, nums),
+            mut checks, mut failures);
+        // P21: the star arm is
+        // deterministic.
+        expect(length_after_transformations(
+                s, t, nums) == star,
+            mut checks, mut failures);
+        // P24: rotating every letter of
+        // s by one place and rotating
+        // nums the same way relabels the
+        // whole process, so the answer
+        // is the same.
+        expect(length_after_transformations(
+                rotated_s(s), t,
+                rotated_nums(nums)) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 803234876,
+        mut checks, mut failures);
+    // P23: zero, positive, above-one
+    // and above-a-hundred answers all
+    // actually occur among the random
+    // cases.
+    expect(zeros > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    expect(above_one > 0,
+        mut checks, mut failures);
+    expect(above_hundred > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

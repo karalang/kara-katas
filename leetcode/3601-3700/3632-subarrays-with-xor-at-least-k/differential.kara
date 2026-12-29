@@ -1,0 +1,647 @@
+// LeetCode #3632: Subarrays with XOR
+// at Least K -- differential. Copies
+// of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle
+// shares no mechanism with any arm:
+// it carries the distribution of XORs
+// of subarrays ending at the previous
+// position as a frequency map, and
+// each new element x transforms it --
+// every old ending XOR y becomes y ^
+// x, and the singleton [x] starts
+// afresh -- after which the counts of
+// ending XORs at least k are added to
+// the answer. There is no prefix XOR,
+// no trie, no truncated-prefix map
+// and no start-index enumeration.
+// Cases are 1000 random cases from
+// the LCG (seed 3632, the same
+// generation as the harness), the 125
+// constructed grid arrays, the
+// structured harness cases, an
+// exhaustive sweep of every array of
+// length at most 4 over values 0..3
+// at every k in 0..5, and constraint-
+// scale cases against closed-form
+// values -- the star arm at the n =
+// 10^5 ceiling, the Solution arm
+// joining at n = 10000 (its 62 map
+// operations per element make
+// ceiling-scale interpreter runs
+// slow), and the brute arm and oracle
+// staying small-case tools. The checksum folds each
+// oracle answer as in the harness,
+// reducing the answer modulo
+// 1000000007 first.
+
+fn trie_insert(child0: mut ref Vec[i64],
+        child1: mut ref Vec[i64],
+        cnt: mut ref Vec[i64],
+        value: i64) {
+    let mut node: i64 = 0;
+    cnt[node] += 1;
+    let mut b: i64 = 30;
+    while b >= 0 {
+        let bit = (value >> b) & 1;
+        if bit == 0 {
+            if child0[node] == -1 {
+                child0[node] = cnt.len();
+                child0.push(-1);
+                child1.push(-1);
+                cnt.push(0);
+            }
+            node = child0[node];
+        } else {
+            if child1[node] == -1 {
+                child1[node] = cnt.len();
+                child0.push(-1);
+                child1.push(-1);
+                cnt.push(0);
+            }
+            node = child1[node];
+        }
+        cnt[node] += 1;
+        b -= 1;
+    }
+}
+
+fn trie_query(child0: ref Vec[i64],
+        child1: ref Vec[i64],
+        cnt: ref Vec[i64],
+        pref: i64, k: i64) -> i64 {
+    let mut node: i64 = 0;
+    let mut total: i64 = 0;
+    let mut b: i64 = 30;
+    while b >= 0 and node != -1 {
+        let pb = (pref >> b) & 1;
+        let kb = (k >> b) & 1;
+        if kb == 0 {
+            // The branch whose XOR bit is 1
+            // is already greater than k,
+            // whatever its lower bits do;
+            // the branch whose XOR bit is 0
+            // stays tied with k so far.
+            let greater = if pb == 0 {
+                child1[node]
+            } else {
+                child0[node]
+            };
+            if greater != -1 {
+                total += cnt[greater];
+            }
+            node = if pb == 0 {
+                child0[node]
+            } else {
+                child1[node]
+            };
+        } else {
+            // Only an XOR bit of 1 stays
+            // tied with k; an XOR bit of 0
+            // falls below k at this bit.
+            node = if pb == 0 {
+                child1[node]
+            } else {
+                child0[node]
+            };
+        }
+        b -= 1;
+    }
+    if node != -1 {
+        // Tied at every bit: XOR == k.
+        total += cnt[node];
+    }
+    total
+}
+
+fn count_xor_subarrays(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    let mut child0: Vec[i64] = [-1];
+    let mut child1: Vec[i64] = [-1];
+    let mut cnt: Vec[i64] = [0];
+    trie_insert(mut child0, mut child1,
+        mut cnt, 0);
+    let mut pref: i64 = 0;
+    let mut ans: i64 = 0;
+    for v in nums.iter() {
+        pref = pref ^ *v;
+        ans += trie_query(child0, child1,
+            cnt, pref, k);
+        trie_insert(mut child0, mut child1,
+            mut cnt, pref);
+    }
+    ans
+}
+
+
+struct Solution {}
+
+impl Solution {
+    fn count_xor_subarrays(
+            nums: ref Vec[i64],
+            k: i64) -> i64 {
+        let mut maps: Vec[Map[i64, i64]] = [];
+        for _s in 0..31 {
+            maps.push(Map.new());
+        }
+        // Insert the empty prefix 0 at
+        // every truncation.
+        for s in 0..31 {
+            maps[s][0] = 1;
+        }
+        let mut pref: i64 = 0;
+        let mut ans: i64 = 0;
+        for v in nums.iter() {
+            pref = pref ^ *v;
+            // XOR exactly k: the earlier
+            // prefix is forced to pref ^ k.
+            ans += maps[0].get(pref ^ k)
+                .unwrap_or(0);
+            // XOR greater than k, split by
+            // the highest bit b where the
+            // XOR first exceeds k. There
+            // k has bit 0 and the XOR has
+            // bit 1, while above b the XOR
+            // matches k; together those fix
+            // the earlier prefix at every
+            // bit >= b, and its lower bits
+            // are free, which is exactly
+            // one key of maps[b].
+            for b in 0..31 {
+                if (k >> b) & 1 == 0 {
+                    let key =
+                        ((pref ^ k) >> b) ^ 1;
+                    ans += maps[b].get(key)
+                        .unwrap_or(0);
+                }
+            }
+            for s in 0..31 {
+                let key = pref >> s;
+                maps[s][key] = maps[s]
+                    .get(key).unwrap_or(0) + 1;
+            }
+        }
+        ans
+    }
+}
+
+
+fn count_xor_subarrays_brute(
+        nums: ref Vec[i64],
+        k: i64) -> i64 {
+    let mut ans: i64 = 0;
+    for i in 0..nums.len() {
+        let mut x: i64 = 0;
+        for j in i..nums.len() {
+            x = x ^ nums[j];
+            if x >= k {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+
+fn oracle(nums: ref Vec[i64], k: i64)
+        -> i64 {
+    let mut dist: Map[i64, i64] = Map.new();
+    let mut ans: i64 = 0;
+    for v in nums.iter() {
+        let mut next: Map[i64, i64] =
+            Map.new();
+        next[*v] = 1;
+        for e in dist.iter() {
+            let y = e.0 ^ *v;
+            next[y] = next.get(y)
+                .unwrap_or(0) + e.1;
+        }
+        dist = next;
+        for e in dist.iter() {
+            if e.0 >= k {
+                ans += e.1;
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn slot_value(d: i64) -> i64 {
+    let slots: Vec[i64] = [
+        0, 1, 2, 3, 7, 8,
+        536870912, 1000000000,
+    ];
+    slots[d % 8]
+}
+
+fn random_nums(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = next_random(mut seed) % 9;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        let d = next_random(mut seed);
+        nums.push(slot_value(d));
+    }
+    nums
+}
+
+fn repeated(v: i64, n: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(v);
+    }
+    nums
+}
+
+fn appended(nums: ref Vec[i64], v: i64)
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(v);
+    out
+}
+
+fn prepended(nums: ref Vec[i64], v: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [v];
+    for x in nums.iter() {
+        out.push(*x);
+    }
+    out
+}
+
+fn reversed(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len();
+    while i > 0 {
+        i -= 1;
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn scaled(nums: ref Vec[i64], f: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x * f);
+    }
+    out
+}
+
+fn doubled(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    for x in nums.iter() {
+        out.push(*x);
+    }
+    out
+}
+
+fn valid_case(nums: ref Vec[i64], k: i64)
+        -> bool {
+    if nums.len() > 8 {
+        return false;
+    }
+    for x in nums.iter() {
+        let mut ok = false;
+        for s in 0..8 {
+            if *x == slot_value(s) {
+                ok = true;
+            }
+        }
+        if not ok {
+            return false;
+        }
+    }
+    let mut ok = false;
+    for s in 0..8 {
+        if k == slot_value(s) {
+            ok = true;
+        }
+    }
+    ok
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(count_xor_subarrays(nums, k)
+        == want, mut checks,
+        mut failures);
+    expect(Solution
+        .count_xor_subarrays(nums, k)
+        == want, mut checks,
+        mut failures);
+    expect(count_xor_subarrays_brute(
+            nums, k) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    let ex1: Vec[i64] = [3, 1, 2, 3];
+    expect(count_xor_subarrays(ex1, 2) == 6,
+        mut checks, mut failures);
+    let ex2: Vec[i64] = [0, 0, 0];
+    expect(count_xor_subarrays(ex2, 0) == 6,
+        mut checks, mut failures);
+    // P15: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[Vec[i64]] = [
+        [3, 1, 2, 3], [0, 0, 0], [],
+        [0], [0], [1], [1], [5], [5],
+        [3, 1, 2, 3], [3, 1, 2, 3],
+        [1, 2, 3], [8, 9, 10, 11, 12],
+        [1000000000],
+        [1000000000, 1000000000],
+        [1000000000, 1000000000],
+        [7, 7, 7], [2, 3, 1], [0, 1, 0, 1],
+    ];
+    let ks: Vec[i64] = [
+        2, 0, 0, 0, 1, 1, 2, 5, 6,
+        0, 7, 2, 3, 1000000000, 1, 0,
+        7, 3, 1,
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], ks[i],
+            mut checks, mut failures);
+    }
+    // P16: the 125 constructed grid
+    // arrays, all arms against the
+    // oracle, folding to the harness
+    // big checksum.
+    let mut big_fold: i64 = 0;
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                let nums: Vec[i64] = [
+                    a, b, c, a ^ b ^ c, a + b,
+                ];
+                let k = (a + 2 * b + 3 * c) % 9;
+                check_case(nums, k,
+                    mut checks,
+                    mut failures);
+                big_fold = fold(big_fold,
+                    oracle(nums, k));
+            }
+        }
+    }
+    expect(big_fold == 257782433,
+        mut checks, mut failures);
+    // P17: exhaustive -- every array
+    // of length at most 4 over values
+    // 0..3 (341 arrays), at every k in
+    // 0..5, all three arms against the
+    // oracle.
+    for len in 0..5 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut t = code;
+            for _i in 0..len {
+                nums.push(t % 4);
+                t /= 4;
+            }
+            for k in 0..6 {
+                let want = oracle(nums, k);
+                expect(count_xor_subarrays(
+                        nums, k) == want
+                    and Solution
+                        .count_xor_subarrays(
+                            nums, k) == want
+                    and count_xor_subarrays_brute(
+                        nums, k) == want,
+                    mut checks,
+                    mut failures);
+            }
+        }
+    }
+    // P18: constraint scale against
+    // closed-form values. The star arm
+    // runs at the n = 100000 ceiling:
+    // 100000 ones XOR to 1 on
+    // odd-length subarrays and to 0 on
+    // even-length ones, and there are
+    // 50000 * 50001 = 2500050000
+    // odd-length subarrays. The
+    // Solution arm joins at n = 10000
+    // (its 62 map operations per
+    // element make ceiling-scale runs
+    // under the interpreter slow):
+    // 10000 zeros answer the total
+    // 50005000 at k = 0 and 0 at k = 1;
+    // 10000 ones answer 5000 * 5001 =
+    // 25005000 at k = 1 and 0 at k = 2;
+    // and 10000 copies of 10^9 answer
+    // 25005000 at k = 10^9, by the same
+    // odd-length count.
+    let ones_big = repeated(1, 100000);
+    expect(count_xor_subarrays(ones_big, 1)
+            == 2500050000,
+        mut checks, mut failures);
+    let zeros = repeated(0, 10000);
+    expect(count_xor_subarrays(zeros, 0)
+            == 50005000
+        and Solution
+            .count_xor_subarrays(zeros, 0)
+            == 50005000
+        and count_xor_subarrays(zeros, 1)
+            == 0,
+        mut checks, mut failures);
+    let ones = repeated(1, 10000);
+    expect(count_xor_subarrays(ones, 1)
+            == 25005000
+        and Solution
+            .count_xor_subarrays(ones, 1)
+            == 25005000
+        and count_xor_subarrays(ones, 2)
+            == 0,
+        mut checks, mut failures);
+    let big_vals = repeated(1000000000,
+        10000);
+    expect(count_xor_subarrays(big_vals,
+            1000000000) == 25005000
+        and Solution.count_xor_subarrays(
+            big_vals, 1000000000)
+            == 25005000,
+        mut checks, mut failures);
+    let mut seed = 3632;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_answers: i64 = 0;
+    let mut positives: i64 = 0;
+    let mut above_one: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_nums(mut seed);
+        let k = slot_value(
+            next_random(mut seed));
+        let want = oracle(nums, k);
+        let star = count_xor_subarrays(
+            nums, k);
+        let sol = Solution
+            .count_xor_subarrays(nums, k);
+        let brute = count_xor_subarrays_brute(
+            nums, k);
+        if star == 0 {
+            zero_answers += 1;
+        } else {
+            positives += 1;
+        }
+        if star > 1 {
+            above_one += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is between 0
+        // and the total subarray count.
+        let n = nums.len();
+        let total = n * (n + 1) / 2;
+        expect(star >= 0 and star <= total,
+            mut checks, mut failures);
+        // P7: at k = 0 every subarray
+        // counts.
+        expect(count_xor_subarrays(nums, 0)
+            == total,
+            mut checks, mut failures);
+        // P8: every value is below 2^30,
+        // so every subarray XOR is too,
+        // and k = 2^30 counts nothing.
+        expect(count_xor_subarrays(nums,
+                1073741824) == 0,
+            mut checks, mut failures);
+        // P9: raising k can only lose
+        // subarrays.
+        expect(star >= count_xor_subarrays(
+                nums, k + 1),
+            mut checks, mut failures);
+        // P10-P11: appending or
+        // prepending an element keeps
+        // every old subarray and adds at
+        // most n + 1 new ones.
+        let app = count_xor_subarrays(
+            appended(nums, 7), k);
+        expect(app >= star
+            and app <= star + n + 1,
+            mut checks, mut failures);
+        let pre = count_xor_subarrays(
+            prepended(nums, 7), k);
+        expect(pre >= star
+            and pre <= star + n + 1,
+            mut checks, mut failures);
+        // P12: reversing the array maps
+        // subarrays to subarrays with the
+        // same XOR.
+        expect(count_xor_subarrays(
+                reversed(nums), k) == star,
+            mut checks, mut failures);
+        // P13: doubling every value and
+        // k shifts every subarray XOR
+        // left by one bit, preserving
+        // the comparison.
+        expect(count_xor_subarrays(
+                scaled(nums, 2), 2 * k)
+            == star,
+            mut checks, mut failures);
+        // P14: singleton bounds -- every
+        // element at least k is itself a
+        // counted subarray, and every
+        // element below k is itself an
+        // uncounted one.
+        let mut singletons_ge: i64 = 0;
+        let mut singletons_lt: i64 = 0;
+        for x in nums.iter() {
+            if *x >= k {
+                singletons_ge += 1;
+            } else {
+                singletons_lt += 1;
+            }
+        }
+        expect(star >= singletons_ge
+            and star <= total - singletons_lt,
+            mut checks, mut failures);
+        // P19: doubled values XOR to an
+        // even number, so at the odd
+        // threshold 2 * k + 1 the count
+        // is the count at k + 1 before
+        // doubling.
+        expect(count_xor_subarrays(
+                scaled(nums, 2), 2 * k + 1)
+            == count_xor_subarrays(
+                nums, k + 1),
+            mut checks, mut failures);
+        // P20: doubling the array can
+        // only help.
+        expect(count_xor_subarrays(
+                doubled(nums), k) >= star,
+            mut checks, mut failures);
+        // P21: the generated case is in
+        // the valid domain: length at
+        // most 8, values and k from the
+        // drawn slots.
+        expect(valid_case(nums, k),
+            mut checks, mut failures);
+        // P22: the star arm is
+        // deterministic.
+        expect(count_xor_subarrays(nums, k)
+            == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+    }
+    // P23: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 696286679,
+        mut checks, mut failures);
+    // P24: zero, positive and
+    // above-one answers all actually
+    // occur among the random cases.
+    expect(zero_answers > 0,
+        mut checks, mut failures);
+    expect(positives > 0,
+        mut checks, mut failures);
+    expect(above_one > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
