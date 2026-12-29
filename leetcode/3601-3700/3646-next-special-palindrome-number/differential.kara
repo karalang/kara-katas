@@ -1,0 +1,855 @@
+// LeetCode #3646: Next Special Palindrome
+// Number -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no mechanism
+// with any arm: it enumerates digit subsets
+// by mask, builds each subset's sorted half
+// multiset, walks its distinct permutations
+// with the iterative next-permutation step
+// (not the star arm's recursive quota
+// generation, not the Solution arm's
+// lexicographic descent, and not the brute
+// arm's incrementing), collects every special
+// of length at most 17 -- 6986 of them, which
+// covers every answer for n <= 10^15 --
+// sorts the list once, and answers each query
+// by linear scan for the first entry strictly
+// greater than n. Cases are the 1000 harness
+// random cases (LCG seed 3646, ranges just
+// below specials so the brute arm's gaps stay
+// feasible), the 125 constructed cases, the
+// structured harness cases, exhaustive ranges
+// (every n in 0..333 with all arms, and
+// ranges crossing 4444, 23332, 55555 and
+// 244442 with the star and Solution arms),
+// large structured cases up to the 10^15
+// ceiling, every n from 10^15 - 10 to 10^15,
+// and 50 large random cases with n in
+// 0..10^15 continuing the same LCG, where
+// the brute arm does not run because its gaps
+// there are infeasible. Checksums fold each
+// answer as in the harness.
+//
+fn star_digits_len(n: i64) -> i64 {
+    if n <= 0 {
+        return 1;
+    }
+    let mut len: i64 = 0;
+    let mut t = n;
+    while t > 0 {
+        len += 1;
+        t = t / 10;
+    }
+    len
+}
+
+fn star_build_palindrome(half_value: i64,
+        half_len: i64, middle: i64) -> i64 {
+    let mut rev: i64 = 0;
+    let mut t = half_value;
+    while t > 0 {
+        rev = rev * 10 + t % 10;
+        t = t / 10;
+    }
+    let mut value = half_value;
+    if middle > 0 {
+        value = value * 10 + middle;
+    }
+    let mut scale: i64 = 1;
+    for _i in 0..half_len {
+        scale = scale * 10;
+    }
+    value * scale + rev
+}
+
+fn star_generate_half(quotas: mut ref Vec[i64],
+        pos: i64, half_len: i64,
+        half_value: i64, middle: i64,
+        out: mut ref Vec[i64]) {
+    if pos == half_len {
+        out.push(star_build_palindrome(
+            half_value, half_len, middle));
+        return;
+    }
+    for d in 1..10 {
+        if quotas[d] > 0 {
+            quotas[d] -= 1;
+            star_generate_half(mut quotas,
+                pos + 1, half_len,
+                half_value * 10 + d, middle,
+                mut out);
+            quotas[d] += 1;
+        }
+    }
+}
+
+fn star_subsets(digit: i64, sum: i64,
+        odd_count: i64, middle: i64,
+        length: i64, quotas: mut ref Vec[i64],
+        out: mut ref Vec[i64]) {
+    if digit == 10 {
+        if sum == length and odd_count <= 1 {
+            star_generate_half(mut quotas, 0,
+                sum / 2, 0, middle, mut out);
+        }
+        return;
+    }
+    star_subsets(digit + 1, sum, odd_count,
+        middle, length, mut quotas, mut out);
+    if sum + digit <= length
+            and (digit % 2 == 0
+                or odd_count == 0) {
+        quotas[digit] = digit / 2;
+        let mut next_middle = middle;
+        if digit % 2 == 1 {
+            next_middle = digit;
+        }
+        star_subsets(digit + 1, sum + digit,
+            odd_count + digit % 2, next_middle,
+            length, mut quotas, mut out);
+        quotas[digit] = 0;
+    }
+}
+
+fn star_all_of_length(length: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut quotas: Vec[i64] = Vec.filled(10, 0);
+    star_subsets(1, 0, 0, 0, length,
+        mut quotas, mut out);
+    out.sort();
+    let mut dedup: Vec[i64] = [];
+    for i in 0..out.len() {
+        if i == 0 or out[i] != out[i - 1] {
+            dedup.push(out[i]);
+        }
+    }
+    dedup
+}
+
+fn special_palindrome(n: i64) -> i64 {
+    let mut length = star_digits_len(n);
+    while length <= 29 {
+        let all = star_all_of_length(length);
+        let mut lo: i64 = 0;
+        let mut hi = all.len();
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if all[mid] <= n {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        if lo < all.len() {
+            return all[lo];
+        }
+        length += 1;
+    }
+    -1
+}
+
+fn sol_digits_len(n: i64) -> i64 {
+    if n <= 0 {
+        return 1;
+    }
+    let mut len: i64 = 0;
+    let mut t = n;
+    while t > 0 {
+        len += 1;
+        t = t / 10;
+    }
+    len
+}
+
+fn sol_digits_of(n: i64) -> Vec[i64] {
+    let mut rev: Vec[i64] = [];
+    let mut t = n;
+    if t == 0 {
+        rev.push(0);
+    }
+    while t > 0 {
+        rev.push(t % 10);
+        t = t / 10;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut i = rev.len();
+    while i > 0 {
+        i -= 1;
+        digits.push(rev[i]);
+    }
+    digits
+}
+
+fn sol_build_palindrome(half_value: i64,
+        half_len: i64, middle: i64) -> i64 {
+    let mut rev: i64 = 0;
+    let mut t = half_value;
+    while t > 0 {
+        rev = rev * 10 + t % 10;
+        t = t / 10;
+    }
+    let mut value = half_value;
+    if middle > 0 {
+        value = value * 10 + middle;
+    }
+    let mut scale: i64 = 1;
+    for _i in 0..half_len {
+        scale = scale * 10;
+    }
+    value * scale + rev
+}
+
+fn sol_search_half(quotas: mut ref Vec[i64],
+        pos: i64, half_len: i64,
+        half_value: i64, middle: i64,
+        bound: ref Vec[i64], tight: bool,
+        n: i64) -> i64 {
+    if pos == half_len {
+        let candidate = sol_build_palindrome(
+            half_value, half_len, middle);
+        if candidate > n {
+            return candidate;
+        }
+        return -1;
+    }
+    let mut start: i64 = 1;
+    if tight {
+        start = bound[pos];
+    }
+    for d in start..10 {
+        if quotas[d] > 0 {
+            quotas[d] -= 1;
+            let found = sol_search_half(
+                mut quotas, pos + 1, half_len,
+                half_value * 10 + d, middle,
+                bound, tight and d == start, n);
+            quotas[d] += 1;
+            if found != -1 {
+                return found;
+            }
+        }
+    }
+    -1
+}
+
+fn sol_subsets(digit: i64, sum: i64,
+        odd_count: i64, middle: i64,
+        length: i64, quotas: mut ref Vec[i64],
+        bound: ref Vec[i64], tight: bool,
+        n: i64, best: mut ref i64) {
+    if digit == 10 {
+        if sum == length and odd_count <= 1 {
+            let candidate = sol_search_half(
+                mut quotas, 0, sum / 2, 0,
+                middle, bound, tight, n);
+            if candidate != -1
+                    and (*best == -1
+                        or candidate < *best) {
+                *best = candidate;
+            }
+        }
+        return;
+    }
+    sol_subsets(digit + 1, sum, odd_count,
+        middle, length, mut quotas, bound,
+        tight, n, mut best);
+    if sum + digit <= length
+            and (digit % 2 == 0
+                or odd_count == 0) {
+        quotas[digit] = digit / 2;
+        let mut next_middle = middle;
+        if digit % 2 == 1 {
+            next_middle = digit;
+        }
+        sol_subsets(digit + 1, sum + digit,
+            odd_count + digit % 2, next_middle,
+            length, mut quotas, bound, tight,
+            n, mut best);
+        quotas[digit] = 0;
+    }
+}
+
+fn sol_next_special(n: i64) -> i64 {
+    let start_len = sol_digits_len(n);
+    let bound = sol_digits_of(n);
+    let mut length = start_len;
+    while length <= 29 {
+        let mut quotas: Vec[i64] =
+            Vec.filled(10, 0);
+        let mut best: i64 = -1;
+        sol_subsets(1, 0, 0, 0, length,
+            mut quotas, bound,
+            length == start_len, n, mut best);
+        if best != -1 {
+            return best;
+        }
+        length += 1;
+    }
+    -1
+}
+
+struct Solution {}
+
+impl Solution {
+    fn special_palindrome(n: i64) -> i64 {
+        sol_next_special(n)
+    }
+}
+
+fn brute_is_special(x: i64) -> bool {
+    let mut rev: i64 = 0;
+    let mut t = x;
+    while t > 0 {
+        rev = rev * 10 + t % 10;
+        t = t / 10;
+    }
+    if rev != x {
+        return false;
+    }
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    t = x;
+    while t > 0 {
+        counts[t % 10] += 1;
+        t = t / 10;
+    }
+    for d in 0..10 {
+        if counts[d] > 0 and counts[d] != d {
+            return false;
+        }
+    }
+    true
+}
+
+fn special_palindrome_brute(n: i64) -> i64 {
+    let mut x = n + 1;
+    if x < 1 {
+        x = 1;
+    }
+    while not brute_is_special(x) {
+        x += 1;
+    }
+    x
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let kind = next_random(mut seed) % 4;
+    if kind == 0 {
+        next_random(mut seed) % 333
+    } else if kind == 1 {
+        4000 + next_random(mut seed) % 444
+    } else if kind == 2 {
+        23000 + next_random(mut seed) % 332
+    } else {
+        243500 + next_random(mut seed) % 942
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> i64 {
+    let bases: Vec[i64] =
+        [212, 333, 4444, 23332, 32323];
+    bases[x] - 1 - y * 29 - z * 7
+}
+
+fn oracle_build(half: ref Vec[i64],
+        middle: i64) -> i64 {
+    let mut value: i64 = 0;
+    for i in 0..half.len() {
+        value = value * 10 + half[i];
+    }
+    if middle > 0 {
+        value = value * 10 + middle;
+    }
+    let mut i = half.len();
+    while i > 0 {
+        i -= 1;
+        value = value * 10 + half[i];
+    }
+    value
+}
+
+fn oracle_next_permutation(
+        half: mut ref Vec[i64]) -> bool {
+    if half.len() <= 1 {
+        return false;
+    }
+    let mut i = half.len() - 1;
+    while i > 0 and half[i - 1] >= half[i] {
+        i -= 1;
+    }
+    if i == 0 {
+        return false;
+    }
+    let mut j = half.len() - 1;
+    while half[j] <= half[i - 1] {
+        j -= 1;
+    }
+    let tmp = half[i - 1];
+    half[i - 1] = half[j];
+    half[j] = tmp;
+    let mut lo = i;
+    let mut hi = half.len() - 1;
+    while lo < hi {
+        let swap_tmp = half[lo];
+        half[lo] = half[hi];
+        half[hi] = swap_tmp;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+fn oracle_list() -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for mask in 1..512 {
+        let mut sum: i64 = 0;
+        let mut odd_count: i64 = 0;
+        let mut middle: i64 = 0;
+        let mut half: Vec[i64] = [];
+        for d in 1..10 {
+            if (mask >> (d - 1)) % 2 == 1 {
+                sum += d;
+                for _i in 0..d / 2 {
+                    half.push(d);
+                }
+                if d % 2 == 1 {
+                    odd_count += 1;
+                    middle = d;
+                }
+            }
+        }
+        if odd_count <= 1 and sum <= 17 {
+            let mut more = true;
+            while more {
+                out.push(
+                    oracle_build(half, middle));
+                more = oracle_next_permutation(
+                    mut half);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn oracle_answer(list: ref Vec[i64],
+        n: i64) -> i64 {
+    for i in 0..list.len() {
+        if list[i] > n {
+            return list[i];
+        }
+    }
+    -1
+}
+
+fn oracle_predecessor(list: ref Vec[i64],
+        n: i64) -> i64 {
+    let mut prev: i64 = 0;
+    for i in 0..list.len() {
+        if list[i] <= n {
+            prev = list[i];
+        } else {
+            return prev;
+        }
+    }
+    prev
+}
+
+fn check_is_special(x: i64) -> bool {
+    if x <= 0 {
+        return false;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    let mut t = x;
+    while t > 0 {
+        digits.push(t % 10);
+        counts[t % 10] += 1;
+        t = t / 10;
+    }
+    for i in 0..digits.len() {
+        if digits[i]
+                != digits[digits.len() - 1 - i] {
+            return false;
+        }
+    }
+    for d in 0..10 {
+        if counts[d] > 0 and counts[d] != d {
+            return false;
+        }
+    }
+    true
+}
+
+fn has_zero_digit(x: i64) -> bool {
+    let mut t = x;
+    while t > 0 {
+        if t % 10 == 0 {
+            return true;
+        }
+        t = t / 10;
+    }
+    false
+}
+
+fn digits_len(x: i64) -> i64 {
+    if x <= 0 {
+        return 1;
+    }
+    let mut len: i64 = 0;
+    let mut t = x;
+    while t > 0 {
+        len += 1;
+        t = t / 10;
+    }
+    len
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case_all(n: i64,
+        list: ref Vec[i64],
+        want: mut ref i64,
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    *want = oracle_answer(list, n);
+    let star = special_palindrome(n);
+    let sol = Solution.special_palindrome(n);
+    let brute = special_palindrome_brute(n);
+    // P1-P4: arms against oracle and each
+    // other. P6: answer exceeds n. P7:
+    // answer is special.
+    expect(star == *want,
+        mut checks, mut failures);
+    expect(sol == *want,
+        mut checks, mut failures);
+    expect(brute == *want,
+        mut checks, mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    expect(star > n, mut checks, mut failures);
+    expect(check_is_special(star),
+        mut checks, mut failures);
+    star
+}
+
+fn check_case_fast(n: i64,
+        list: ref Vec[i64],
+        want: mut ref i64,
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    *want = oracle_answer(list, n);
+    let star = special_palindrome(n);
+    let sol = Solution.special_palindrome(n);
+    // P1, P2, P4 (star/Solution), P6, P7;
+    // the brute arm's gap is infeasible at
+    // these n and it does not run here.
+    expect(star == *want,
+        mut checks, mut failures);
+    expect(sol == *want,
+        mut checks, mut failures);
+    expect(star == sol,
+        mut checks, mut failures);
+    expect(star > n, mut checks, mut failures);
+    expect(check_is_special(star),
+        mut checks, mut failures);
+    star
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    let list = oracle_list();
+    // P20: the oracle list itself -- 6986
+    // specials of length at most 17, strictly
+    // increasing (so no duplicates), every
+    // entry special by the literal digit
+    // check, starting 1, 22, 212, 333, 4444.
+    expect(list.len() == 6986,
+        mut checks, mut failures);
+    let mut increasing = true;
+    for i in 1..list.len() {
+        if list[i] <= list[i - 1] {
+            increasing = false;
+        }
+    }
+    expect(increasing, mut checks, mut failures);
+    let mut all_special = true;
+    for i in 0..list.len() {
+        if not check_is_special(list[i]) {
+            all_special = false;
+        }
+    }
+    expect(all_special, mut checks, mut failures);
+    expect(list[0] == 1 and list[1] == 22
+            and list[2] == 212
+            and list[3] == 333
+            and list[4] == 4444,
+        mut checks, mut failures);
+    // P5: the examples and the boundary
+    // below them, on all three arms.
+    expect(special_palindrome(2) == 22,
+        mut checks, mut failures);
+    expect(special_palindrome(33) == 212,
+        mut checks, mut failures);
+    expect(special_palindrome(0) == 1,
+        mut checks, mut failures);
+    expect(special_palindrome(1) == 22,
+        mut checks, mut failures);
+    expect(Solution.special_palindrome(2)
+            == 22,
+        mut checks, mut failures);
+    expect(Solution.special_palindrome(33)
+            == 212,
+        mut checks, mut failures);
+    expect(special_palindrome_brute(2) == 22,
+        mut checks, mut failures);
+    expect(special_palindrome_brute(33)
+            == 212,
+        mut checks, mut failures);
+    // P15: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[i64] = [
+        2, 33, 0, 1, 10, 21, 22, 100, 212,
+        333, 1000, 4443, 4444, 10000, 23331,
+        23332, 55555, 200000, 244441,
+    ];
+    for i in 0..cases.len() {
+        let mut want: i64 = 0;
+        check_case_all(cases[i], list,
+            mut want, mut checks,
+            mut failures);
+    }
+    // P16: the 125 constructed cases, all
+    // arms against the oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let n = constructed_case(x, y, z);
+                let mut want: i64 = 0;
+                check_case_all(n, list, mut want,
+                    mut checks, mut failures);
+                big_fold = fold(big_fold, want);
+            }
+        }
+    }
+    expect(big_fold == 469379782,
+        mut checks, mut failures);
+    // P17: exhaustive ranges. Every n in
+    // 0..333 with all three arms; then ranges
+    // crossing the specials 4444, 23332,
+    // 55555 (into the next length) and 244442
+    // with the star and Solution arms, the
+    // brute arm joining only on the subranges
+    // just below a special where its gap is
+    // under 50.
+    for n in 0..334 {
+        let mut want: i64 = 0;
+        check_case_all(n, list, mut want,
+            mut checks, mut failures);
+    }
+    for n in 4000..4445 {
+        let mut want: i64 = 0;
+        check_case_fast(n, list, mut want,
+            mut checks, mut failures);
+    }
+    for n in 23000..23333 {
+        let mut want: i64 = 0;
+        check_case_fast(n, list, mut want,
+            mut checks, mut failures);
+    }
+    for n in 55500..55601 {
+        let mut want: i64 = 0;
+        check_case_fast(n, list, mut want,
+            mut checks, mut failures);
+    }
+    for n in 244000..244443 {
+        let mut want: i64 = 0;
+        check_case_fast(n, list, mut want,
+            mut checks, mut failures);
+    }
+    for n in 4400..4445 {
+        expect(special_palindrome_brute(n)
+                == oracle_answer(list, n),
+            mut checks, mut failures);
+    }
+    for n in 23300..23333 {
+        expect(special_palindrome_brute(n)
+                == oracle_answer(list, n),
+            mut checks, mut failures);
+    }
+    for n in 244400..244443 {
+        expect(special_palindrome_brute(n)
+                == oracle_answer(list, n),
+            mut checks, mut failures);
+    }
+    // P18: large structured cases against the
+    // oracle, star and Solution arms (the
+    // brute gap near 10^15 is infeasible),
+    // including the constraint ceiling
+    // itself, powers of ten, specials and one
+    // below a special; three answers are also
+    // pinned to known values, and every n
+    // from 10^15 - 10 to 10^15 is checked.
+    let large: Vec[i64] = [
+        1000000000000000, 999999999999999,
+        123456789012345, 2666888888886662,
+        2666888888886661, 100000000000000,
+        1000000000000, 999999999999,
+        555555555555555, 987654321098765,
+        100000000000000, 2388883888832,
+        2388883888831, 10000000000000,
+    ];
+    for i in 0..large.len() {
+        let mut want: i64 = 0;
+        check_case_fast(large[i], list,
+            mut want, mut checks,
+            mut failures);
+    }
+    expect(special_palindrome(
+            1000000000000000)
+            == 2666888888886662,
+        mut checks, mut failures);
+    expect(special_palindrome(
+            2666888888886661)
+            == 2666888888886662,
+        mut checks, mut failures);
+    expect(special_palindrome(
+            2666888888886662)
+            == 2668688888868662,
+        mut checks, mut failures);
+    for n in 999999999999990..1000000000000001 {
+        let mut want: i64 = 0;
+        check_case_fast(n, list, mut want,
+            mut checks, mut failures);
+    }
+    // The 1000 harness random cases, all
+    // arms against the oracle with the
+    // property battery.
+    let mut seed = 3646;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut longer_count: i64 = 0;
+    let mut same_count: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        let mut want: i64 = 0;
+        let ans = check_case_all(n, list,
+            mut want, mut checks,
+            mut failures);
+        if digits_len(ans) > digits_len(n) {
+            longer_count += 1;
+        } else {
+            same_count += 1;
+        }
+        // P14: the generated case is in the
+        // valid domain.
+        expect(n >= 0 and n <= 244441,
+            mut checks, mut failures);
+        // P11: the answer has at most one
+        // more digit than n.
+        expect(digits_len(ans)
+                <= digits_len(n) + 1,
+            mut checks, mut failures);
+        // P12: no zero digit in the answer.
+        expect(not has_zero_digit(ans),
+            mut checks, mut failures);
+        // P9: stepping n by one never moves
+        // the answer back, and keeps it when
+        // it was already past n + 1.
+        let next_ans =
+            Solution.special_palindrome(n + 1);
+        expect(next_ans >= ans
+                and (ans <= n + 1
+                    or next_ans == ans),
+            mut checks, mut failures);
+        // P10: one below the answer, the
+        // answer is still next.
+        expect(Solution.special_palindrome(
+                ans - 1) == ans,
+            mut checks, mut failures);
+        // P8: minimality against the oracle
+        // list -- no oracle special lies in
+        // (n, ans).
+        expect(oracle_predecessor(list, ans - 1)
+                <= n,
+            mut checks, mut failures);
+        // P13: the star arm is deterministic.
+        expect(special_palindrome(n) == ans,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, ans);
+    }
+    // P21: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 635965726,
+        mut checks, mut failures);
+    // P22: same-length and longer answers
+    // both actually occur among the random
+    // cases (922 and 78).
+    expect(same_count > 0,
+        mut checks, mut failures);
+    expect(longer_count > 0,
+        mut checks, mut failures);
+    // P19: 50 large random cases, continuing
+    // the LCG past the harness draws; four
+    // draws combine into n uniform-ish in
+    // 0..10^15. Star and Solution arms
+    // against the oracle, with minimality,
+    // monotonicity and f(ans - 1) = ans.
+    let mut large_fold: i64 = 0;
+    for _case in 0..50 {
+        let a = next_random(mut seed);
+        let b = next_random(mut seed);
+        let c = next_random(mut seed);
+        let d = next_random(mut seed);
+        let n = (((a * 32768 + b) * 32768 + c)
+            * 32768 + d) % 1000000000000001;
+        let mut want: i64 = 0;
+        let ans = check_case_fast(n, list,
+            mut want, mut checks,
+            mut failures);
+        expect(n >= 0
+                and n <= 1000000000000000,
+            mut checks, mut failures);
+        expect(oracle_predecessor(list, ans - 1)
+                <= n,
+            mut checks, mut failures);
+        expect(Solution.special_palindrome(
+                n + 1) >= ans,
+            mut checks, mut failures);
+        expect(Solution.special_palindrome(
+                ans - 1) == ans,
+            mut checks, mut failures);
+        large_fold = fold(large_fold, ans);
+    }
+    expect(large_fold == 567169337,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

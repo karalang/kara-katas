@@ -1,0 +1,791 @@
+// LeetCode #3644: Maximum K to Sort a
+// Permutation -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no mechanism
+// with any arm: it works on permutation
+// states directly, breadth-first searching
+// the state graph whose moves are the legal
+// swaps (positions i, j may swap exactly
+// when nums[i] & nums[j] == k), and answers
+// the largest k, tried descending from n to
+// 0, whose reachable set from the sorted
+// state contains the given permutation -- no
+// AND of misplaced values, no per-bit fold,
+// and no union-find over the value graph.
+// The reachable sets are precomputed once
+// per (n, k) for n up to 7 by BFS from the
+// identity state, with states encoded in
+// base n and stored in one Map keyed by
+// ((n * 16) + k) * 10000000 + code; the
+// already-sorted permutation answers 0 by
+// the statement, as in every arm. Cases are
+// 1000 random cases from the LCG (seed 3644,
+// the same generation as the harness: half
+// full shuffles of length 4..7, half aligned
+// 4-block shuffles at length 8..12), the 125
+// constructed permutations of 0..5, the
+// structured harness cases against their
+// known answers (some are longer than the
+// oracle's n <= 7 reach), exhaustive sweeps
+// of every permutation of 0..n - 1 for n in
+// 1..7 (5913 permutations) against the
+// oracle, and constraint-scale cases at
+// n = 100000 against closed-form answers,
+// where the star and Solution arms run and
+// the O(n^3) brute arm does not. The
+// checksum folds each star answer as in the
+// harness.
+//
+
+fn sort_permutation(nums: ref Vec[i64])
+        -> i64 {
+    let mut ans: i64 = 0;
+    let mut found = false;
+    for i in 0..nums.len() {
+        if nums[i] != i {
+            if found {
+                ans = ans & nums[i];
+            } else {
+                ans = nums[i];
+                found = true;
+            }
+        }
+    }
+    if found {
+        ans
+    } else {
+        0
+    }
+}
+
+fn per_bit_sort_permutation(
+        nums: ref Vec[i64]) -> i64 {
+    let mut misplaced: i64 = 0;
+    for i in 0..nums.len() {
+        if nums[i] != i {
+            misplaced += 1;
+        }
+    }
+    if misplaced == 0 {
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for b in 0..17 {
+        let mut all_have = true;
+        for i in 0..nums.len() {
+            if nums[i] != i
+                    and ((nums[i] >> b) & 1)
+                        == 0 {
+                all_have = false;
+            }
+        }
+        if all_have {
+            ans = ans | (1 << b);
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn sort_permutation(nums: ref Vec[i64])
+            -> i64 {
+        per_bit_sort_permutation(nums)
+    }
+}
+
+fn brute_find(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut root = x0;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    let mut x = x0;
+    while parent[x] != root {
+        let next = parent[x];
+        parent[x] = root;
+        x = next;
+    }
+    root
+}
+
+fn feasible_brute(nums: ref Vec[i64],
+        k: i64) -> bool {
+    let n = nums.len();
+    let mut parent: Vec[i64] = [];
+    for i in 0..n {
+        parent.push(i);
+    }
+    for a in 0..n {
+        for b in a + 1..n {
+            if (a & b) == k {
+                let ra = brute_find(
+                    mut parent, a);
+                let rb = brute_find(
+                    mut parent, b);
+                if ra != rb {
+                    parent[ra] = rb;
+                }
+            }
+        }
+    }
+    for i in 0..n {
+        if brute_find(mut parent, nums[i])
+                != brute_find(mut parent, i) {
+            return false;
+        }
+    }
+    true
+}
+
+fn sort_permutation_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut sorted = true;
+    for i in 0..n {
+        if nums[i] != i {
+            sorted = false;
+        }
+    }
+    if sorted {
+        return 0;
+    }
+    let mut k = n;
+    while k >= 0 {
+        if feasible_brute(nums, k) {
+            return k;
+        }
+        k -= 1;
+    }
+    0
+}
+
+fn oracle_encode(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut code: i64 = 0;
+    let mut place: i64 = 1;
+    for i in 0..n {
+        code += nums[i] * place;
+        place *= n;
+    }
+    code
+}
+
+fn oracle_decode(code0: i64, n: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut code = code0;
+    for _i in 0..n {
+        out.push(code % n);
+        code = code / n;
+    }
+    out
+}
+
+fn oracle_key(n: i64, k: i64, code: i64)
+        -> i64 {
+    ((n * 16) + k) * 10000000 + code
+}
+
+fn build_reach(reach: mut ref Map[i64, i64],
+        n: i64, k: i64) {
+    let mut identity: Vec[i64] = [];
+    for i in 0..n {
+        identity.push(i);
+    }
+    let start = oracle_encode(identity);
+    reach[oracle_key(n, k, start)] = 1;
+    let mut queue: Vec[i64] = [start];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let cur = oracle_decode(queue[head], n);
+        head += 1;
+        for i in 0..n {
+            for j in i + 1..n {
+                if (cur[i] & cur[j]) == k {
+                    let mut swapped =
+                        cur.clone();
+                    let tmp = swapped[i];
+                    swapped[i] = swapped[j];
+                    swapped[j] = tmp;
+                    let code =
+                        oracle_encode(swapped);
+                    let key =
+                        oracle_key(n, k, code);
+                    if reach.get(key)
+                            .unwrap_or(0) == 0 {
+                        reach[key] = 1;
+                        queue.push(code);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn oracle(nums: ref Vec[i64],
+        reach: ref Map[i64, i64]) -> i64 {
+    let n = nums.len();
+    let mut sorted = true;
+    for i in 0..n {
+        if nums[i] != i {
+            sorted = false;
+        }
+    }
+    if sorted {
+        return 0;
+    }
+    let code = oracle_encode(nums);
+    let mut k = n;
+    while k >= 0 {
+        if reach.get(oracle_key(n, k, code))
+                .unwrap_or(0) == 1 {
+            return k;
+        }
+        k -= 1;
+    }
+    0
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn shuffle_range(nums: mut ref Vec[i64],
+        lo: i64, len: i64,
+        seed: mut ref i64) {
+    let mut i = len - 1;
+    while i > 0 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        let tmp = nums[lo + i];
+        nums[lo + i] = nums[lo + j];
+        nums[lo + j] = tmp;
+        i -= 1;
+    }
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let kind = next_random(mut seed) % 2;
+    if kind == 0 {
+        let n = 4 + next_random(mut seed) % 4;
+        let mut nums: Vec[i64] = [];
+        for i in 0..n {
+            nums.push(i);
+        }
+        shuffle_range(mut nums, 0, n,
+            mut seed);
+        nums
+    } else {
+        let n = 8 + next_random(mut seed) % 5;
+        let mut nums: Vec[i64] = [];
+        for i in 0..n {
+            nums.push(i);
+        }
+        let lo = (next_random(mut seed)
+            % (n / 4)) * 4;
+        shuffle_range(mut nums, lo, 4,
+            mut seed);
+        nums
+    }
+}
+
+fn perm_from_index(t0: i64, n: i64)
+        -> Vec[i64] {
+    let mut avail: Vec[i64] = [];
+    for i in 0..n {
+        avail.push(i);
+    }
+    let mut out: Vec[i64] = [];
+    let mut t = t0;
+    let mut m = n;
+    while m > 0 {
+        let idx = t % m;
+        t = t / m;
+        out.push(avail[idx]);
+        let mut rest: Vec[i64] = [];
+        for i in 0..avail.len() {
+            if i != idx {
+                rest.push(avail[i]);
+            }
+        }
+        avail = rest;
+        m -= 1;
+    }
+    out
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    perm_from_index(x * 25 + y * 5 + z, 6)
+}
+
+fn factorial(n: i64) -> i64 {
+    let mut out: i64 = 1;
+    for i in 2..n + 1 {
+        out *= i;
+    }
+    out
+}
+
+fn is_sorted_perm(nums: ref Vec[i64])
+        -> bool {
+    for i in 0..nums.len() {
+        if nums[i] != i {
+            return false;
+        }
+    }
+    true
+}
+
+fn inverse_perm(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = Vec.filled(nums.len(), 0);
+    for i in 0..nums.len() {
+        out[nums[i]] = i;
+    }
+    out
+}
+
+fn appended_fixed(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(nums.len());
+    out
+}
+
+fn appended_swap(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let n = nums.len();
+    let mut out = nums.clone();
+    out.push(n + 1);
+    out.push(n);
+    out
+}
+
+fn composed_square(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(nums[nums[i]]);
+    }
+    out
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 4 or n > 12 {
+        return false;
+    }
+    let mut seen = Vec.filled(n, 0);
+    for i in 0..n {
+        if nums[i] < 0 or nums[i] >= n {
+            return false;
+        }
+        if seen[nums[i]] == 1 {
+            return false;
+        }
+        seen[nums[i]] = 1;
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        reach: ref Map[i64, i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, reach);
+    expect(sort_permutation(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.sort_permutation(nums)
+            == want,
+        mut checks, mut failures);
+    expect(sort_permutation_brute(nums)
+            == want,
+        mut checks, mut failures);
+}
+
+fn check_scale(nums: ref Vec[i64],
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(sort_permutation(nums) == want
+            and Solution
+                .sort_permutation(nums)
+                == want,
+        mut checks, mut failures);
+}
+
+fn check_scale_star(nums: ref Vec[i64],
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(sort_permutation(nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    let mut reach: Map[i64, i64] = Map.new();
+    for n in 1..8 {
+        for k in 0..n + 1 {
+            build_reach(mut reach, n, k);
+        }
+    }
+    // P5: the examples, star arm.
+    expect(sort_permutation([0, 3, 2, 1]) == 1,
+        mut checks, mut failures);
+    expect(sort_permutation([0, 1, 3, 2]) == 2,
+        mut checks, mut failures);
+    expect(sort_permutation([3, 2, 1, 0]) == 0,
+        mut checks, mut failures);
+    // P20: the structured harness cases,
+    // all arms against their known
+    // answers (some exceed the oracle's
+    // n <= 7 reach, so the expected line
+    // is checked directly).
+    let cases: Vec[Vec[i64]] = [
+        [0, 3, 2, 1],
+        [0, 1, 3, 2],
+        [3, 2, 1, 0],
+        [0, 1, 2, 3],
+        [0],
+        [1, 0],
+        [0, 2, 1],
+        [0, 1, 2, 3, 5, 4],
+        [0, 1, 2, 7, 4, 5, 6, 3],
+        [0, 5, 2, 3, 4, 1],
+        [0, 1, 2, 3, 4, 7, 6, 5],
+        [7, 6, 5, 4, 3, 2, 1, 0],
+        [1, 2, 3, 4, 5, 6, 7, 0],
+        [0, 7, 2, 3, 4, 5, 6, 1],
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 12, 14, 15],
+        [0, 1, 2, 3, 4, 5, 7, 6],
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 10, 9],
+        [2, 3, 0, 1],
+        [0, 1],
+        [],
+    ];
+    let wants: Vec[i64] =
+        [1, 2, 0, 0, 0, 0, 0, 4, 3, 1, 5, 0, 0, 1, 12, 6, 9, 0, 0, 0];
+    for i in 0..cases.len() {
+        expect(sort_permutation(cases[i])
+                == wants[i],
+            mut checks, mut failures);
+        expect(Solution
+                .sort_permutation(cases[i])
+                == wants[i],
+            mut checks, mut failures);
+        expect(sort_permutation_brute(cases[i])
+                == wants[i],
+            mut checks, mut failures);
+    }
+    // P21: the 125 constructed cases, all
+    // arms against the oracle, folding to
+    // the harness big checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let nums =
+                    constructed_case(x, y, z);
+                check_case(nums, reach,
+                    mut checks,
+                    mut failures);
+                big_fold = fold(big_fold,
+                    oracle(nums, reach));
+            }
+        }
+    }
+    expect(big_fold == 572601715,
+        mut checks, mut failures);
+    // P22: exhaustive -- every permutation
+    // of 0..n - 1 for n in 1..7 (5913
+    // permutations), all three arms
+    // against the BFS-state oracle.
+    for n in 1..8 {
+        for t in 0..factorial(n) {
+            let nums = perm_from_index(t, n);
+            check_case(nums, reach,
+                mut checks, mut failures);
+        }
+    }
+    // P23: constraint scale against
+    // closed-form answers at n = 100000.
+    // The star and Solution arms run the
+    // identity (0 by the statement), the
+    // last adjacent swap 99998 <-> 99999
+    // (AND 99998), adjacent swaps inside
+    // the aligned block 65536..73727
+    // (every misplaced value has bit 16
+    // and the low bits AND to 0, so
+    // 65536), and the reversal (0). The
+    // star arm also runs the swap
+    // 65536 <-> 65537 (65536), the swap
+    // 0 <-> 99999 (0), the left rotation
+    // (0, since 0 is misplaced) and every
+    // adjacent pair swapped (0). The
+    // O(n^3) brute arm runs at neither
+    // scale.
+    let mut identity: Vec[i64] = [];
+    for i in 0..100000 {
+        identity.push(i);
+    }
+    check_scale(identity, 0,
+        mut checks, mut failures);
+    let mut last_swap = identity.clone();
+    last_swap[99998] = 99999;
+    last_swap[99999] = 99998;
+    check_scale(last_swap, 99998,
+        mut checks, mut failures);
+    let mut block_pairs = identity.clone();
+    let mut m: i64 = 65536;
+    while m < 73728 {
+        block_pairs[m] = m + 1;
+        block_pairs[m + 1] = m;
+        m += 2;
+    }
+    check_scale(block_pairs, 65536,
+        mut checks, mut failures);
+    let mut reversed: Vec[i64] = [];
+    for i in 0..100000 {
+        reversed.push(99999 - i);
+    }
+    check_scale(reversed, 0,
+        mut checks, mut failures);
+    let mut bit_swap = identity.clone();
+    bit_swap[65536] = 65537;
+    bit_swap[65537] = 65536;
+    check_scale_star(bit_swap, 65536,
+        mut checks, mut failures);
+    let mut end_swap = identity.clone();
+    end_swap[0] = 99999;
+    end_swap[99999] = 0;
+    check_scale_star(end_swap, 0,
+        mut checks, mut failures);
+    let mut rotation: Vec[i64] = [];
+    for i in 0..100000 {
+        rotation.push((i + 1) % 100000);
+    }
+    check_scale_star(rotation, 0,
+        mut checks, mut failures);
+    let mut all_pairs: Vec[i64] = [];
+    for i in 0..100000 {
+        if i % 2 == 0 {
+            all_pairs.push(i + 1);
+        } else {
+            all_pairs.push(i - 1);
+        }
+    }
+    check_scale_star(all_pairs, 0,
+        mut checks, mut failures);
+    let mut seed = 3644;
+    let mut check_star: i64 = 0;
+    let mut check_brute: i64 = 0;
+    let mut tiny_count: i64 = 0;
+    let mut nonzero_count: i64 = 0;
+    let mut zero_count: i64 = 0;
+    let mut sorted_count: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let n = nums.len();
+        let sorted = is_sorted_perm(nums);
+        let star = sort_permutation(nums);
+        let sol = Solution
+            .sort_permutation(nums);
+        let brute =
+            sort_permutation_brute(nums);
+        if n <= 7 {
+            tiny_count += 1;
+        }
+        if star > 0 {
+            nonzero_count += 1;
+        } else {
+            zero_count += 1;
+        }
+        if sorted {
+            sorted_count += 1;
+        }
+        // P1-P3: each arm against the
+        // BFS-state oracle, on the tiny
+        // cases the oracle reaches.
+        if n <= 7 {
+            let want = oracle(nums, reach);
+            expect(star == want,
+                mut checks, mut failures);
+            expect(sol == want,
+                mut checks, mut failures);
+            expect(brute == want,
+                mut checks, mut failures);
+        }
+        // P4: the arms agree with each
+        // other at every size.
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is a k below n.
+        expect(star >= 0 and star < n,
+            mut checks, mut failures);
+        // P7: a sorted permutation answers
+        // 0 by the statement.
+        expect(not sorted or star == 0,
+            mut checks, mut failures);
+        // P8/P9: the answer is a submask of
+        // every misplaced value and of
+        // every misplaced index (the two
+        // sets coincide).
+        let mut submask_values = true;
+        let mut submask_indices = true;
+        let mut misplaced_count: i64 = 0;
+        let mut first_misplaced: i64 = 0;
+        let mut second_misplaced: i64 = 0;
+        let mut max_misplaced: i64 = 0;
+        for i in 0..n {
+            if nums[i] != i {
+                if (star & nums[i]) != star {
+                    submask_values = false;
+                }
+                if (star & i) != star {
+                    submask_indices = false;
+                }
+                if misplaced_count == 0 {
+                    first_misplaced = nums[i];
+                }
+                if misplaced_count == 1 {
+                    second_misplaced = nums[i];
+                }
+                if nums[i] > max_misplaced {
+                    max_misplaced = nums[i];
+                }
+                misplaced_count += 1;
+            }
+        }
+        expect(submask_values,
+            mut checks, mut failures);
+        expect(submask_indices,
+            mut checks, mut failures);
+        // P10: the answer itself is
+        // feasible in the brute arm's
+        // value graph.
+        expect(feasible_brute(nums, star),
+            mut checks, mut failures);
+        // P11: no larger k is feasible,
+        // unless the permutation is sorted
+        // (where every k is vacuously
+        // feasible and 0 is by fiat).
+        let mut none_larger = true;
+        let mut k = star + 1;
+        while k <= n {
+            if feasible_brute(nums, k) {
+                none_larger = false;
+            }
+            k += 1;
+        }
+        expect(sorted or none_larger,
+            mut checks, mut failures);
+        // P12: the inverse permutation has
+        // the same misplaced set, so the
+        // same answer.
+        expect(sort_permutation(
+                inverse_perm(nums)) == star,
+            mut checks, mut failures);
+        // P13: appending the new maximum as
+        // a fixed point changes nothing.
+        expect(sort_permutation(
+                appended_fixed(nums)) == star,
+            mut checks, mut failures);
+        // P14: appending a swapped pair
+        // (n + 1, n) folds n & (n + 1) into
+        // the answer (or is the whole
+        // answer when the original was
+        // sorted), checked on the brute
+        // arm.
+        let mut extended_want =
+            star & n & (n + 1);
+        if sorted {
+            extended_want = n & (n + 1);
+        }
+        expect(sort_permutation_brute(
+                appended_swap(nums))
+                == extended_want,
+            mut checks, mut failures);
+        // P15: a permutation never has
+        // exactly one misplaced position.
+        expect(misplaced_count != 1,
+            mut checks, mut failures);
+        // P16: with exactly two misplaced
+        // positions the answer is the AND
+        // of the two swapped values.
+        expect(misplaced_count != 2
+                or star == (first_misplaced
+                    & second_misplaced),
+            mut checks, mut failures);
+        // P17: the generated case is in the
+        // valid domain: a permutation of
+        // 0..n - 1 with n in 4..12.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+        // P18: composing the permutation
+        // with itself can only shrink the
+        // misplaced set, so when the square
+        // is unsorted its answer is a
+        // supermask of the original answer.
+        let square = composed_square(nums);
+        expect(is_sorted_perm(square)
+                or (sort_permutation(square)
+                    & star) == star,
+            mut checks, mut failures);
+        // P19: the answer does not exceed
+        // the largest misplaced value.
+        expect(sorted or star <= max_misplaced,
+            mut checks, mut failures);
+        // P25: the star arm is
+        // deterministic.
+        expect(sort_permutation(nums) == star,
+            mut checks, mut failures);
+        check_star = fold(check_star, star);
+        check_brute = fold(check_brute, brute);
+    }
+    // P24: the oracle actually reached a
+    // substantial share of the random
+    // cases.
+    expect(tiny_count > 0,
+        mut checks, mut failures);
+    // P26: the star and brute checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_star == check_brute,
+        mut checks, mut failures);
+    expect(check_star == 795785025,
+        mut checks, mut failures);
+    // P27: nonzero, zero and sorted
+    // answers all actually occur among
+    // the random cases.
+    expect(nonzero_count > 0,
+        mut checks, mut failures);
+    expect(zero_count > 0,
+        mut checks, mut failures);
+    expect(sorted_count > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_star}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,822 @@
+// LeetCode #3643: Flip Square Submatrix
+// Vertically -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no mechanism
+// with any arm: it rebuilds the grid row by
+// row, copying rows outside the square whole
+// and splicing each inside row together from
+// its own left margin, the mirrored source
+// row's segment, and its own right margin --
+// no in-place row-pair swapping, no square
+// buffer written back reversed, and no
+// per-cell source-index decision. Cases are
+// 1000 random cases from the LCG (seed 3643,
+// the same generation as the harness), the
+// 125 constructed cases, the structured
+// harness cases, exhaustive sweeps (every
+// 2x2 grid over 1..3 at every valid (x, y, k),
+// and every 3x3 grid over 1..2 at every valid
+// (x, y, k) with k >= 2), and constraint-
+// scale cases at 50x50 against closed-form
+// answers, where all three arms run (each is
+// O(m*n) or O(k^2) on top of a clone). The
+// checksum folds every oracle output cell in
+// row-major order as in the harness.
+//
+
+fn reverse_submatrix(grid: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64)
+        -> Vec[Vec[i64]] {
+    let mut out = grid.clone();
+    let mut top = x;
+    let mut bottom = x + k - 1;
+    while top < bottom {
+        for j in y..y + k {
+            let tmp = out[top][j];
+            out[top][j] = out[bottom][j];
+            out[bottom][j] = tmp;
+        }
+        top += 1;
+        bottom -= 1;
+    }
+    out
+}
+
+fn flip_via_buffer(grid: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64)
+        -> Vec[Vec[i64]] {
+    let mut buffer: Vec[Vec[i64]] = [];
+    for i in 0..k {
+        let mut row: Vec[i64] = [];
+        for j in 0..k {
+            row.push(grid[x + i][y + j]);
+        }
+        buffer.push(row);
+    }
+    let mut out = grid.clone();
+    for i in 0..k {
+        for j in 0..k {
+            out[x + i][y + j] =
+                buffer[k - 1 - i][j];
+        }
+    }
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn reverse_submatrix(
+            grid: ref Vec[Vec[i64]],
+            x: i64, y: i64, k: i64)
+            -> Vec[Vec[i64]] {
+        flip_via_buffer(grid, x, y, k)
+    }
+}
+
+fn reverse_submatrix_brute(
+        grid: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for j in 0..grid[i].len() {
+            let mut src = i;
+            if i >= x and i < x + k
+                    and j >= y and j < y + k {
+                src = x + (k - 1 - (i - x));
+            }
+            row.push(grid[src][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn oracle(grid: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        if i < x or i >= x + k {
+            out.push(grid[i].clone());
+        } else {
+            let src = x + k - 1 - (i - x);
+            let mut row: Vec[i64] =
+                grid[i][0..y].to_vec();
+            for j in y..y + k {
+                row.push(grid[src][j]);
+            }
+            for j in y + k..grid[i].len() {
+                row.push(grid[i][j]);
+            }
+            out.push(row);
+        }
+    }
+    out
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn fold_grid(check: i64,
+        grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut out = check;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            out = fold(out, grid[i][j]);
+        }
+    }
+    out
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        x: mut ref i64, y: mut ref i64,
+        k: mut ref i64) -> Vec[Vec[i64]] {
+    let kind = next_random(mut seed) % 2;
+    let mut m: i64 = 0;
+    let mut n: i64 = 0;
+    let mut spread: i64 = 0;
+    if kind == 0 {
+        m = 1 + next_random(mut seed) % 6;
+        n = 1 + next_random(mut seed) % 6;
+        spread = 3;
+    } else {
+        m = 1 + next_random(mut seed) % 8;
+        n = 1 + next_random(mut seed) % 8;
+        spread = 100;
+    }
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(
+                1 + next_random(mut seed)
+                    % spread);
+        }
+        grid.push(row);
+    }
+    *x = next_random(mut seed) % m;
+    *y = next_random(mut seed) % n;
+    let limit = (m - *x).min(n - *y);
+    *k = 1 + next_random(mut seed) % limit;
+    grid
+}
+
+fn constructed_case(a: i64, b: i64, c: i64)
+        -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..4 {
+        let mut row: Vec[i64] = [];
+        for j in 0..5 {
+            row.push(1 + (a * i + b * j
+                + c * (i + j)) % 9);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn dims_ok(grid: ref Vec[Vec[i64]],
+        out: ref Vec[Vec[i64]]) -> bool {
+    if out.len() != grid.len() {
+        return false;
+    }
+    for i in 0..grid.len() {
+        if out[i].len() != grid[i].len() {
+            return false;
+        }
+    }
+    true
+}
+
+fn outside_ok(grid: ref Vec[Vec[i64]],
+        out: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64) -> bool {
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            let inside = i >= x and i < x + k
+                and j >= y and j < y + k;
+            if not inside
+                    and out[i][j] != grid[i][j] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn inside_ok(grid: ref Vec[Vec[i64]],
+        out: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64) -> bool {
+    for i in 0..k {
+        for j in 0..k {
+            if out[x + i][y + j]
+                    != grid[x + k - 1 - i]
+                        [y + j] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn grid_sum(grid: ref Vec[Vec[i64]]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            total += grid[i][j];
+        }
+    }
+    total
+}
+
+fn grid_sumsq(grid: ref Vec[Vec[i64]])
+        -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..grid.len() {
+        for j in 0..grid[i].len() {
+            total += grid[i][j] * grid[i][j];
+        }
+    }
+    total
+}
+
+fn col_sums_ok(grid: ref Vec[Vec[i64]],
+        out: ref Vec[Vec[i64]]) -> bool {
+    for j in 0..grid[0].len() {
+        let mut before: i64 = 0;
+        let mut after: i64 = 0;
+        for i in 0..grid.len() {
+            before += grid[i][j];
+            after += out[i][j];
+        }
+        if before != after {
+            return false;
+        }
+    }
+    true
+}
+
+fn mapped(grid: ref Vec[Vec[i64]],
+        mode: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        for j in 0..grid[i].len() {
+            let v = grid[i][j];
+            if mode == 0 {
+                row.push(v + 7);
+            } else if mode == 1 {
+                row.push(v * 3);
+            } else {
+                row.push(101 - v);
+            }
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn mirrored_h(grid: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..grid.len() {
+        let mut row: Vec[i64] = [];
+        let mut j = grid[i].len();
+        while j > 0 {
+            j -= 1;
+            row.push(grid[i][j]);
+        }
+        out.push(row);
+    }
+    out
+}
+
+fn valid_case(grid: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64) -> bool {
+    let m = grid.len();
+    if m < 1 or m > 8 {
+        return false;
+    }
+    let n = grid[0].len();
+    if n < 1 or n > 8 {
+        return false;
+    }
+    if x < 0 or y < 0 or k < 1 {
+        return false;
+    }
+    if x + k > m or y + k > n {
+        return false;
+    }
+    for i in 0..m {
+        if grid[i].len() != n {
+            return false;
+        }
+        for j in 0..n {
+            if grid[i][j] < 1
+                    or grid[i][j] > 100 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(grid: ref Vec[Vec[i64]],
+        x: i64, y: i64, k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(grid, x, y, k);
+    expect(reverse_submatrix(grid, x, y, k)
+            == want,
+        mut checks, mut failures);
+    expect(Solution.reverse_submatrix(
+            grid, x, y, k) == want,
+        mut checks, mut failures);
+    expect(reverse_submatrix_brute(
+            grid, x, y, k) == want,
+        mut checks, mut failures);
+}
+
+fn formula_grid() -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..50 {
+        let mut row: Vec[i64] = [];
+        for j in 0..50 {
+            row.push((i * 7 + j * 13) % 100 + 1);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm,
+    // against the printed answers.
+    expect(reverse_submatrix(
+            [[1, 2, 3, 4], [5, 6, 7, 8],
+             [9, 10, 11, 12],
+             [13, 14, 15, 16]], 1, 0, 3)
+            == [[1, 2, 3, 4], [13, 14, 15, 8],
+                [9, 10, 11, 12],
+                [5, 6, 7, 16]],
+        mut checks, mut failures);
+    expect(reverse_submatrix(
+            [[3, 4, 2, 3], [2, 3, 4, 2]],
+            0, 2, 2)
+            == [[3, 4, 4, 2], [2, 3, 2, 3]],
+        mut checks, mut failures);
+    // P20: the structured harness
+    // cases, all arms against the
+    // oracle, folding to a fixed value
+    // so a transcription slip in either
+    // copy is caught.
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [
+            [1, 2, 3, 4],
+            [5, 6, 7, 8],
+            [9, 10, 11, 12],
+            [13, 14, 15, 16],
+        ],
+        [
+            [3, 4, 2, 3],
+            [2, 3, 4, 2],
+        ],
+        [
+            [1, 2, 3],
+            [4, 5, 6],
+            [7, 8, 9],
+        ],
+        [
+            [42],
+        ],
+        [
+            [1, 2],
+            [3, 4],
+        ],
+        [
+            [1, 2, 3],
+            [4, 5, 6],
+            [7, 8, 9],
+        ],
+        [
+            [1, 2, 3, 4],
+            [5, 6, 7, 8],
+            [9, 10, 11, 12],
+        ],
+        [
+            [1, 2, 3],
+            [4, 5, 6],
+            [7, 8, 9],
+        ],
+        [
+            [100, 1],
+            [1, 100],
+            [50, 50],
+        ],
+        [
+            [5, 6, 7],
+        ],
+        [
+            [5],
+            [6],
+            [7],
+        ],
+        [
+            [1, 2, 3],
+            [4, 5, 6],
+            [1, 2, 3],
+        ],
+        [
+            [1, 2, 3, 4, 5],
+            [6, 7, 8, 9, 10],
+            [11, 12, 13, 14, 15],
+            [16, 17, 18, 19, 20],
+            [21, 22, 23, 24, 25],
+        ],
+        [
+            [1, 2, 3],
+            [4, 5, 6],
+            [7, 8, 9],
+            [10, 11, 12],
+        ],
+        [
+            [7, 7],
+            [7, 7],
+        ],
+        [
+            [1, 2, 3, 4, 5],
+            [6, 7, 8, 9, 10],
+        ],
+    ];
+    let params: Vec[Vec[i64]] = [
+        [1, 0, 3], [0, 2, 2], [1, 1, 1], [0, 0, 1],
+        [0, 0, 2], [0, 0, 3], [1, 2, 2], [0, 1, 2],
+        [0, 0, 2], [0, 1, 1], [0, 0, 1], [0, 0, 3],
+        [1, 1, 3], [2, 0, 2], [0, 0, 2], [0, 3, 2],
+    ];
+    let mut structured_fold: i64 = 0;
+    for i in 0..cases.len() {
+        check_case(cases[i], params[i][0],
+            params[i][1], params[i][2],
+            mut checks, mut failures);
+        structured_fold = fold_grid(
+            structured_fold,
+            oracle(cases[i], params[i][0],
+                params[i][1], params[i][2]));
+    }
+    expect(structured_fold == 796403339,
+        mut checks, mut failures);
+    // P21: the 125 constructed cases,
+    // all arms against the oracle,
+    // folding to the harness big
+    // checksum.
+    let mut big_fold: i64 = 0;
+    for a in 0..5 {
+        for b in 0..5 {
+            for c in 0..5 {
+                let grid =
+                    constructed_case(a, b, c);
+                check_case(grid, a % 2, b % 3,
+                    1 + c % 3,
+                    mut checks, mut failures);
+                big_fold = fold_grid(big_fold,
+                    oracle(grid, a % 2, b % 3,
+                        1 + c % 3));
+            }
+        }
+    }
+    expect(big_fold == 259687176,
+        mut checks, mut failures);
+    // P22: exhaustive -- every 2x2 grid
+    // over 1..3 (81 grids) at every
+    // valid (x, y, k) (5 placements:
+    // four k = 1, one k = 2), and every
+    // 3x3 grid over 1..2 (512 grids) at
+    // every valid (x, y, k) with k >= 2
+    // (5 placements: four k = 2, one
+    // k = 3), all three arms against
+    // the oracle.
+    for a in 1..4 {
+        for b in 1..4 {
+            for c in 1..4 {
+                for d in 1..4 {
+                    let grid = [[a, b], [c, d]];
+                    for x in 0..2 {
+                        for y in 0..2 {
+                            for k in 1..3 {
+                                if x + k <= 2
+                                        and y + k
+                                            <= 2 {
+                                    check_case(
+                                        grid,
+                                        x, y, k,
+                                        mut checks,
+                                        mut failures);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for bits in 0..512 {
+        let mut grid: Vec[Vec[i64]] = [];
+        let mut rest = bits;
+        for _i in 0..3 {
+            let mut row: Vec[i64] = [];
+            for _j in 0..3 {
+                row.push(rest % 2 + 1);
+                rest = rest / 2;
+            }
+            grid.push(row);
+        }
+        for x in 0..3 {
+            for y in 0..3 {
+                for k in 2..4 {
+                    if x + k <= 3
+                            and y + k <= 3 {
+                        check_case(grid, x, y, k,
+                            mut checks,
+                            mut failures);
+                    }
+                }
+            }
+        }
+    }
+    // P23: constraint scale, 50x50,
+    // against closed-form answers. The
+    // formula grid has cell (i, j) =
+    // (7i + 13j) % 100 + 1, inside the
+    // value range. A full flip at
+    // (0, 0, 50) must put (7(49 - i) +
+    // 13j) % 100 + 1 at (i, j); an
+    // offset flip at (10, 5, 30) must
+    // put the mirrored formula inside
+    // the square and the plain formula
+    // outside it. Both are also checked
+    // arm-by-arm against the oracle, as
+    // are an all-equal 50x50 (identity
+    // outcome) and the 50x1 / 1x50
+    // extremes at k = 1.
+    let big_grid = formula_grid();
+    check_case(big_grid, 0, 0, 50,
+        mut checks, mut failures);
+    let full = reverse_submatrix(
+        big_grid, 0, 0, 50);
+    let mut full_ok = true;
+    for i in 0..50 {
+        for j in 0..50 {
+            if full[i][j] != ((49 - i) * 7
+                    + j * 13) % 100 + 1 {
+                full_ok = false;
+            }
+        }
+    }
+    expect(full_ok, mut checks, mut failures);
+    check_case(big_grid, 10, 5, 30,
+        mut checks, mut failures);
+    let offset = reverse_submatrix(
+        big_grid, 10, 5, 30);
+    let mut offset_ok = true;
+    for i in 0..50 {
+        for j in 0..50 {
+            let mut src = i;
+            if i >= 10 and i < 40
+                    and j >= 5 and j < 35 {
+                src = 10 + (29 - (i - 10));
+            }
+            if offset[i][j] != (src * 7
+                    + j * 13) % 100 + 1 {
+                offset_ok = false;
+            }
+        }
+    }
+    expect(offset_ok,
+        mut checks, mut failures);
+    let mut same: Vec[Vec[i64]] = [];
+    for _i in 0..50 {
+        same.push(Vec.filled(50, 7));
+    }
+    check_case(same, 0, 0, 50,
+        mut checks, mut failures);
+    expect(reverse_submatrix(same, 0, 0, 50)
+            == same,
+        mut checks, mut failures);
+    let mut tall: Vec[Vec[i64]] = [];
+    for i in 0..50 {
+        tall.push([i % 100 + 1]);
+    }
+    check_case(tall, 49, 0, 1,
+        mut checks, mut failures);
+    let mut wide: Vec[Vec[i64]] = [[]];
+    for j in 0..50 {
+        wide[0].push(j % 100 + 1);
+    }
+    check_case(wide, 0, 49, 1,
+        mut checks, mut failures);
+    let mut seed = 3643;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut k_one: i64 = 0;
+    let mut k_many: i64 = 0;
+    let mut k_even: i64 = 0;
+    let mut k_odd: i64 = 0;
+    let mut changed: i64 = 0;
+    let mut unchanged: i64 = 0;
+    for _case in 0..1000 {
+        let mut x: i64 = 0;
+        let mut y: i64 = 0;
+        let mut k: i64 = 0;
+        let grid = random_case(mut seed,
+            mut x, mut y, mut k);
+        let before = grid.clone();
+        let want = oracle(grid, x, y, k);
+        let star = reverse_submatrix(
+            grid, x, y, k);
+        let sol = Solution
+            .reverse_submatrix(grid, x, y, k);
+        let brute = reverse_submatrix_brute(
+            grid, x, y, k);
+        if k == 1 {
+            k_one += 1;
+        } else {
+            k_many += 1;
+        }
+        if k % 2 == 0 {
+            k_even += 1;
+        } else {
+            k_odd += 1;
+        }
+        if star == grid {
+            unchanged += 1;
+        } else {
+            changed += 1;
+        }
+        // P1-P4: arms against oracle
+        // and each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: dimensions are preserved.
+        expect(dims_ok(grid, star),
+            mut checks, mut failures);
+        // P7: cells outside the square
+        // do not move.
+        expect(outside_ok(grid, star, x, y, k),
+            mut checks, mut failures);
+        // P8: each inside cell comes
+        // from the mirrored source row.
+        expect(inside_ok(grid, star, x, y, k),
+            mut checks, mut failures);
+        // P9: flipping twice is the
+        // identity (involution).
+        expect(reverse_submatrix(
+                star, x, y, k) == grid,
+            mut checks, mut failures);
+        // P10: the multiset of values is
+        // preserved, witnessed by the sum
+        // and the sum of squares.
+        expect(grid_sum(star) == grid_sum(grid)
+                and grid_sumsq(star)
+                    == grid_sumsq(grid),
+            mut checks, mut failures);
+        // P11: every column total is
+        // preserved, since values only
+        // move within their column.
+        expect(col_sums_ok(grid, star),
+            mut checks, mut failures);
+        // P12: a k = 1 flip is the
+        // identity, wherever it sits.
+        expect(reverse_submatrix(grid, x, y, 1)
+                == grid,
+            mut checks, mut failures);
+        // P13: the middle row segment of
+        // an odd k does not move.
+        if k % 2 == 1 {
+            let mid = x + k / 2;
+            let mut mid_ok = true;
+            for j in y..y + k {
+                if star[mid][j]
+                        != grid[mid][j] {
+                    mid_ok = false;
+                }
+            }
+            expect(mid_ok,
+                mut checks, mut failures);
+        }
+        // P14-P16: shifting, scaling or
+        // relabeling every value commutes
+        // with the flip.
+        expect(reverse_submatrix(
+                mapped(grid, 0), x, y, k)
+                == mapped(star, 0),
+            mut checks, mut failures);
+        expect(reverse_submatrix(
+                mapped(grid, 1), x, y, k)
+                == mapped(star, 1),
+            mut checks, mut failures);
+        expect(reverse_submatrix(
+                mapped(grid, 2), x, y, k)
+                == mapped(star, 2),
+            mut checks, mut failures);
+        // P17: the input grid is not
+        // mutated by any arm.
+        expect(grid == before,
+            mut checks, mut failures);
+        // P18: the star arm is
+        // deterministic.
+        expect(reverse_submatrix(grid, x, y, k)
+                == star,
+            mut checks, mut failures);
+        // P19: flipping, then flipping
+        // the inner square one cell in
+        // (or a k = 1 square when there
+        // is no inner square), agrees
+        // with the oracle composed the
+        // same way.
+        let mut ix = x;
+        let mut iy = y;
+        let mut ik: i64 = 1;
+        if k >= 3 {
+            ix = x + 1;
+            iy = y + 1;
+            ik = k - 2;
+        }
+        expect(reverse_submatrix(
+                star, ix, iy, ik)
+                == oracle(want, ix, iy, ik),
+            mut checks, mut failures);
+        // P24: the generated case is in
+        // the valid domain.
+        expect(valid_case(grid, x, y, k),
+            mut checks, mut failures);
+        // P27: mirroring the whole grid
+        // left-right, flipping the
+        // mirrored square at column
+        // n - y - k, and mirroring back
+        // is the original flip.
+        let n = grid[0].len();
+        expect(mirrored_h(reverse_submatrix(
+                mirrored_h(grid), x,
+                n - y - k, k)) == star,
+            mut checks, mut failures);
+        check_oracle = fold_grid(
+            check_oracle, want);
+        check_star = fold_grid(
+            check_star, star);
+    }
+    // P25: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 297008417,
+        mut checks, mut failures);
+    // P26: k = 1 and k > 1, even and
+    // odd k, and changed and unchanged
+    // outcomes all actually occur among
+    // the random cases.
+    expect(k_one > 0,
+        mut checks, mut failures);
+    expect(k_many > 0,
+        mut checks, mut failures);
+    expect(k_even > 0,
+        mut checks, mut failures);
+    expect(k_odd > 0,
+        mut checks, mut failures);
+    expect(changed > 0,
+        mut checks, mut failures);
+    expect(unchanged > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

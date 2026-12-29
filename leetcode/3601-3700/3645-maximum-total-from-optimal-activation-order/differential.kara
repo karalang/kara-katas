@@ -1,0 +1,776 @@
+// LeetCode #3645: Maximum Total from
+// Optimal Activation Order -- differential.
+// Copies of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle shares
+// no mechanism with any arm: it enumerates
+// every activation permutation of the
+// elements (n <= 8 wherever it runs) and
+// simulates each order literally -- walk the
+// permutation, fire an element only if it is
+// neither active nor dead and the active
+// count is below its limit, then kill every
+// element whose limit is at most the new
+// active count -- taking the best total over
+// all permutations. No grouping by limit, no
+// top-L selection, no heap, and no
+// depth-first pruning of dead branches: even
+// a permutation whose early firings kill
+// everything later is enumerated and
+// simulated in full. Cases are 1000 random
+// cases from the LCG (seed 3645, the same
+// generation as the harness), the 125
+// constructed cases, the structured harness
+// cases, three structured n = 8 cases,
+// exhaustive small value/limit grids, and
+// constraint-scale cases at n = 100000
+// against closed-form answers, where the
+// star and Solution arms run and the
+// exponential brute arm does not. The
+// checksum folds each oracle answer as in
+// the harness.
+//
+
+fn max_total(value: ref Vec[i64],
+        limit: ref Vec[i64]) -> i64 {
+    let n = value.len();
+    let mut max_limit: i64 = 0;
+    for i in 0..n {
+        if limit[i] > max_limit {
+            max_limit = limit[i];
+        }
+    }
+    let mut buckets: Vec[Vec[i64]] = [];
+    for _l in 0..max_limit + 1 {
+        buckets.push([]);
+    }
+    for i in 0..n {
+        if limit[i] >= 1 {
+            buckets[limit[i]].push(value[i]);
+        }
+    }
+    let mut ans: i64 = 0;
+    for l in 1..max_limit + 1 {
+        buckets[l].sort();
+        buckets[l].reverse();
+        let mut take = l;
+        if take > buckets[l].len() {
+            take = buckets[l].len();
+        }
+        for i in 0..take {
+            ans += buckets[l][i];
+        }
+    }
+    ans
+}
+
+fn heap_max_total(value: ref Vec[i64],
+        limit: ref Vec[i64]) -> i64 {
+    let n = value.len();
+    let mut max_limit: i64 = 0;
+    for i in 0..n {
+        if limit[i] > max_limit {
+            max_limit = limit[i];
+        }
+    }
+    let mut heaps: Vec[PriorityQueue[i64]] = [];
+    for _l in 0..max_limit + 1 {
+        heaps.push(PriorityQueue.new());
+    }
+    for i in 0..n {
+        if limit[i] >= 1 {
+            heaps[limit[i]].push(value[i]);
+            if heaps[limit[i]].len() > limit[i] {
+                let _evicted =
+                    heaps[limit[i]].pop();
+            }
+        }
+    }
+    let mut ans: i64 = 0;
+    for l in 1..max_limit + 1 {
+        while heaps[l].len() > 0 {
+            ans += heaps[l].pop().unwrap_or(0);
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_total(value: ref Vec[i64],
+            limit: ref Vec[i64]) -> i64 {
+        heap_max_total(value, limit)
+    }
+}
+
+fn dfs(value: ref Vec[i64],
+        limit: ref Vec[i64],
+        active: Vec[bool], dead: Vec[bool],
+        total: i64, best: mut ref i64) {
+    if total > *best {
+        *best = total;
+    }
+    let n = value.len();
+    let mut active_count: i64 = 0;
+    for i in 0..n {
+        if active[i] {
+            active_count += 1;
+        }
+    }
+    for i in 0..n {
+        if not active[i] and not dead[i]
+                and active_count < limit[i] {
+            let mut next_active = active.clone();
+            let mut next_dead = dead.clone();
+            next_active[i] = true;
+            let x = active_count + 1;
+            for j in 0..n {
+                if limit[j] <= x {
+                    next_dead[j] = true;
+                    next_active[j] = false;
+                }
+            }
+            dfs(value, limit, next_active,
+                next_dead, total + value[i],
+                mut best);
+        }
+    }
+}
+
+fn max_total_brute(value: ref Vec[i64],
+        limit: ref Vec[i64]) -> i64 {
+    let mut active: Vec[bool] = [];
+    let mut dead: Vec[bool] = [];
+    for _i in 0..value.len() {
+        active.push(false);
+        dead.push(false);
+    }
+    let mut best: i64 = 0;
+    dfs(value, limit, active, dead, 0,
+        mut best);
+    best
+}
+
+fn simulate(value: ref Vec[i64],
+        limit: ref Vec[i64],
+        order: ref Vec[i64]) -> i64 {
+    let n = value.len();
+    let mut active: Vec[bool] = [];
+    let mut dead: Vec[bool] = [];
+    for _i in 0..n {
+        active.push(false);
+        dead.push(false);
+    }
+    let mut total: i64 = 0;
+    for pos in 0..order.len() {
+        let i = order[pos];
+        let mut active_count: i64 = 0;
+        for j in 0..n {
+            if active[j] {
+                active_count += 1;
+            }
+        }
+        if not active[i] and not dead[i]
+                and active_count < limit[i] {
+            active[i] = true;
+            total += value[i];
+            let x = active_count + 1;
+            for j in 0..n {
+                if limit[j] <= x {
+                    dead[j] = true;
+                    active[j] = false;
+                }
+            }
+        }
+    }
+    total
+}
+
+fn permute(value: ref Vec[i64],
+        limit: ref Vec[i64],
+        used: mut ref Vec[bool],
+        order: mut ref Vec[i64],
+        best: mut ref i64) {
+    if order.len() == value.len() {
+        let got = simulate(value, limit, order);
+        if got > *best {
+            *best = got;
+        }
+        return;
+    }
+    for i in 0..value.len() {
+        if not used[i] {
+            used[i] = true;
+            order.push(i);
+            permute(value, limit, mut used,
+                mut order, mut best);
+            let _last = order.pop();
+            used[i] = false;
+        }
+    }
+}
+
+fn oracle(value: ref Vec[i64],
+        limit: ref Vec[i64]) -> i64 {
+    let mut used: Vec[bool] = [];
+    for _i in 0..value.len() {
+        used.push(false);
+    }
+    let mut order: Vec[i64] = [];
+    let mut best: i64 = 0;
+    permute(value, limit, mut used, mut order,
+        mut best);
+    best
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        limit: mut ref Vec[i64]) -> Vec[i64] {
+    let kind = next_random(mut seed) % 2;
+    let mut value: Vec[i64] = [];
+    if kind == 0 {
+        let n = 1 + next_random(mut seed) % 7;
+        for _i in 0..n {
+            value.push(
+                1 + next_random(mut seed) % 5);
+            limit.push(
+                1 + next_random(mut seed) % n);
+        }
+    } else {
+        let n = 1 + next_random(mut seed) % 6;
+        for _i in 0..n {
+            value.push(
+                1 + next_random(mut seed) % 1000);
+            limit.push(
+                1 + next_random(mut seed) % n);
+        }
+    }
+    value
+}
+
+fn constructed_value(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    [x + 1, y + 1, z + 1, x + y + z + 1]
+}
+
+fn constructed_limit(x: i64, y: i64, z: i64)
+        -> Vec[i64] {
+    [1 + x % 3, 1 + y % 3, 1 + z % 3,
+        1 + (x + 2 * y + z) % 4]
+}
+
+fn reversed(v: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = v.len();
+    while i > 0 {
+        i -= 1;
+        out.push(v[i]);
+    }
+    out
+}
+
+fn scaled(v: ref Vec[i64], d: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] * d);
+    }
+    out
+}
+
+fn shifted(v: ref Vec[i64], d: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..v.len() {
+        out.push(v[i] + d);
+    }
+    out
+}
+
+fn appended(v: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out = v.clone();
+    out.push(x);
+    out
+}
+
+fn prefix(v: ref Vec[i64], m: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..m {
+        out.push(v[i]);
+    }
+    out
+}
+
+fn sum_of(v: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..v.len() {
+        total += v[i];
+    }
+    total
+}
+
+fn max_of(v: ref Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    for i in 0..v.len() {
+        if v[i] > best {
+            best = v[i];
+        }
+    }
+    best
+}
+
+fn valid_case(value: ref Vec[i64],
+        limit: ref Vec[i64]) -> bool {
+    let n = value.len();
+    if n < 1 or n > 7 or limit.len() != n {
+        return false;
+    }
+    for i in 0..n {
+        if value[i] < 1 or value[i] > 1000 {
+            return false;
+        }
+        if limit[i] < 1 or limit[i] > n {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(value: ref Vec[i64],
+        limit: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(value, limit);
+    expect(max_total(value, limit) == want,
+        mut checks, mut failures);
+    expect(Solution.max_total(value, limit)
+            == want,
+        mut checks, mut failures);
+    expect(max_total_brute(value, limit)
+            == want,
+        mut checks, mut failures);
+}
+
+fn check_scale(value: ref Vec[i64],
+        limit: ref Vec[i64], want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(max_total(value, limit) == want
+            and Solution.max_total(value, limit)
+                == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(max_total([3, 5, 8], [2, 1, 3]) == 16,
+        mut checks, mut failures);
+    expect(max_total([4, 2, 6], [1, 1, 1]) == 6,
+        mut checks, mut failures);
+    expect(max_total([4, 1, 5, 2], [3, 3, 2, 3])
+            == 12,
+        mut checks, mut failures);
+    // P20: the structured harness cases,
+    // all arms against the oracle.
+    let values: Vec[Vec[i64]] = [
+        [3, 5, 8],
+        [4, 2, 6],
+        [4, 1, 5, 2],
+        [5],
+        [5, 4, 3],
+        [5, 4, 3],
+        [5, 4, 3],
+        [10, 1, 1, 1],
+        [1, 100, 2, 3],
+        [7, 7, 7, 7],
+        [100000, 1, 100000],
+        [2, 3, 4, 5],
+        [9, 8, 7, 6, 5],
+        [1, 2, 3, 4, 5, 6],
+        [8, 8, 1],
+        [6, 6, 6],
+        [4, 9, 2, 9],
+        [1],
+        [100000, 100000],
+        [],
+    ];
+    let limits: Vec[Vec[i64]] = [
+        [2, 1, 3],
+        [1, 1, 1],
+        [3, 3, 2, 3],
+        [1],
+        [1, 1, 1],
+        [2, 2, 2],
+        [3, 3, 3],
+        [1, 2, 2, 2],
+        [2, 2, 2, 2],
+        [2, 2, 2, 2],
+        [1, 3, 1],
+        [4, 3, 2, 1],
+        [2, 2, 2, 2, 2],
+        [3, 3, 3, 1, 1, 1],
+        [2, 1, 2],
+        [1, 2, 3],
+        [1, 1, 2, 2],
+        [1],
+        [2, 2],
+        [],
+    ];
+    for i in 0..values.len() {
+        check_case(values[i], limits[i],
+            mut checks, mut failures);
+    }
+    // P28: three structured n = 8 cases,
+    // the largest size the permutation
+    // oracle runs at, all arms against it.
+    check_case([8, 7, 6, 5, 4, 3, 2, 1],
+        [1, 2, 2, 3, 3, 3, 4, 4],
+        mut checks, mut failures);
+    check_case([5, 5, 5, 5, 5, 5, 5, 5],
+        [8, 8, 8, 8, 8, 8, 8, 8],
+        mut checks, mut failures);
+    check_case([1, 9, 2, 8, 3, 7, 4, 6],
+        [2, 1, 2, 1, 3, 3, 1, 2],
+        mut checks, mut failures);
+    // P21: the 125 constructed cases, all
+    // arms against the oracle, folding to
+    // the harness big checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let value =
+                    constructed_value(x, y, z);
+                let limit =
+                    constructed_limit(x, y, z);
+                check_case(value, limit,
+                    mut checks, mut failures);
+                big_fold = fold(big_fold,
+                    oracle(value, limit));
+            }
+        }
+    }
+    expect(big_fold == 974763831,
+        mut checks, mut failures);
+    // P22: exhaustive small grids -- every
+    // length-3 case with values in 1..3 and
+    // limits in 1..3 (729 cases), every
+    // length-4 case with values in 1..2 and
+    // limits in 1..3 (1296 cases), and every
+    // length-5 case with values in {1, 4}
+    // and limits in {1, 3} (1024 cases), all
+    // three arms against the oracle.
+    for a in 1..4 {
+        for b in 1..4 {
+            for c in 1..4 {
+                for d in 1..4 {
+                    for e in 1..4 {
+                        for f in 1..4 {
+                            check_case([a, b, c],
+                                [d, e, f],
+                                mut checks,
+                                mut failures);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for a in 1..3 {
+        for b in 1..3 {
+            for c in 1..3 {
+                for d in 1..3 {
+                    for e in 1..4 {
+                        for f in 1..4 {
+                            for g in 1..4 {
+                                for h in 1..4 {
+                                    check_case(
+                                        [a, b, c, d],
+                                        [e, f, g, h],
+                                        mut checks,
+                                        mut failures);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for a in 0..2 {
+        for b in 0..2 {
+            for c in 0..2 {
+                for d in 0..2 {
+                    for e in 0..2 {
+                        for f in 0..2 {
+                            for g in 0..2 {
+                                for h in 0..2 {
+                                    for i in 0..2 {
+                                        for j in 0..2 {
+                                            check_case(
+                                                [1 + 3 * a,
+                                                 1 + 3 * b,
+                                                 1 + 3 * c,
+                                                 1 + 3 * d,
+                                                 1 + 3 * e],
+                                                [1 + 2 * f,
+                                                 1 + 2 * g,
+                                                 1 + 2 * h,
+                                                 1 + 2 * i,
+                                                 1 + 2 * j],
+                                                mut checks,
+                                                mut failures);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // P23: constraint scale against
+    // closed-form answers, star and
+    // Solution arms at n = 100000 (the
+    // exponential brute arm runs at neither
+    // this nor any large scale). All ones
+    // at limit 1 answer 1 (only the top 1
+    // of the one group fires); all ones at
+    // limit 100000 answer the whole sum
+    // 100000; a 1..1000 value cycle at
+    // limit 1 answers its maximum 1000;
+    // all twos at limit 50000 answer
+    // 2 * 50000; all ones with limits
+    // cycling 1..100 answer the sum of the
+    // limits 1 + 2 + ... + 100 = 5050,
+    // since each group holds 1000 ones and
+    // contributes its top L; alternating
+    // 3 at limit 1 and 4 at limit 2 answer
+    // 3 + 2 * 4 = 11; and one 100000 at
+    // limit 1 beside 99999 ones at limit
+    // 1000 answers 100000 + 1000.
+    let ones100k: Vec[i64] =
+        Vec.filled(100000, 1);
+    check_scale(ones100k,
+        Vec.filled(100000, 1), 1,
+        mut checks, mut failures);
+    check_scale(ones100k,
+        Vec.filled(100000, 100000), 100000,
+        mut checks, mut failures);
+    let mut cycle1000: Vec[i64] = [];
+    for i in 0..100000 {
+        cycle1000.push(i % 1000 + 1);
+    }
+    check_scale(cycle1000,
+        Vec.filled(100000, 1), 1000,
+        mut checks, mut failures);
+    check_scale(Vec.filled(100000, 2),
+        Vec.filled(100000, 50000), 100000,
+        mut checks, mut failures);
+    let mut limit_cycle: Vec[i64] = [];
+    for i in 0..100000 {
+        limit_cycle.push(i % 100 + 1);
+    }
+    check_scale(ones100k, limit_cycle, 5050,
+        mut checks, mut failures);
+    let mut alt_value: Vec[i64] = [];
+    let mut alt_limit: Vec[i64] = [];
+    for i in 0..100000 {
+        if i % 2 == 0 {
+            alt_value.push(3);
+            alt_limit.push(1);
+        } else {
+            alt_value.push(4);
+            alt_limit.push(2);
+        }
+    }
+    check_scale(alt_value, alt_limit, 11,
+        mut checks, mut failures);
+    let mut spike_value: Vec[i64] = [100000];
+    let mut spike_limit: Vec[i64] = [1];
+    for _i in 1..100000 {
+        spike_value.push(1);
+        spike_limit.push(1000);
+    }
+    check_scale(spike_value, spike_limit,
+        101000, mut checks, mut failures);
+    let mut seed = 3645;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut full_count: i64 = 0;
+    let mut short_count: i64 = 0;
+    for _case in 0..1000 {
+        let mut limit: Vec[i64] = [];
+        let value = random_case(mut seed,
+            mut limit);
+        let n = value.len();
+        let want = oracle(value, limit);
+        let star = max_total(value, limit);
+        let sol = Solution.max_total(value,
+            limit);
+        let brute = max_total_brute(value,
+            limit);
+        if star == sum_of(value) {
+            full_count += 1;
+        } else {
+            short_count += 1;
+        }
+        // P1-P4: arms against oracle and
+        // each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P6: the answer is a subtotal of
+        // the values, between 0 and their
+        // sum.
+        expect(star >= 0
+                and star <= sum_of(value),
+            mut checks, mut failures);
+        // P7: the largest value can always
+        // fire first, so the answer is at
+        // least the maximum value.
+        expect(star >= max_of(value),
+            mut checks, mut failures);
+        // P8: reversing both arrays only
+        // relabels the elements.
+        expect(max_total(reversed(value),
+                reversed(limit)) == star,
+            mut checks, mut failures);
+        // P9: scaling every value by 3
+        // scales every total by 3.
+        expect(max_total(scaled(value, 3),
+                limit) == 3 * star,
+            mut checks, mut failures);
+        // P10: raising every limit by 1
+        // never lowers the answer: each
+        // group moves from L to L + 1 and
+        // may take one more of its values.
+        expect(max_total(value,
+                shifted(limit, 1)) >= star,
+            mut checks, mut failures);
+        // P11: at limit 1 everywhere only
+        // one element ever fires, the
+        // largest value.
+        expect(max_total(value,
+                Vec.filled(n, 1))
+                == max_of(value),
+            mut checks, mut failures);
+        // P12: at limit n everywhere the
+        // whole sum fires.
+        expect(max_total(value,
+                Vec.filled(n, n))
+                == sum_of(value),
+            mut checks, mut failures);
+        // P13: distinct limits 1..n put
+        // every element alone in its group,
+        // so the whole sum fires.
+        let mut distinct: Vec[i64] = [];
+        for i in 0..n {
+            distinct.push(i + 1);
+        }
+        expect(max_total(value, distinct)
+                == sum_of(value),
+            mut checks, mut failures);
+        // P14: appending an element never
+        // lowers the answer, since every
+        // old activation order still works.
+        expect(max_total(appended(value, 7),
+                appended(limit, 2)) >= star,
+            mut checks, mut failures);
+        // P15: appending a zero at limit 1
+        // changes nothing: it can add
+        // nothing and displaces nothing
+        // worth more than 0.
+        expect(max_total(appended(value, 0),
+                appended(limit, 1)) == star,
+            mut checks, mut failures);
+        // P16: appending a large value
+        // alone in a new limit group
+        // (limit n + 1, above every limit
+        // present) adds exactly it.
+        expect(max_total(
+                appended(value, 10000),
+                appended(limit, n + 1))
+                == star + 10000,
+            mut checks, mut failures);
+        // P17: no prefix beats the whole
+        // array, by the same appending
+        // argument as P14.
+        expect(max_total(prefix(value, n / 2),
+                prefix(limit, n / 2)) <= star,
+            mut checks, mut failures);
+        // P18: swapping the first and last
+        // elements only relabels them.
+        let mut swapped_value = value.clone();
+        let mut swapped_limit = limit.clone();
+        swapped_value[0] = value[n - 1];
+        swapped_value[n - 1] = value[0];
+        swapped_limit[0] = limit[n - 1];
+        swapped_limit[n - 1] = limit[0];
+        expect(max_total(swapped_value,
+                swapped_limit) == star,
+            mut checks, mut failures);
+        // P19: doubling every limit never
+        // lowers the answer, by the group
+        // argument of P10 applied stepwise.
+        expect(max_total(value,
+                scaled(limit, 2)) >= star,
+            mut checks, mut failures);
+        // P24: the generated case is in
+        // the valid domain.
+        expect(valid_case(value, limit),
+            mut checks, mut failures);
+        // P25: the star arm is
+        // deterministic.
+        expect(max_total(value, limit) == star,
+            mut checks, mut failures);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+    }
+    // P26: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 329154574,
+        mut checks, mut failures);
+    // P27: taking the whole sum and
+    // taking less than it both actually
+    // occur among the random cases.
+    expect(full_count > 0,
+        mut checks, mut failures);
+    expect(short_count > 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

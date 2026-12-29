@@ -1,0 +1,175 @@
+// LeetCode #3646: Next Special Palindrome
+// Number -- the brute arm: the literal
+// definition, with no subset enumeration and
+// no constructive search. A number is special
+// when it is a palindrome and every digit k
+// in it appears exactly k times (so 0 never
+// appears); return the smallest special
+// number strictly greater than n, for
+// 0 <= n <= 10^15.
+//
+// Start at n + 1 and increment one by one,
+// testing each candidate literally: reverse
+// its digits and compare for the palindrome
+// half of the definition, and only for the
+// rare palindromes count the digits and check
+// that every digit present appears exactly as
+// many times as its value. The first candidate
+// passing both tests is the answer by
+// construction. The cost is the gap to the
+// next special, and the gaps are wide --
+// 55555 to 244442 is 188887 increments, and
+// near 10^15 they run to about 10^15 -- so at
+// constraint scale this arm cannot run; the
+// harness ranges and the differential keep it
+// to gaps under about 2 * 10^5 and say so. It
+// assumes nothing about digit subsets or
+// lengths, so the cleverer arms are checked
+// against it at small scale. Idiomatic
+// probing: digit reversal and counting by
+// repeated % 10 and / 10, with a Vec.filled
+// count table indexed by digit, all checked
+// and ran as written. No gaps (classification:
+// none in this arm).
+//
+
+fn brute_is_special(x: i64) -> bool {
+    let mut rev: i64 = 0;
+    let mut t = x;
+    while t > 0 {
+        rev = rev * 10 + t % 10;
+        t = t / 10;
+    }
+    if rev != x {
+        return false;
+    }
+    let mut counts: Vec[i64] = Vec.filled(10, 0);
+    t = x;
+    while t > 0 {
+        counts[t % 10] += 1;
+        t = t / 10;
+    }
+    for d in 0..10 {
+        if counts[d] > 0 and counts[d] != d {
+            return false;
+        }
+    }
+    true
+}
+
+fn special_palindrome_brute(n: i64) -> i64 {
+    let mut x = n + 1;
+    if x < 1 {
+        x = 1;
+    }
+    while not brute_is_special(x) {
+        x += 1;
+    }
+    x
+}
+
+// ---- test harness
+// The first two cases are the examples:
+// n = 2 answering 22 and n = 33 answering
+// 212. Then extras in order: 0 and 1 (the
+// smallest special is 1, so 1 itself steps
+// to 22); 10 and 21, still below 22; 22
+// itself, stepping to 212; 100; 212 itself,
+// stepping to 333; 333 itself, stepping over
+// the gap to 4444; 1000; 4443 and 4444, the
+// latter stepping to 23332; 10000; 23331 and
+// 23332, the latter stepping to 32323; 55555,
+// the largest five-digit special, stepping
+// over the widest gap in the harness to
+// 244442; 200000, inside that gap; and
+// 244441, one below 244442. Answers are
+// printed space-separated on the first line:
+// 22 212 1 22 22 22 212 212 333 4444 4444
+// 4444 23332 23332 23332 32323 244442 244442
+// 244442. Then a big case folding the 125
+// constructed cases with x, y and z each in
+// 0..4: n is the x-th of the specials [212,
+// 333, 4444, 23332, 32323] minus 1 + 29y +
+// 7z, so n sits just below a special (or, for
+// the two smallest, sometimes below the
+// previous one too) and the brute arm's gap
+// stays under 150. And 1000 random cases
+// from the LCG (seed 3646): each case first
+// draws a kind in 0..3, then n uniform in a
+// range just below a special -- kind 0 in
+// 0..332, kind 1 in 4000..4443, kind 2 in
+// 23000..23331, kind 3 in 243500..244441 --
+// so every arm, including the incrementing
+// brute arm, stays feasible (the widest
+// random gap is 942) while n still reaches
+// about 2.4 * 10^5; 78 of the 1000 answers
+// have more digits than n. Every checksum
+// folds an answer as check = (check * 131 +
+// ans % 1000000007) % 1000000007, since an
+// answer can exceed the modulus.
+//
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let kind = next_random(mut seed) % 4;
+    if kind == 0 {
+        next_random(mut seed) % 333
+    } else if kind == 1 {
+        4000 + next_random(mut seed) % 444
+    } else if kind == 2 {
+        23000 + next_random(mut seed) % 332
+    } else {
+        243500 + next_random(mut seed) % 942
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> i64 {
+    let bases: Vec[i64] =
+        [212, 333, 4444, 23332, 32323];
+    bases[x] - 1 - y * 29 - z * 7
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        2, 33, 0, 1, 10, 21, 22, 100, 212,
+        333, 1000, 4443, 4444, 10000, 23331,
+        23332, 55555, 200000, 244441,
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            f"{special_palindrome_brute(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let n = constructed_case(x, y, z);
+                big = fold(big,
+                    special_palindrome_brute(n));
+            }
+        }
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3646;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        check = fold(check,
+            special_palindrome_brute(n));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
