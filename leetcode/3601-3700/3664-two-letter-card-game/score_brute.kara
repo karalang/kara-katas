@@ -1,0 +1,219 @@
+// LeetCode #3664: Two-Letter Card Game -- the
+// brute arm: the statement literally, as a
+// maximum-matching search over the deck.
+// Given cards, each two lowercase letters
+// 'a'..'j', and a letter x, a turn picks two
+// compatible cards that both contain x --
+// they differ in exactly one position --
+// removes both and scores a point; return the
+// maximum score.
+//
+// No grouping, no counting, no formula: the
+// search takes the first unused card and
+// branches on every legal future for it --
+// leave it unused, or pair it with each later
+// unused card that is compatible with it and
+// contains x, exactly as the rules state --
+// and keeps the best total over all branches.
+// Compatibility is tested position by
+// position from the two strings themselves.
+// It assumes nothing about left, right and
+// wildcard kinds, which is what lets it
+// validate the other arms' modelling.
+// Exponential in the deck size, so it is only
+// run on the small harness decks; decks with
+// no compatible relevant pair score 0.
+//
+// Idiomatic probing: the recursion over a
+// used table passed as mut ref Vec[bool] with
+// Vec.filled(n, false), marking and unmarking
+// entries around each recursive call, and
+// testing compatibility from char_at(0) /
+// char_at(1) were probed with karac check and
+// runs and work as written. No gaps
+// (classification: none).
+
+fn compatible(cards: ref Vec[String],
+        i: i64, j: i64, x: char) -> bool {
+    let a0 = cards[i].char_at(0).unwrap();
+    let a1 = cards[i].char_at(1).unwrap();
+    let b0 = cards[j].char_at(0).unwrap();
+    let b1 = cards[j].char_at(1).unwrap();
+    let both_contain_x =
+        (a0 == x or a1 == x)
+        and (b0 == x or b1 == x);
+    let differ = (if a0 != b0 { 1 } else { 0 })
+        + (if a1 != b1 { 1 } else { 0 });
+    both_contain_x and differ == 1
+}
+
+fn search(cards: ref Vec[String], x: char,
+        used: mut ref Vec[bool]) -> i64 {
+    let mut first: i64 = -1;
+    for i in 0..cards.len() {
+        if first < 0 and not used[i] {
+            first = i;
+        }
+    }
+    if first < 0 {
+        return 0;
+    }
+    used[first] = true;
+    let mut best = search(cards, x, mut used);
+    for j in first + 1..cards.len() {
+        if not used[j]
+                and compatible(cards, first, j, x) {
+            used[j] = true;
+            let cand = 1
+                + search(cards, x, mut used);
+            if cand > best {
+                best = cand;
+            }
+            used[j] = false;
+        }
+    }
+    used[first] = false;
+    best
+}
+
+fn score_brute(cards: ref Vec[String],
+        x: char) -> i64 {
+    let mut used: Vec[bool] =
+        Vec.filled(cards.len(), false);
+    search(cards, x, mut used)
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples in
+// the README: ["aa","ab","ba","ac"] with x =
+// 'a' answering 2; ["aa","ab","ba"] with x =
+// 'a' answering 1; and the first deck again
+// with x = 'b', where only "ab" and "ba"
+// contain 'b' and they differ in both
+// positions, answering 0. Then extras: "ab"
+// against "ba" for x = 'a', incompatible; two
+// "aa", identical, so 0; one compatible left
+// pair and one compatible right pair; both
+// pairs together; three of one left type
+// against one of another, and five cards
+// dominated by one type; one and two "aa"
+// wildcards joining two left cards; the
+// second example's deck at x = 'b', where
+// "ab" and "ba" are again incompatible; no
+// card containing x at all; "aj" and "ja"
+// repeated, cross-group only, so 0; four
+// distinct left types and four distinct right
+// types, two pairs each; three wildcards with
+// one left and one right card; all nine
+// distinct left types and all nine distinct
+// right types, four pairs each with one card
+// left over; two of each side plus a
+// wildcard, where the wildcard can only
+// rescue one side; the same shape at x = 'j';
+// two left, two right and two wildcards,
+// three pairs; three of one left type against
+// three of one right type, no compatible pair
+// at all; and a mixed deck read at x = 'a'
+// and at x = 'b'. Answers print space-
+// separated on the first line. Then a big
+// case: 200 decks of 12 cards from the LCG
+// (seed 3664), x and every letter uniform
+// over 'a'..'c', so relevant cards and
+// wildcards are common. And 1000 random cases
+// from the LCG (seed 3664): the deck size is
+// uniform in 2..10, x and every letter
+// uniform over 'a'..'c' -- 350 of the answers
+// are 0 and 650 are not. Every checksum folds
+// an answer as check = (check * 131 + answer)
+// % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn make_card(a: i64, b: i64) -> String {
+    let mut s = String.new();
+    s.push((b'a' + a as u8) as char);
+    s.push((b'a' + b as u8) as char);
+    s
+}
+
+fn gen_deck(seed: mut ref i64, n: i64)
+        -> (Vec[String], char) {
+    let x = (b'a'
+        + (next_random(mut seed) % 3) as u8)
+        as char;
+    let mut cards: Vec[String] = [];
+    for _i in 0..n {
+        let a = next_random(mut seed) % 3;
+        let b = next_random(mut seed) % 3;
+        cards.push(make_card(a, b));
+    }
+    (cards, x)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[String], char) {
+    let n = 2 + next_random(mut seed) % 9;
+    gen_deck(mut seed, n)
+}
+
+fn main() {
+    let cases: Vec[(Vec[String], char)] = [
+        (["aa", "ab", "ba", "ac"], 'a'),
+        (["aa", "ab", "ba"], 'a'),
+        (["aa", "ab", "ba", "ac"], 'b'),
+        (["ab", "ba"], 'a'),
+        (["aa", "aa"], 'a'),
+        (["ab", "ac"], 'a'),
+        (["ba", "ca"], 'a'),
+        (["ab", "ba", "ac", "ca"], 'a'),
+        (["ab", "ab", "ac"], 'a'),
+        (["ab", "ab", "ab", "ac", "ad"], 'a'),
+        (["aa", "ab", "ac"], 'a'),
+        (["aa", "aa", "ab", "ac"], 'a'),
+        (["aa", "ab", "ba"], 'b'),
+        (["bc", "cb"], 'a'),
+        (["aj", "ja", "aj", "ja"], 'a'),
+        (["aj", "ah", "ai", "ag"], 'a'),
+        (["ja", "ha", "ia", "ga"], 'a'),
+        (["aa", "aa", "aa", "ab", "ba"], 'a'),
+        (["ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj"], 'a'),
+        (["ba", "ca", "da", "ea", "fa", "ga", "ha", "ia", "ja"], 'a'),
+        (["ab", "ab", "ba", "ba", "aa"], 'a'),
+        (["jj", "ja", "aj"], 'j'),
+        (["ab", "ac", "ba", "ca", "aa", "aa"], 'a'),
+        (["ab", "ab", "ab", "ba", "ba", "ba"], 'a'),
+        (["aa", "bb", "ab", "ba"], 'a'),
+        (["aa", "bb", "ab", "ba"], 'b'),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            f"{score_brute(cases[i].0, cases[i].1)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3664;
+    let mut big: i64 = 0;
+    for _case in 0..200 {
+        let deck = gen_deck(mut seed, 12);
+        big = fold(big, score_brute(deck.0, deck.1));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3664;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let deck = random_case(mut seed);
+        check = fold(check,
+            score_brute(deck.0, deck.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,230 @@
+// LeetCode #3666: Minimum Operations
+// to Equalize Binary String -- the star
+// arm. Given a binary string s and an
+// integer k, one operation chooses
+// exactly k indices and flips each of
+// them ('0' to '1', '1' to '0'). Return
+// the minimum number of operations
+// after which every character is '1',
+// or -1 if that is impossible.
+//
+// Only the zero count z of the length-n
+// string matters, and the answer is
+// found by trying the operation count
+// i itself, from 1 up. In i operations
+// there are i * k flips in all. A
+// position that starts '0' must be
+// flipped an odd number of times, at
+// least 1 and at most i when i is odd
+// or i - 1 when i is even; a position
+// that starts '1' must be flipped an
+// even number of times, at most i when
+// i is even or i - 1 when i is odd.
+// Writing x for the flips landing on
+// the z initial zeros, x has the same
+// parity as z, the total i * k - z is
+// even, and x must lie in the interval
+// the two capacities allow: at least z,
+// at most z times the zero capacity,
+// and close enough to i * k that the
+// remaining flips fit on the n - z
+// initial ones. The first i whose
+// interval contains such an x is the
+// answer, and trying i up to n is
+// enough, since a shortest route never
+// revisits a zero count and there are
+// only n + 1 of those. Counting the
+// zeros is one pass and the i loop is
+// at most n cheap iterations, so O(n)
+// time and O(1) space. Outside the
+// constraints the arms agree that a
+// string with no '0' answers 0 even at
+// an invalid k, and otherwise k <= 0
+// or k > n answers -1. Idiomatic
+// probing: `s.count("0")` (the char
+// spelling `s.count('0')` is rejected
+// with a diagnostic naming the Str
+// pattern `"0"`), `s.chars().count()`,
+// `z.max(...)` / `(z * cap).min(...)`,
+// and `continue` in the i loop were
+// probed with karac check and runs and
+// work as written -- guided spellings,
+// not gaps (classification: none).
+
+fn min_operations(s: ref String,
+        k: i64) -> i64 {
+    let n = s.chars().count();
+    let z = s.count("0");
+    if z == 0 {
+        return 0;
+    }
+    if k <= 0 or k > n {
+        return -1;
+    }
+    for i in 1..n + 1 {
+        if (i * k - z) % 2 != 0 {
+            continue;
+        }
+        let cap_zero = if i % 2 == 1 {
+            i
+        } else {
+            i - 1
+        };
+        let cap_one = if i % 2 == 0 {
+            i
+        } else {
+            i - 1
+        };
+        let mut lo = z.max(
+            i * k - (n - z) * cap_one);
+        let hi = (z * cap_zero).min(i * k);
+        if (lo - z) % 2 != 0 {
+            lo += 1;
+        }
+        if lo <= hi {
+            return i;
+        }
+    }
+    -1
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the
+// examples in the README: "110" at
+// k = 1 flips the lone zero (1);
+// "0101" at k = 3 takes two operations
+// (2); and "101" at k = 2 can never
+// reach "111" (-1). Then extras: the
+// single characters "1" and "0" at
+// k = 1; "00" flipped one at a time
+// (2) and both at once (1); "01" at
+// k = 1 (1) and at k = 2, where the
+// whole string toggles forever (-1);
+// "001" at k = 2, flipping both zeros
+// (1), and at k = 3 (-1); "000" at
+// k = 2 (-1); "0000" at k = 3, the
+// long way round (4), and at k = 2
+// (2); "010" at k = 1 (2); "1000" at
+// k = 2 (-1); "111" already done (0);
+// "1010" at k = 3 (2); "00000" at
+// k = 4 (-1); "1100" at k = 3 (2);
+// "111000" at k = 4 (-1); "000000" at
+// k = 5 (6); "100000" at k = 5,
+// flipping all five zeros (1);
+// "1111110" at k = 6 (-1); "010101"
+// at k = 3, flipping all three zeros
+// (1); "00000" at k = 2 (-1); and
+// "0011" at k = 2 (1). Answers print
+// space-separated on the first line.
+// Then a big case: 200 strings of
+// length 1000 at k = 1000, the zero
+// count cycling 1000, 0, 500, 1 by
+// t % 4, so the answers cycle 1, 0,
+// -1, -1 -- flipping the whole string
+// at once only helps when it is all
+// zeros. And 1000 random cases from
+// the LCG (seed 3666): length uniform
+// in 1..7, k uniform in 1..length,
+// each character uniform in '0'/'1',
+// with 286 impossible, 148 already
+// all ones and 566 positive answers.
+// Every checksum folds an answer as
+// check = (check * 131 + answer + 2)
+// % 1000000007, the + 2 keeping -1
+// distinct from 0 in the fold.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> (String, i64) {
+    let zeros = if t % 4 == 0 {
+        1000
+    } else if t % 4 == 1 {
+        0
+    } else if t % 4 == 2 {
+        500
+    } else {
+        1
+    };
+    let mut s = String.new();
+    for j in 0..1000 {
+        s.push(if j < zeros { '0' } else { '1' });
+    }
+    (s, 1000)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let n = 1 + next_random(mut seed) % 7;
+    let k = 1 + next_random(mut seed) % n;
+    let mut s = String.new();
+    for _j in 0..n {
+        s.push(if next_random(mut seed) % 2 == 0 {
+            '0'
+        } else {
+            '1'
+        });
+    }
+    (s, k)
+}
+
+fn main() {
+    let cases: Vec[(String, i64)] = [
+        ("110", 1),
+        ("0101", 3),
+        ("101", 2),
+        ("1", 1),
+        ("0", 1),
+        ("00", 1),
+        ("00", 2),
+        ("01", 1),
+        ("01", 2),
+        ("001", 2),
+        ("001", 3),
+        ("000", 2),
+        ("0000", 3),
+        ("0000", 2),
+        ("010", 1),
+        ("1000", 2),
+        ("111", 2),
+        ("1010", 3),
+        ("00000", 4),
+        ("1100", 3),
+        ("111000", 4),
+        ("000000", 5),
+        ("100000", 5),
+        ("1111110", 6),
+        ("010101", 3),
+        ("00000", 2),
+        ("0011", 2),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{min_operations(cases[i].0, cases[i].1)}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big,
+            min_operations(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3666;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            min_operations(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
