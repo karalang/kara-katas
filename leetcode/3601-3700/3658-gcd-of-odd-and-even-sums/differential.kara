@@ -1,0 +1,325 @@
+// LeetCode #3658: GCD of Odd and Even
+// Sums -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it builds
+// both sums one term at a time, as
+// the brute arm does, but then runs
+// Euclid's algorithm by hand --
+// repeatedly replacing (a, b) with
+// (b, a % b) -- where the star arm
+// uses the closed forms with the
+// built-in i64.gcd, the Solution arm
+// cancels the common factor and
+// returns n, and the brute arm scans
+// candidate divisors downward from
+// sumOdd. Cases are 1000 random cases
+// from the LCG (seed 3658, the same
+// generation as the harness), the 200
+// deterministic big-case values, the
+// structured harness cases,
+// degenerate inputs below the domain,
+// and an exhaustive sweep of the
+// whole constraint range 1..1000 on
+// the star and Solution arms against
+// the oracle (the brute arm's divisor
+// scan is for small n, and already
+// meets the ceiling in the structured
+// cases). The checksum folds each
+// oracle answer as in the harness.
+
+fn gcd_of_odd_even_sums(n: i64) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    (n * n).gcd(n * (n + 1))
+}
+
+struct Solution {}
+
+impl Solution {
+    fn gcd_of_odd_even_sums(n: i64) -> i64 {
+        if n < 1 {
+            return -1;
+        }
+        n
+    }
+}
+
+fn gcd_of_odd_even_sums_brute(n: i64)
+        -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    let mut sum_odd: i64 = 0;
+    let mut sum_even: i64 = 0;
+    for i in 1..n + 1 {
+        sum_odd += 2 * i - 1;
+        sum_even += 2 * i;
+    }
+    for d in (1..sum_odd + 1).rev() {
+        if sum_odd % d == 0
+                and sum_even % d == 0 {
+            return d;
+        }
+    }
+    1
+}
+
+fn oracle(n: i64) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    let mut a: i64 = 0;
+    let mut b: i64 = 0;
+    for i in 1..n + 1 {
+        a += 2 * i - 1;
+        b += 2 * i;
+    }
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> i64 {
+    1 + (t * 37 + 11) % 100
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    1 + next_random(mut seed) % 50
+}
+
+fn sum_odd_of(n: i64) -> i64 {
+    let mut total: i64 = 0;
+    for i in 1..n + 1 {
+        total += 2 * i - 1;
+    }
+    total
+}
+
+fn sum_even_of(n: i64) -> i64 {
+    let mut total: i64 = 0;
+    for i in 1..n + 1 {
+        total += 2 * i;
+    }
+    total
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n);
+    expect(gcd_of_odd_even_sums(n) == want,
+        mut checks, mut failures);
+    expect(Solution.gcd_of_odd_even_sums(n)
+        == want, mut checks, mut failures);
+    expect(gcd_of_odd_even_sums_brute(n)
+        == want, mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(gcd_of_odd_even_sums(4) == 4,
+        mut checks, mut failures);
+    expect(gcd_of_odd_even_sums(5) == 5,
+        mut checks, mut failures);
+    // P17: the structured harness cases,
+    // all arms against the oracle. The
+    // ceiling n = 1000 is here, so the
+    // brute arm meets it too.
+    let cases: Vec[i64] = [
+        4, 5, 1, 2, 3, 6, 7, 10, 99, 100,
+        500, 1000,
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P19 (degenerate part): n below the
+    // domain, all arms against the
+    // oracle, answering -1.
+    check_case(0, mut checks,
+        mut failures);
+    check_case(-1, mut checks,
+        mut failures);
+    check_case(-1000, mut checks,
+        mut failures);
+    // P19 (exhaustive part): every n in
+    // the constraint range, star and
+    // Solution arms against the oracle
+    // and against the identity answer.
+    for n in 1..1001 {
+        let want = oracle(n);
+        expect(gcd_of_odd_even_sums(n)
+            == want, mut checks,
+            mut failures);
+        expect(Solution
+            .gcd_of_odd_even_sums(n)
+            == want, mut checks,
+            mut failures);
+        expect(want == n,
+            mut checks, mut failures);
+    }
+    // P18: the 200 big-case values, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let n = big_case(t);
+        check_case(n, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(n));
+    }
+    expect(big_check == 195554010,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3658;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut odd_answers: i64 = 0;
+    let mut even_answers: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        let want = oracle(n);
+        let star = gcd_of_odd_even_sums(n);
+        let sum_odd = sum_odd_of(n);
+        let sum_even = sum_even_of(n);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want % 2 == 1 {
+            odd_answers += 1;
+        } else {
+            even_answers += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm scans divisors
+        // literally, so its agreement is
+        // the modelling check.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution
+            .gcd_of_odd_even_sums(n)
+            == want, mut checks,
+            mut failures);
+        expect(gcd_of_odd_even_sums_brute(n)
+            == want, mut checks,
+            mut failures);
+        expect(star == Solution
+                .gcd_of_odd_even_sums(n)
+            and star
+                == gcd_of_odd_even_sums_brute(n),
+            mut checks, mut failures);
+        // P6: the answer is n itself --
+        // gcd(n, n + 1) = 1 leaves the
+        // common factor standing alone.
+        expect(want == n,
+            mut checks, mut failures);
+        // P7: the answer divides both
+        // sums, as a common divisor must.
+        expect(sum_odd % want == 0
+            and sum_even % want == 0,
+            mut checks, mut failures);
+        // P8: the answer is positive and
+        // no larger than either sum.
+        expect(want >= 1
+            and want <= sum_odd
+            and want <= sum_even,
+            mut checks, mut failures);
+        // P9: the even sum exceeds the
+        // odd sum by exactly n -- each of
+        // the n pairs differs by 1 -- and
+        // the answer is that difference.
+        expect(sum_even - sum_odd == n
+            and want == sum_even - sum_odd,
+            mut checks, mut failures);
+        // P10: dividing the sums by the
+        // answer leaves the consecutive
+        // pair n and n + 1.
+        expect(sum_odd / want == n
+            and sum_even / want == n + 1,
+            mut checks, mut failures);
+        // P11: the answer has n's parity.
+        expect(want % 2 == n % 2,
+            mut checks, mut failures);
+        // P12: stepping n by one steps
+        // the answer by one.
+        expect(gcd_of_odd_even_sums(n + 1)
+            == want + 1,
+            mut checks, mut failures);
+        // P13: doubling n doubles the
+        // answer.
+        expect(gcd_of_odd_even_sums(2 * n)
+            == 2 * want,
+            mut checks, mut failures);
+        // P14: one more than the answer
+        // does not divide both sums -- no
+        // larger common divisor is
+        // hiding immediately above it.
+        expect(sum_odd % (want + 1) != 0
+            or sum_even % (want + 1) != 0,
+            mut checks, mut failures);
+        // P15: the star arm is
+        // deterministic.
+        expect(gcd_of_odd_even_sums(n)
+            == star, mut checks,
+            mut failures);
+        // P16: the generated case is in
+        // the valid domain.
+        expect(n >= 1 and n <= 50,
+            mut checks, mut failures);
+        // P22: the loop-built sums are
+        // the closed forms the star arm
+        // feeds to i64.gcd.
+        expect(sum_odd == n * n
+            and sum_even == n * (n + 1),
+            mut checks, mut failures);
+    }
+    // P20: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 959325431,
+        mut checks, mut failures);
+    // P21: odd and even answers both
+    // actually occur among the random
+    // cases.
+    expect(odd_answers == 537,
+        mut checks, mut failures);
+    expect(even_answers == 463,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,198 @@
+// LeetCode #3656: Determine if a
+// Simple Graph Exists -- the star arm.
+// Given degrees, answer whether some
+// simple undirected graph (no loops, no
+// parallel edges) has exactly those
+// vertex degrees: whether the sequence
+// is graphical.
+//
+// The Erdos-Gallai theorem decides it.
+// Sort the degrees descending,
+// d1 >= d2 >= ... >= dn. The sequence
+// is graphical exactly when the sum is
+// even and, for every k, the k largest
+// degrees together ask for no more
+// than the k(k - 1) stubs they can
+// spend among themselves plus what the
+// remaining vertices can absorb, at
+// most k each: sum_{i<=k} d_i <=
+// k(k - 1) + sum_{j>k} min(d_j, k). The
+// scan keeps lhs as the running left
+// side and maintains the right side's
+// tail sum with a second pointer i
+// walking in from the small end:
+// suffix1 is the still-unabsorbed tail
+// total, suffix2 the sum of the tail
+// degrees already known to be below k
+// (counted whole), and the i - k + 1
+// tail vertices still at or above k
+// contribute k apiece. A negative
+// degree, outside the constraints,
+// answers false; the empty sequence is
+// the empty graph, true. O(n log n)
+// time for the sort, O(n) space for the
+// copy -- the caller's array is left
+// alone. Idiomatic probing: copying the
+// borrowed array with `for x in
+// degrees`, descending
+// `d.sort_by(|a, b| b.cmp(a))`, a
+// `while` two-pointer walk, and
+// printing a bool with f"{ans}" were
+// all probed with karac check and runs
+// and work as written. No gaps
+// (classification: none).
+
+fn simple_graph_exists(
+        degrees: ref Vec[i64]) -> bool {
+    let n = degrees.len();
+    let mut d: Vec[i64] = [];
+    let mut total: i64 = 0;
+    for x in degrees {
+        if x < 0 {
+            return false;
+        }
+        total += x;
+        d.push(x);
+    }
+    if total % 2 != 0 {
+        return false;
+    }
+    d.sort_by(|a, b| b.cmp(a));
+    let mut lhs: i64 = 0;
+    let mut suffix1 = total;
+    let mut suffix2: i64 = 0;
+    let mut i = n - 1;
+    for k in 1..n + 1 {
+        lhs += d[k - 1];
+        suffix1 -= d[k - 1];
+        while i >= 0 and d[i] < k {
+            suffix2 += d[i];
+            i -= 1;
+        }
+        let rhs = if i - k + 1 > 0 {
+            k * (k - 1) + (i - k + 1) * k
+                + suffix2
+        } else {
+            k * (k - 1) + suffix1
+        };
+        if lhs > rhs {
+            return false;
+        }
+    }
+    true
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// illustrative examples in the README:
+// [3, 3, 3, 3] is the complete graph
+// K4 (true) and [1, 1, 1] has odd
+// degree sum (false). Then extras: a
+// triangle; a single isolated vertex;
+// a single vertex asking for a loop; two
+// isolated vertices; a single edge; a
+// path on three vertices; a paw-like
+// [3, 2, 2, 1]; [3, 3, 3, 1], where the
+// three hubs cannot all be fed; the
+// star K1,4; [4, 4, 1, 1], whose hubs
+// need the leaves twice over; a path on
+// four vertices; a star K1,3; K6; a
+// 6-cycle; [1, 2, 3, 4] (odd sum); [4, 3,
+// 2, 1, 0], where the degree-4 vertex
+// must touch the isolated one; a
+// 4-cycle with diagonals missing one
+// pair, [3, 3, 2, 2]; the star K1,6; an
+// edge beside an isolated vertex; and
+// [2, 0, 0], a hub with nobody to touch.
+// Answers print as true/false,
+// space-separated, on the first line.
+// Then a big case: 200 deterministic
+// arrays of length 10, degrees[i] =
+// (3i + 5t + i * t) % 10 for t in
+// 0..200. And 1000 random cases from
+// the LCG (seed 3656): length uniform
+// in 1..8, each degree uniform in
+// 0..n -- small enough for the brute
+// arm's adjacency search, with 135 of
+// the 1000 answers true. Every checksum
+// folds an answer as check = (check *
+// 131 + (ans ? 1 : 0)) % 1000000007.
+
+fn fold(check: i64, ans: bool) -> i64 {
+    let bit = if ans { 1 } else { 0 };
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let mut degrees: Vec[i64] = [];
+    for i in 0..10 {
+        degrees.push((i * 3 + t * 5
+            + i * t) % 10);
+    }
+    degrees
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut degrees: Vec[i64] = [];
+    for _i in 0..n {
+        degrees.push(
+            next_random(mut seed) % (n + 1));
+    }
+    degrees
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [3, 3, 3, 3],
+        [1, 1, 1],
+        [2, 2, 2],
+        [0],
+        [1],
+        [0, 0],
+        [1, 1],
+        [2, 1, 1],
+        [3, 2, 2, 1],
+        [3, 3, 3, 1],
+        [4, 1, 1, 1, 1],
+        [4, 4, 1, 1],
+        [2, 2, 1, 1],
+        [3, 1, 1, 1],
+        [5, 5, 5, 5, 5, 5],
+        [2, 2, 2, 2, 2, 2],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1, 0],
+        [3, 3, 2, 2],
+        [6, 1, 1, 1, 1, 1, 1],
+        [0, 1, 1],
+        [2, 0, 0],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = simple_graph_exists(cases[i]);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big,
+            simple_graph_exists(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3656;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        check = fold(check,
+            simple_graph_exists(random_case(mut seed)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

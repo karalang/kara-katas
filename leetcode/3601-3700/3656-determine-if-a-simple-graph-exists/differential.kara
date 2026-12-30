@@ -1,0 +1,549 @@
+// LeetCode #3656: Determine if a
+// Simple Graph Exists --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle is the
+// Erdos-Gallai theorem stated
+// directly: sort descending and, for
+// each k, recompute the whole right
+// side k(k - 1) + sum_{j>k} min(d_j, k)
+// by scanning the tail -- no
+// two-pointer suffix maintenance as in
+// the star arm, no Havel-Hakimi
+// reduction as in the Solution arm,
+// and no adjacency search as in the
+// brute arm. The oracle does share the
+// theorem with the star arm; the brute
+// arm, which builds adjacency choices
+// literally, is what validates the
+// theorem against the statement, and
+// the Solution arm's constructive
+// reduction is a second, independent
+// mechanism. Cases are 1000 random
+// cases from the LCG (seed 3656, the
+// same generation as the harness), the
+// 200 deterministic big-case arrays,
+// the structured harness cases,
+// degenerate inputs, and arrays at a
+// large length ceiling. The checksum
+// folds each oracle answer as in the
+// harness.
+
+fn simple_graph_exists(
+        degrees: ref Vec[i64]) -> bool {
+    let n = degrees.len();
+    let mut d: Vec[i64] = [];
+    let mut total: i64 = 0;
+    for x in degrees {
+        if x < 0 {
+            return false;
+        }
+        total += x;
+        d.push(x);
+    }
+    if total % 2 != 0 {
+        return false;
+    }
+    d.sort_by(|a, b| b.cmp(a));
+    let mut lhs: i64 = 0;
+    let mut suffix1 = total;
+    let mut suffix2: i64 = 0;
+    let mut i = n - 1;
+    for k in 1..n + 1 {
+        lhs += d[k - 1];
+        suffix1 -= d[k - 1];
+        while i >= 0 and d[i] < k {
+            suffix2 += d[i];
+            i -= 1;
+        }
+        let rhs = if i - k + 1 > 0 {
+            k * (k - 1) + (i - k + 1) * k
+                + suffix2
+        } else {
+            k * (k - 1) + suffix1
+        };
+        if lhs > rhs {
+            return false;
+        }
+    }
+    true
+}
+
+struct Solution {}
+
+impl Solution {
+    fn simple_graph_exists(
+            degrees: ref Vec[i64])
+            -> bool {
+        let mut d: Vec[i64] = [];
+        for x in degrees {
+            if x < 0 {
+                return false;
+            }
+            d.push(x);
+        }
+        // Each round zeroes one vertex,
+        // so n rounds always suffice. (A
+        // `while true` loop with returns
+        // on every path was probed first
+        // and rejected: karac does not
+        // treat it as diverging, E0213 --
+        // see the README probing notes.)
+        for _round in 0..d.len() {
+            d.sort_by(|a, b| b.cmp(a));
+            if d[0] == 0 {
+                return true;
+            }
+            let v = d[0];
+            if v >= d.len() {
+                return false;
+            }
+            d[0] = 0;
+            for i in 1..v + 1 {
+                d[i] -= 1;
+                if d[i] < 0 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
+
+#[allow(mutual_recursion_note)]
+fn brute_choose(v: i64, pos: i64,
+        need: i64,
+        rem: mut ref Vec[i64]) -> bool {
+    if need == 0 {
+        return brute_vertex(v + 1, mut rem);
+    }
+    if pos >= rem.len() {
+        return false;
+    }
+    if need > rem.len() - pos {
+        return false;
+    }
+    if rem[pos] > 0 {
+        rem[pos] -= 1;
+        rem[v] -= 1;
+        if brute_choose(v, pos + 1,
+                need - 1, mut rem) {
+            return true;
+        }
+        rem[pos] += 1;
+        rem[v] += 1;
+    }
+    brute_choose(v, pos + 1, need, mut rem)
+}
+
+fn brute_vertex(v: i64,
+        rem: mut ref Vec[i64]) -> bool {
+    if v >= rem.len() {
+        for x in rem {
+            if x != 0 {
+                return false;
+            }
+        }
+        return true;
+    }
+    if rem[v] < 0 {
+        return false;
+    }
+    brute_choose(v, v + 1, rem[v], mut rem)
+}
+
+fn simple_graph_exists_brute(
+        degrees: ref Vec[i64]) -> bool {
+    let mut rem: Vec[i64] = [];
+    for x in degrees {
+        if x < 0 {
+            return false;
+        }
+        rem.push(x);
+    }
+    brute_vertex(0, mut rem)
+}
+
+fn oracle(degrees: ref Vec[i64])
+        -> bool {
+    let n = degrees.len();
+    let mut d: Vec[i64] = [];
+    let mut total: i64 = 0;
+    for x in degrees {
+        if x < 0 {
+            return false;
+        }
+        total += x;
+        d.push(x);
+    }
+    if total % 2 != 0 {
+        return false;
+    }
+    d.sort_by(|a, b| b.cmp(a));
+    let mut lhs: i64 = 0;
+    for k in 1..n + 1 {
+        lhs += d[k - 1];
+        let mut rhs = k * (k - 1);
+        for j in k..n {
+            rhs += d[j].min(k);
+        }
+        if lhs > rhs {
+            return false;
+        }
+    }
+    true
+}
+
+fn fold(check: i64, ans: bool) -> i64 {
+    let bit = if ans { 1 } else { 0 };
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let mut degrees: Vec[i64] = [];
+    for i in 0..10 {
+        degrees.push((i * 3 + t * 5
+            + i * t) % 10);
+    }
+    degrees
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut degrees: Vec[i64] = [];
+    for _i in 0..n {
+        degrees.push(
+            next_random(mut seed) % (n + 1));
+    }
+    degrees
+}
+
+fn total_of(degrees: ref Vec[i64])
+        -> i64 {
+    let mut total: i64 = 0;
+    for x in degrees {
+        total += x;
+    }
+    total
+}
+
+fn max_of(degrees: ref Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    for x in degrees {
+        best = best.max(x);
+    }
+    best
+}
+
+fn reversed_degrees(degrees: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in (0..degrees.len()).rev() {
+        out.push(degrees[i]);
+    }
+    out
+}
+
+fn sorted_degrees(degrees: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in degrees {
+        out.push(x);
+    }
+    out.sort_by(|a, b| b.cmp(a));
+    out
+}
+
+fn appended_zero(degrees: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in degrees {
+        out.push(x);
+    }
+    out.push(0);
+    out
+}
+
+fn complement_degrees(
+        degrees: ref Vec[i64]) -> Vec[i64] {
+    let n = degrees.len();
+    let mut out: Vec[i64] = [];
+    for x in degrees {
+        out.push(n - 1 - x);
+    }
+    out
+}
+
+fn filled_degrees(n: i64, value: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for _i in 0..n {
+        out.push(value);
+    }
+    out
+}
+
+fn valid_case(degrees: ref Vec[i64])
+        -> bool {
+    let n = degrees.len();
+    if n < 1 or n > 8 {
+        return false;
+    }
+    for x in degrees {
+        if x < 0 or x > n {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(degrees: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(degrees);
+    expect(simple_graph_exists(degrees)
+        == want, mut checks, mut failures);
+    expect(Solution.simple_graph_exists(
+        degrees) == want,
+        mut checks, mut failures);
+    expect(simple_graph_exists_brute(
+        degrees) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the illustrative examples,
+    // star arm.
+    expect(simple_graph_exists(
+        [3, 3, 3, 3]),
+        mut checks, mut failures);
+    expect(not simple_graph_exists(
+        [1, 1, 1]),
+        mut checks, mut failures);
+    // P14: the structured harness
+    // cases, all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [3, 3, 3, 3],
+        [1, 1, 1],
+        [2, 2, 2],
+        [0],
+        [1],
+        [0, 0],
+        [1, 1],
+        [2, 1, 1],
+        [3, 2, 2, 1],
+        [3, 3, 3, 1],
+        [4, 1, 1, 1, 1],
+        [4, 4, 1, 1],
+        [2, 2, 1, 1],
+        [3, 1, 1, 1],
+        [5, 5, 5, 5, 5, 5],
+        [2, 2, 2, 2, 2, 2],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1, 0],
+        [3, 3, 2, 2],
+        [6, 1, 1, 1, 1, 1, 1],
+        [0, 1, 1],
+        [2, 0, 0],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P16 (degenerate part): the empty
+    // sequence, negative degrees, and
+    // single vertices.
+    check_case([], mut checks,
+        mut failures);
+    check_case([-1, -1], mut checks,
+        mut failures);
+    check_case([0], mut checks,
+        mut failures);
+    check_case([2], mut checks,
+        mut failures);
+    check_case([0, 0, 0], mut checks,
+        mut failures);
+    // P16 (ceiling part): length
+    // 100000 on the star arm -- a
+    // 100000-cycle, a perfect matching,
+    // the complete graph, and a hub
+    // beside isolated vertices. The
+    // Solution arm's re-sorting rounds
+    // are checked at length 400 instead;
+    // the brute arm's search is for small
+    // sequences.
+    expect(simple_graph_exists(
+        filled_degrees(100000, 2)),
+        mut checks, mut failures);
+    expect(simple_graph_exists(
+        filled_degrees(100000, 1)),
+        mut checks, mut failures);
+    expect(simple_graph_exists(
+        filled_degrees(100000, 99999)),
+        mut checks, mut failures);
+    let mut hub: Vec[i64] = [99999];
+    for _i in 0..99999 {
+        hub.push(0);
+    }
+    expect(not simple_graph_exists(hub),
+        mut checks, mut failures);
+    expect(Solution.simple_graph_exists(
+        filled_degrees(400, 2)),
+        mut checks, mut failures);
+    expect(Solution.simple_graph_exists(
+        filled_degrees(400, 399)),
+        mut checks, mut failures);
+    // P15: the 200 big-case arrays, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let degrees = big_case(t);
+        check_case(degrees,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(degrees));
+    }
+    expect(big_check == 411802335,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3656;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut true_answers: i64 = 0;
+    let mut false_answers: i64 = 0;
+    for _case in 0..1000 {
+        let degrees = random_case(mut seed);
+        let n = degrees.len();
+        let want = oracle(degrees);
+        let star = simple_graph_exists(
+            degrees);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want {
+            true_answers += 1;
+        } else {
+            false_answers += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm builds adjacency
+        // literally, so its agreement is
+        // the theorem check.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.simple_graph_exists(
+            degrees) == want,
+            mut checks, mut failures);
+        expect(simple_graph_exists_brute(
+            degrees) == want,
+            mut checks, mut failures);
+        expect(star
+            == Solution.simple_graph_exists(
+                degrees)
+            and star
+                == simple_graph_exists_brute(
+                    degrees),
+            mut checks, mut failures);
+        // P6: an odd degree sum is never
+        // graphical -- every edge
+        // contributes two stubs.
+        expect(total_of(degrees) % 2 == 0
+            or not star,
+            mut checks, mut failures);
+        // P7: a degree of n or more asks
+        // for more neighbours than there
+        // are other vertices.
+        expect(max_of(degrees) < n
+            or not star,
+            mut checks, mut failures);
+        // P8: reversing the sequence only
+        // relabels the vertices.
+        expect(simple_graph_exists(
+            reversed_degrees(degrees))
+            == star, mut checks,
+            mut failures);
+        // P9: appending an isolated
+        // vertex changes nothing.
+        expect(simple_graph_exists(
+            appended_zero(degrees)) == star,
+            mut checks, mut failures);
+        // P10: the complement sequence
+        // n - 1 - d_i is graphical exactly
+        // when the original is -- take the
+        // complement graph. (A degree of n
+        // complements to -1, false on both
+        // sides.)
+        expect(simple_graph_exists(
+            complement_degrees(degrees))
+            == star, mut checks,
+            mut failures);
+        // P11: the empty graph and the
+        // complete graph on n vertices
+        // always exist.
+        expect(simple_graph_exists(
+            filled_degrees(n, 0)),
+            mut checks, mut failures);
+        expect(simple_graph_exists(
+            filled_degrees(n, n - 1)),
+            mut checks, mut failures);
+        // P12: the star arm is
+        // deterministic.
+        expect(simple_graph_exists(degrees)
+            == star, mut checks,
+            mut failures);
+        // P13: the generated case is in
+        // the valid domain.
+        expect(valid_case(degrees),
+            mut checks, mut failures);
+        // P19: a graphical sequence meets
+        // the two necessary conditions.
+        expect(not star
+            or (total_of(degrees) % 2 == 0
+                and max_of(degrees) < n),
+            mut checks, mut failures);
+        // P20: sorting the sequence only
+        // relabels the vertices.
+        expect(simple_graph_exists(
+            sorted_degrees(degrees)) == star,
+            mut checks, mut failures);
+    }
+    // P17: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 342080455,
+        mut checks, mut failures);
+    // P18: true and false answers both
+    // actually occur among the random
+    // cases.
+    expect(true_answers == 135,
+        mut checks, mut failures);
+    expect(false_answers == 865,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

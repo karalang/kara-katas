@@ -1,0 +1,577 @@
+// LeetCode #3659: Partition Array
+// Into K-Distinct Groups --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it finds
+// each distinct value by scanning for
+// first occurrences and counts its
+// copies by scanning the whole array
+// again -- no frequency Map as in the
+// star arm, no sorting as in the
+// Solution arm, and no group
+// assignment as in the brute arm. The
+// oracle does share the frequency
+// modelling with the star and Solution
+// arms; the brute arm, which builds
+// the groups literally, is what
+// validates that modelling against
+// the statement. Cases are 1000 random
+// cases from the LCG (seed 3659, the
+// same generation as the harness), the
+// 200 deterministic big-case arrays,
+// the structured harness cases,
+// degenerate inputs, and arrays at the
+// constraint ceiling. The checksum
+// folds each oracle answer's bit as in
+// the harness.
+
+fn partition_array(nums: ref Vec[i64],
+        k: i64) -> bool {
+    let n = nums.len();
+    if k < 1 or n == 0 or n % k != 0 {
+        return false;
+    }
+    let mut counts: Map[i64, i64] =
+        Map.new();
+    for x in nums {
+        *counts.entry(x).or_insert(0) += 1;
+    }
+    counts.values().max().unwrap_or(0)
+        <= n / k
+}
+
+struct Solution {}
+
+impl Solution {
+    fn partition_array(nums: ref Vec[i64],
+            k: i64) -> bool {
+        let n = nums.len();
+        if k < 1 or n == 0 or n % k != 0 {
+            return false;
+        }
+        let groups = n / k;
+        let sorted = nums.clone().sorted();
+        let mut run: i64 = 1;
+        for i in 1..n {
+            if sorted[i] == sorted[i - 1] {
+                run += 1;
+                if run > groups {
+                    return false;
+                }
+            } else {
+                run = 1;
+            }
+        }
+        true
+    }
+}
+
+fn assign(nums: ref Vec[i64], i: i64,
+        k: i64,
+        groups: mut ref Vec[Vec[i64]])
+        -> bool {
+    if i == nums.len() {
+        return true;
+    }
+    for g in 0..groups.len() {
+        if groups[g].len() < k
+                and not groups[g]
+                    .contains(nums[i]) {
+            groups[g].push(nums[i]);
+            if assign(nums, i + 1, k,
+                    mut groups) {
+                return true;
+            }
+            groups[g].pop();
+        }
+        if groups[g].len() == 0 {
+            break;
+        }
+    }
+    false
+}
+
+fn partition_array_brute(
+        nums: ref Vec[i64], k: i64)
+        -> bool {
+    let n = nums.len();
+    if k < 1 or n == 0 or n % k != 0 {
+        return false;
+    }
+    let mut groups: Vec[Vec[i64]] = [];
+    for _g in 0..n / k {
+        groups.push([]);
+    }
+    assign(nums, 0, k, mut groups)
+}
+
+fn oracle(nums: ref Vec[i64], k: i64)
+        -> bool {
+    let n = nums.len();
+    if k < 1 or n == 0 or n % k != 0 {
+        return false;
+    }
+    let groups = n / k;
+    for i in 0..n {
+        // Only first occurrences are
+        // counted; each count is a full
+        // scan, so no table is kept.
+        let mut seen_before = false;
+        for j in 0..i {
+            if nums[j] == nums[i] {
+                seen_before = true;
+            }
+        }
+        if not seen_before {
+            let mut copies: i64 = 0;
+            for j in 0..n {
+                if nums[j] == nums[i] {
+                    copies += 1;
+                }
+            }
+            if copies > groups {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+
+fn bit(ans: bool) -> i64 {
+    if ans {
+        1
+    } else {
+        0
+    }
+}
+
+fn fold(check: i64, ans: bool) -> i64 {
+    (check * 131 + bit(ans)) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], i64) {
+    let k = 1 + (t * 7) % 5;
+    let mut nums: Vec[i64] = [];
+    for i in 0..10 {
+        nums.push(1 + (i * 5 + t * 3
+            + i * t) % 6);
+    }
+    (nums, k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 11;
+    let k = 1 + next_random(mut seed) % 6;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 5);
+    }
+    (nums, k)
+}
+
+fn reversed_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in (0..nums.len()).rev() {
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn rotated_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(nums[(i + 1) % nums.len()]);
+    }
+    out
+}
+
+fn relabeled_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(x + 100);
+    }
+    out
+}
+
+fn scaled_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(3 * x + 1);
+    }
+    out
+}
+
+// Appends one whole new group of k
+// fresh distinct values. The random
+// domain's values lie in 1..5, so
+// 1000 and up are fresh there, which
+// is the only place this is used.
+fn appended_fresh_group(
+        nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(x);
+    }
+    for i in 0..k {
+        out.push(1000 + i);
+    }
+    out
+}
+
+fn doubled_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(x);
+    }
+    for x in nums {
+        out.push(x);
+    }
+    out
+}
+
+fn distinct_count(nums: ref Vec[i64])
+        -> i64 {
+    let mut count: i64 = 0;
+    for i in 0..nums.len() {
+        let mut seen_before = false;
+        for j in 0..i {
+            if nums[j] == nums[i] {
+                seen_before = true;
+            }
+        }
+        if not seen_before {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn valid_case(nums: ref Vec[i64], k: i64)
+        -> bool {
+    if nums.len() < 1 or nums.len() > 11 {
+        return false;
+    }
+    if k < 1 or k > 6 {
+        return false;
+    }
+    for x in nums {
+        if x < 1 or x > 5 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(partition_array(nums, k) == want,
+        mut checks, mut failures);
+    expect(Solution.partition_array(nums, k)
+        == want, mut checks, mut failures);
+    expect(partition_array_brute(nums, k)
+        == want, mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(partition_array(
+        [1, 2, 3, 4], 2) == true,
+        mut checks, mut failures);
+    expect(partition_array(
+        [3, 5, 2, 2], 2) == true,
+        mut checks, mut failures);
+    expect(partition_array(
+        [1, 5, 2, 3], 3) == false,
+        mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 3, 4], 2),
+        ([3, 5, 2, 2], 2),
+        ([1, 5, 2, 3], 3),
+        ([1], 1),
+        ([1, 1], 1),
+        ([1, 1], 2),
+        ([1, 2], 2),
+        ([1, 1, 2, 2], 2),
+        ([1, 1, 1, 2], 2),
+        ([1, 1, 2, 3], 2),
+        ([1, 2, 3], 3),
+        ([1, 1, 2], 3),
+        ([1, 2, 3, 4, 5, 6], 3),
+        ([1, 1, 2, 2, 3, 3], 3),
+        ([1, 1, 1, 2, 2, 2], 3),
+        ([1, 1, 1, 1], 2),
+        ([1, 1, 1, 1], 1),
+        ([5, 5, 5], 3),
+        ([1, 2, 3, 4], 4),
+        ([1, 1, 2, 3], 4),
+        ([1, 2, 3, 4, 5], 2),
+        ([1, 2, 1, 2, 1, 2], 2),
+        ([1, 2, 1, 2, 1, 2], 3),
+        ([7, 7, 8, 8, 9, 9, 10, 10], 4),
+        ([7, 7, 7, 8, 9, 10, 11, 12], 4),
+        ([100000, 99999, 100000, 99999], 2),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P20 (degenerate part): the empty
+    // array, k below the domain, k above
+    // the length, and zero and negative
+    // values, which the arms handle even
+    // though the constraints exclude
+    // them.
+    check_case([], 1, mut checks,
+        mut failures);
+    check_case([], 0, mut checks,
+        mut failures);
+    check_case([5], 0, mut checks,
+        mut failures);
+    check_case([5], -3, mut checks,
+        mut failures);
+    check_case([1, 2], 5, mut checks,
+        mut failures);
+    check_case([0, 0, -1, -1], 2,
+        mut checks, mut failures);
+    // P20 (ceiling part): arrays at the
+    // length ceiling, star and Solution
+    // arms (the brute arm's assignment
+    // search is for small arrays). A
+    // thousand values each occurring 100
+    // times partitions at k = 1000, with
+    // exactly 100 groups, and not at
+    // k = 2000, with only 50; all-distinct
+    // values partition as one group of
+    // 100000 and as singletons; and a
+    // varied array where the two arms
+    // must agree.
+    let mut cycling: Vec[i64] = [];
+    for i in 0..100000 {
+        cycling.push(1 + i % 1000);
+    }
+    expect(partition_array(cycling, 1000)
+        == true, mut checks, mut failures);
+    expect(Solution.partition_array(
+        cycling, 1000) == true,
+        mut checks, mut failures);
+    expect(partition_array(cycling, 2000)
+        == false, mut checks, mut failures);
+    expect(Solution.partition_array(
+        cycling, 2000) == false,
+        mut checks, mut failures);
+    let mut distinct: Vec[i64] = [];
+    for i in 0..100000 {
+        distinct.push(i + 1);
+    }
+    expect(partition_array(distinct, 100000)
+        == true, mut checks, mut failures);
+    expect(Solution.partition_array(
+        distinct, 100000) == true,
+        mut checks, mut failures);
+    expect(partition_array(distinct, 1)
+        == true, mut checks, mut failures);
+    let mut varied: Vec[i64] = [];
+    for i in 0..100000 {
+        varied.push(1 + (i * 37) % 100000);
+    }
+    expect(partition_array(varied, 1000)
+        == Solution.partition_array(
+            varied, 1000),
+        mut checks, mut failures);
+    // P21: the 200 big-case arrays, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        check_case(c.0, c.1, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(c.0, c.1));
+    }
+    expect(big_check == 653685660,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3659;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut true_answers: i64 = 0;
+    let mut false_answers: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let nums = c.0;
+        let k = c.1;
+        let want = oracle(nums, k);
+        let star = partition_array(nums, k);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want {
+            true_answers += 1;
+        } else {
+            false_answers += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm builds the groups
+        // literally, so its agreement is
+        // the modelling check.
+        expect(star == want, mut checks,
+            mut failures);
+        expect(Solution.partition_array(
+            nums, k) == want,
+            mut checks, mut failures);
+        expect(partition_array_brute(
+            nums, k) == want,
+            mut checks, mut failures);
+        expect(star
+            == Solution.partition_array(
+                nums, k)
+            and star
+                == partition_array_brute(
+                    nums, k),
+            mut checks, mut failures);
+        // P6: if k does not divide the
+        // length, no partition exists --
+        // the groups would not cover the
+        // array exactly.
+        expect(nums.len() % k == 0
+            or not want,
+            mut checks, mut failures);
+        // P7: at k = 1 every element is
+        // its own group, so the answer is
+        // always true.
+        expect(partition_array(nums, 1)
+            == true, mut checks,
+            mut failures);
+        // P8: at k = n there is one group,
+        // which works exactly when every
+        // value is distinct.
+        expect(partition_array(
+            nums, nums.len())
+            == (distinct_count(nums)
+                == nums.len()),
+            mut checks, mut failures);
+        // P9: reversing the array changes
+        // no frequency, so the answer is
+        // the same.
+        expect(partition_array(
+            reversed_nums(nums), k) == star,
+            mut checks, mut failures);
+        // P10: rotating the array is a
+        // permutation, so the answer is
+        // the same.
+        expect(partition_array(
+            rotated_nums(nums), k) == star,
+            mut checks, mut failures);
+        // P11: relabeling every value by
+        // adding 100 changes no equality,
+        // so the answer is the same.
+        expect(partition_array(
+            relabeled_nums(nums), k) == star,
+            mut checks, mut failures);
+        // P12: the injective relabeling
+        // x -> 3x + 1 likewise preserves
+        // every equality and frequency.
+        expect(partition_array(
+            scaled_nums(nums), k) == star,
+            mut checks, mut failures);
+        // P13: appending a whole new
+        // group of k fresh distinct
+        // values keeps a partition a
+        // partition: the old groups stand
+        // and the fresh values form one
+        // more.
+        expect(not star
+            or partition_array(
+                appended_fresh_group(nums, k),
+                k),
+            mut checks, mut failures);
+        // P14: doubling the array doubles
+        // every frequency and the group
+        // count alike, so when k divides
+        // the length the answer is
+        // unchanged.
+        expect(nums.len() % k != 0
+            or partition_array(
+                doubled_nums(nums), k)
+                == star,
+            mut checks, mut failures);
+        // P15: a partition's groups each
+        // hold k distinct values, so a
+        // true answer needs at least k
+        // distinct values in all.
+        expect(not star
+            or distinct_count(nums) >= k,
+            mut checks, mut failures);
+        // P16: a true answer needs k to
+        // divide the length and not
+        // exceed it.
+        expect(not star
+            or (nums.len() % k == 0
+                and k <= nums.len()),
+            mut checks, mut failures);
+        // P17: the star arm is
+        // deterministic, Map iteration
+        // order notwithstanding.
+        expect(partition_array(nums, k)
+            == star, mut checks,
+            mut failures);
+        // P18: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums, k),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 956493942,
+        mut checks, mut failures);
+    // P23: true and false answers both
+    // actually occur among the random
+    // cases.
+    expect(true_answers == 278,
+        mut checks, mut failures);
+    expect(false_answers == 722,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

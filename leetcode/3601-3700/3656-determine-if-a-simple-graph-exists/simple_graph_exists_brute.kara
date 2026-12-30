@@ -1,0 +1,209 @@
+// LeetCode #3656: Determine if a
+// Simple Graph Exists -- the brute
+// arm: the statement literally. Given
+// degrees, answer whether some simple
+// undirected graph has exactly those
+// vertex degrees, by trying to build
+// one.
+//
+// Vertices are settled in order. When
+// vertex v is reached, every edge from
+// v to an earlier vertex has already
+// been decided, so rem[v] is exactly
+// how many neighbours v still needs
+// among the later vertices; the search
+// chooses that many of them, in every
+// combination, decrementing both ends
+// of each chosen edge, and recurses.
+// A later vertex whose remaining degree
+// is already spent cannot be chosen.
+// Reaching past the last vertex with
+// every residual degree zero is a
+// realization; exhausting the choices
+// is a proof none exists. Nothing
+// about Erdos-Gallai or Havel-Hakimi
+// is assumed, which is what lets this
+// arm validate the other arms'
+// theorems. The search is exponential
+// in the worst case: only small
+// sequences, which is all the harness
+// feeds it. A negative degree answers
+// false; the empty sequence is true.
+// Idiomatic probing: mutual recursion
+// carrying `mut ref Vec[i64]` residual
+// degrees, with decrement/restore
+// around the recursive call, works as
+// written; the mutual-recursion lint
+// note L0002 is suppressed with the
+// `#[allow(mutual_recursion_note)]`
+// the diagnostic itself suggests. No
+// gaps (classification: none).
+
+#[allow(mutual_recursion_note)]
+fn brute_choose(v: i64, pos: i64,
+        need: i64,
+        rem: mut ref Vec[i64]) -> bool {
+    if need == 0 {
+        return brute_vertex(v + 1, mut rem);
+    }
+    if pos >= rem.len() {
+        return false;
+    }
+    if need > rem.len() - pos {
+        return false;
+    }
+    if rem[pos] > 0 {
+        rem[pos] -= 1;
+        rem[v] -= 1;
+        if brute_choose(v, pos + 1,
+                need - 1, mut rem) {
+            return true;
+        }
+        rem[pos] += 1;
+        rem[v] += 1;
+    }
+    brute_choose(v, pos + 1, need, mut rem)
+}
+
+fn brute_vertex(v: i64,
+        rem: mut ref Vec[i64]) -> bool {
+    if v >= rem.len() {
+        for x in rem {
+            if x != 0 {
+                return false;
+            }
+        }
+        return true;
+    }
+    if rem[v] < 0 {
+        return false;
+    }
+    brute_choose(v, v + 1, rem[v], mut rem)
+}
+
+fn simple_graph_exists_brute(
+        degrees: ref Vec[i64]) -> bool {
+    let mut rem: Vec[i64] = [];
+    for x in degrees {
+        if x < 0 {
+            return false;
+        }
+        rem.push(x);
+    }
+    brute_vertex(0, mut rem)
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// illustrative examples in the README:
+// [3, 3, 3, 3] is the complete graph
+// K4 (true) and [1, 1, 1] has odd
+// degree sum (false). Then extras: a
+// triangle; a single isolated vertex;
+// a single vertex asking for a loop; two
+// isolated vertices; a single edge; a
+// path on three vertices; a paw-like
+// [3, 2, 2, 1]; [3, 3, 3, 1], where the
+// three hubs cannot all be fed; the
+// star K1,4; [4, 4, 1, 1], whose hubs
+// need the leaves twice over; a path on
+// four vertices; a star K1,3; K6; a
+// 6-cycle; [1, 2, 3, 4] (odd sum); [4, 3,
+// 2, 1, 0], where the degree-4 vertex
+// must touch the isolated one; a
+// 4-cycle with diagonals missing one
+// pair, [3, 3, 2, 2]; the star K1,6; an
+// edge beside an isolated vertex; and
+// [2, 0, 0], a hub with nobody to touch.
+// Answers print as true/false,
+// space-separated, on the first line.
+// Then a big case: 200 deterministic
+// arrays of length 10, degrees[i] =
+// (3i + 5t + i * t) % 10 for t in
+// 0..200. And 1000 random cases from
+// the LCG (seed 3656): length uniform
+// in 1..8, each degree uniform in
+// 0..n -- small enough for the brute
+// arm's adjacency search, with 135 of
+// the 1000 answers true. Every checksum
+// folds an answer as check = (check *
+// 131 + (ans ? 1 : 0)) % 1000000007.
+
+fn fold(check: i64, ans: bool) -> i64 {
+    let bit = if ans { 1 } else { 0 };
+    (check * 131 + bit) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let mut degrees: Vec[i64] = [];
+    for i in 0..10 {
+        degrees.push((i * 3 + t * 5
+            + i * t) % 10);
+    }
+    degrees
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut degrees: Vec[i64] = [];
+    for _i in 0..n {
+        degrees.push(
+            next_random(mut seed) % (n + 1));
+    }
+    degrees
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [3, 3, 3, 3],
+        [1, 1, 1],
+        [2, 2, 2],
+        [0],
+        [1],
+        [0, 0],
+        [1, 1],
+        [2, 1, 1],
+        [3, 2, 2, 1],
+        [3, 3, 3, 1],
+        [4, 1, 1, 1, 1],
+        [4, 4, 1, 1],
+        [2, 2, 1, 1],
+        [3, 1, 1, 1],
+        [5, 5, 5, 5, 5, 5],
+        [2, 2, 2, 2, 2, 2],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1, 0],
+        [3, 3, 2, 2],
+        [6, 1, 1, 1, 1, 1, 1],
+        [0, 1, 1],
+        [2, 0, 0],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = simple_graph_exists_brute(cases[i]);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big,
+            simple_graph_exists_brute(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3656;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        check = fold(check,
+            simple_graph_exists_brute(random_case(mut seed)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
