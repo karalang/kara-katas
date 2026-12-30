@@ -1,0 +1,754 @@
+// LeetCode #3690: Split and Merge Array
+// Transformation -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer is the minimum
+// number of cut-and-reinsert operations
+// turning nums1 into nums2. The oracle
+// shares no search mechanism with any arm:
+// no BFS queue as in the star arm, no
+// bidirectional frontiers as in the Solution
+// arm, and no level enumeration as in the
+// brute arm. It is IDA*, depth-first search
+// with an admissible heuristic and iterative
+// deepening on f = g + h. The heuristic
+// counts good adjacencies: positions i
+// where (cur[i], cur[i + 1]) occurs as a
+// consecutive pair in the target. The target
+// has n - 1 of them, and one operation can
+// create at most three new adjacencies --
+// the join where the block was cut out and
+// the two joins where it lands -- while
+// every other adjacency is preserved, so
+// the good count rises by at most three per
+// operation and h = ceil((n - 1 - good) / 3)
+// never overestimates the remaining
+// operations, duplicates included. The
+// search deepens the f bound until the
+// target is reached, never revisiting a
+// state on the current path, and tries
+// neighbors in increasing h. It does share
+// the star arm's leftward-move neighbor
+// generation; the brute arm, which
+// enumerates every insertion position, is
+// what validates that shortcut, since all
+// three arms must agree with the oracle.
+// Cases are 1000 random cases from the LCG
+// (seed 3690, the same generation as the
+// harness), the 200 deterministic big cases,
+// the structured harness cases, degenerate
+// and out-of-constraint inputs, and every
+// permutation of length 2..5 against its
+// sorted array. The checksum folds each
+// oracle answer as in the harness.
+//
+
+fn split_merge(nums1: ref Vec[i64],
+        nums2: ref Vec[i64]) -> i64 {
+    if nums1 == nums2 {
+        return 0;
+    }
+    let n = nums1.len();
+    let mut visited: Set[Vec[i64]] = Set.new();
+    visited.insert(nums1.clone());
+    let mut queue: VecDeque[(Vec[i64], i64)] =
+        VecDeque.new();
+    queue.push_back((nums1.clone(), 0));
+    while let Some((cur, d)) = queue.pop_front() {
+        for l in 0..n {
+            for r in l..n {
+                for p in 0..l {
+                    let mut next: Vec[i64] = [];
+                    next.extend(cur[0..p]);
+                    next.extend(cur[l..r + 1]);
+                    next.extend(cur[p..l]);
+                    next.extend(cur[r + 1..n]);
+                    if next == *nums2 {
+                        return d + 1;
+                    }
+                    if not visited.contains(next) {
+                        visited.insert(next.clone());
+                        queue.push_back((next, d + 1));
+                    }
+                }
+            }
+        }
+    }
+    -1
+}
+
+fn expand_level(frontier: ref Vec[Vec[i64]],
+        own: mut ref Map[Vec[i64], i64],
+        other: ref Map[Vec[i64], i64],
+        depth: i64) -> (Vec[Vec[i64]], i64) {
+    let mut next_frontier: Vec[Vec[i64]] = [];
+    for cur in frontier.iter() {
+        let n = cur.len();
+        for l in 0..n {
+            for r in l..n {
+                let mut rest = cur.clone();
+                let block: Vec[i64] =
+                    rest.drain(l..r + 1).collect();
+                for p in 0..rest.len() + 1 {
+                    if p == l {
+                        continue;
+                    }
+                    let mut next = rest.clone();
+                    next.splice(p, block.clone());
+                    if other.contains_key(next) {
+                        let meet = depth
+                            + other.get(next)
+                                .unwrap_or(0);
+                        return (next_frontier, meet);
+                    }
+                    if not own.contains_key(next) {
+                        own.insert(next.clone(),
+                            depth);
+                        next_frontier.push(next);
+                    }
+                }
+            }
+        }
+    }
+    (next_frontier, -1)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn split_merge(nums1: ref Vec[i64],
+            nums2: ref Vec[i64]) -> i64 {
+        if nums1 == nums2 {
+            return 0;
+        }
+        let mut dist_f: Map[Vec[i64], i64] =
+            Map.new();
+        dist_f.insert(nums1.clone(), 0);
+        let mut dist_b: Map[Vec[i64], i64] =
+            Map.new();
+        dist_b.insert(nums2.clone(), 0);
+        let mut front_f: Vec[Vec[i64]] =
+            [nums1.clone()];
+        let mut front_b: Vec[Vec[i64]] =
+            [nums2.clone()];
+        let mut depth_f: i64 = 0;
+        let mut depth_b: i64 = 0;
+        while not front_f.is_empty()
+                and not front_b.is_empty() {
+            depth_f += 1;
+            let step_f = expand_level(front_f,
+                mut dist_f, dist_b, depth_f);
+            if step_f.1 >= 0 {
+                return step_f.1;
+            }
+            front_f = step_f.0;
+            if front_f.is_empty() {
+                break;
+            }
+            depth_b += 1;
+            let step_b = expand_level(front_b,
+                mut dist_b, dist_f, depth_b);
+            if step_b.1 >= 0 {
+                return step_b.1;
+            }
+            front_b = step_b.0;
+        }
+        -1
+    }
+}
+
+fn split_merge_brute(nums1: ref Vec[i64],
+        nums2: ref Vec[i64]) -> i64 {
+    if nums1 == nums2 {
+        return 0;
+    }
+    let n = nums1.len();
+    let mut visited: Set[Vec[i64]] = Set.new();
+    visited.insert(nums1.clone());
+    let mut frontier: Vec[Vec[i64]] =
+        [nums1.clone()];
+    let mut depth: i64 = 0;
+    while not frontier.is_empty() {
+        depth += 1;
+        let mut next_frontier: Vec[Vec[i64]] = [];
+        for cur in frontier.iter() {
+            for l in 0..n {
+                for r in l..n {
+                    let mut block: Vec[i64] = [];
+                    let mut rest: Vec[i64] = [];
+                    for i in 0..n {
+                        if i >= l and i <= r {
+                            block.push(cur[i]);
+                        } else {
+                            rest.push(cur[i]);
+                        }
+                    }
+                    for p in 0..rest.len() + 1 {
+                        if p == l {
+                            continue;
+                        }
+                        let mut next: Vec[i64] = [];
+                        for i in 0..p {
+                            next.push(rest[i]);
+                        }
+                        for i in 0..block.len() {
+                            next.push(block[i]);
+                        }
+                        for i in p..rest.len() {
+                            next.push(rest[i]);
+                        }
+                        if next == *nums2 {
+                            return depth;
+                        }
+                        if not visited.contains(next) {
+                            visited.insert(
+                                next.clone());
+                            next_frontier.push(next);
+                        }
+                    }
+                }
+            }
+        }
+        frontier = next_frontier;
+    }
+    -1
+}
+
+fn target_pairs(nums: ref Vec[i64])
+        -> Vec[(i64, i64)] {
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..nums.len() - 1 {
+        pairs.push((nums[i], nums[i + 1]));
+    }
+    pairs
+}
+
+fn heuristic(cur: ref Vec[i64],
+        pairs: ref Vec[(i64, i64)]) -> i64 {
+    if cur.len() <= 1 {
+        return 0;
+    }
+    let mut good: i64 = 0;
+    for i in 0..cur.len() - 1 {
+        if pairs.contains((cur[i], cur[i + 1])) {
+            good += 1;
+        }
+    }
+    let missing = cur.len() - 1 - good;
+    if missing <= 0 {
+        return 0;
+    }
+    (missing + 2) / 3
+}
+
+fn oracle_dfs(cur: ref Vec[i64],
+        target: ref Vec[i64],
+        pairs: ref Vec[(i64, i64)],
+        g: i64, bound: i64,
+        path: mut ref Vec[Vec[i64]]) -> i64 {
+    let f = g + heuristic(cur, pairs);
+    if f > bound {
+        return f;
+    }
+    if cur == target {
+        return -g - 1;
+    }
+    let n = cur.len();
+    let mut scored: Vec[(i64, Vec[i64])] = [];
+    for l in 0..n {
+        for r in l..n {
+            for p in 0..l {
+                let mut next: Vec[i64] = [];
+                next.extend(cur[0..p]);
+                next.extend(cur[l..r + 1]);
+                next.extend(cur[p..l]);
+                next.extend(cur[r + 1..n]);
+                scored.push(
+                    (heuristic(next, pairs), next));
+            }
+        }
+    }
+    scored.sort_by(|a, b| a.0.cmp(b.0));
+    let mut next_bound: i64 = 1000000;
+    for entry in scored.iter() {
+        let next = entry.1.clone();
+        if path.contains(next) {
+            continue;
+        }
+        path.push(next.clone());
+        let t = oracle_dfs(next, target, pairs,
+            g + 1, bound, mut path);
+        path.pop();
+        if t < 0 {
+            return t;
+        }
+        if t < next_bound {
+            next_bound = t;
+        }
+    }
+    next_bound
+}
+
+fn oracle(nums1: ref Vec[i64],
+        nums2: ref Vec[i64]) -> i64 {
+    let mut sorted1 = nums1.clone();
+    sorted1.sort();
+    let mut sorted2 = nums2.clone();
+    sorted2.sort();
+    if sorted1 != sorted2 {
+        return -1;
+    }
+    if nums1 == nums2 {
+        return 0;
+    }
+    let pairs = target_pairs(nums2);
+    let mut bound = heuristic(nums1, pairs);
+    while true {
+        let mut path: Vec[Vec[i64]] =
+            [nums1.clone()];
+        let t = oracle_dfs(nums1, nums2, pairs,
+            0, bound, mut path);
+        if t < 0 {
+            return -t - 1;
+        }
+        bound = t;
+    }
+    -1
+}
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(nums: ref Vec[i64],
+        seed: mut ref i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    let mut i = out.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        out.swap(i, j);
+        i -= 1;
+    }
+    out
+}
+
+fn big_case(t: i64) -> (Vec[i64], Vec[i64]) {
+    let mut seed = 3690 + t * 7919;
+    let mut base: Vec[i64] = [];
+    for i in 0..6 {
+        base.push(i * 40000 - 100000);
+    }
+    let a = shuffled(base, mut seed);
+    let b = shuffled(base, mut seed);
+    (a, b)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 2 + next_random(mut seed) % 5;
+    let mode = next_random(mut seed) % 3;
+    let mut base: Vec[i64] = [];
+    if mode != 2 {
+        for i in 0..n {
+            base.push(i * 40000 - 100000);
+        }
+    } else {
+        for _i in 0..n {
+            base.push(next_random(mut seed)
+                % 7 - 3);
+        }
+    }
+    let a = shuffled(base, mut seed);
+    let b = shuffled(base, mut seed);
+    (a, b)
+}
+
+fn reversed_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn negated_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(-*x);
+    }
+    out
+}
+
+fn sorted_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.sort();
+    out
+}
+
+fn one_move(nums1: ref Vec[i64],
+        nums2: ref Vec[i64]) -> bool {
+    let n = nums1.len();
+    for l in 0..n {
+        for r in l..n {
+            let mut rest: Vec[i64] = [];
+            rest.extend(nums1[0..l]);
+            rest.extend(nums1[r + 1..n]);
+            for p in 0..rest.len() + 1 {
+                if p == l {
+                    continue;
+                }
+                let mut next: Vec[i64] = [];
+                next.extend(rest[0..p]);
+                next.extend(nums1[l..r + 1]);
+                next.extend(rest[p..rest.len()]);
+                if next == *nums2
+                        and next != *nums1 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn valid_case(nums1: ref Vec[i64],
+        nums2: ref Vec[i64]) -> bool {
+    if nums1.len() != nums2.len()
+            or nums1.len() < 2
+            or nums1.len() > 6 {
+        return false;
+    }
+    for x in nums1.iter() {
+        if *x < -100000 or *x > 100000 {
+            return false;
+        }
+    }
+    for x in nums2.iter() {
+        if *x < -100000 or *x > 100000 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums1: ref Vec[i64],
+        nums2: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums1, nums2);
+    expect(split_merge(nums1, nums2) == want,
+        mut checks, mut failures);
+    expect(Solution.split_merge(nums1, nums2)
+        == want, mut checks, mut failures);
+    expect(split_merge_brute(nums1, nums2)
+        == want, mut checks, mut failures);
+}
+
+fn check_perms(prefix: ref Vec[i64],
+        rest: ref Vec[i64],
+        target: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64,
+        count: mut ref i64) {
+    if rest.is_empty() {
+        *count += 1;
+        check_case(prefix, target,
+            mut checks, mut failures);
+        return;
+    }
+    for i in 0..rest.len() {
+        let mut next_prefix = prefix.clone();
+        next_prefix.push(rest[i]);
+        let mut next_rest: Vec[i64] = [];
+        next_rest.extend(rest[0..i]);
+        next_rest.extend(rest[i + 1..rest.len()]);
+        check_perms(next_prefix, next_rest,
+            target, mut checks, mut failures,
+            mut count);
+    }
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples and the n = 6
+    // reversal, star arm.
+    expect(split_merge([3, 1, 2], [1, 2, 3])
+        == 1, mut checks, mut failures);
+    expect(split_merge([1, 1, 2, 3, 4, 5],
+        [5, 4, 3, 2, 1, 1]) == 3,
+        mut checks, mut failures);
+    expect(split_merge([6, 5, 4, 3, 2, 1],
+        [1, 2, 3, 4, 5, 6]) == 4,
+        mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[i64], Vec[i64])] = [
+        ([3, 1, 2], [1, 2, 3]),
+        ([1, 1, 2, 3, 4, 5],
+            [5, 4, 3, 2, 1, 1]),
+        ([1, 2, 3], [1, 2, 3]),
+        ([2, 1], [1, 2]),
+        ([5, 5], [5, 5]),
+        ([3, 2, 1], [1, 2, 3]),
+        ([4, 3, 2, 1], [1, 2, 3, 4]),
+        ([5, 4, 3, 2, 1], [1, 2, 3, 4, 5]),
+        ([6, 5, 4, 3, 2, 1],
+            [1, 2, 3, 4, 5, 6]),
+        ([2, 3, 4, 5, 6, 1],
+            [1, 2, 3, 4, 5, 6]),
+        ([1, 3, 2], [1, 2, 3]),
+        ([1, 2, 1], [1, 1, 2]),
+        ([-100000, 0, 100000],
+            [100000, 0, -100000]),
+        ([7, 7, 7, 7], [7, 7, 7, 7]),
+        ([2, 1, 4, 3], [1, 2, 3, 4]),
+        ([1, 4, 2, 5, 3, 6],
+            [1, 2, 3, 4, 5, 6]),
+        ([6, 1, 5, 2, 4, 3],
+            [1, 2, 3, 4, 5, 6]),
+        ([42], [42]),
+        ([], []),
+        ([1, 1, 1, 2], [2, 1, 1, 1]),
+        ([2, 3, 1], [1, 2, 3]),
+        ([1, 2, 4, 3, 6, 5],
+            [1, 2, 3, 4, 5, 6]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P20: degenerate and out-of-
+    // constraint inputs, all arms against
+    // the oracle: the empty pair, a
+    // singleton, non-permutations and a
+    // length mismatch answering -1, an
+    // n = 7 rotation past the ceiling, the
+    // +-100000 swap, all zeros, a hardest
+    // n = 6 permutation, and duplicates.
+    check_case([], [], mut checks,
+        mut failures);
+    check_case([42], [42], mut checks,
+        mut failures);
+    check_case([1, 2], [1, 3], mut checks,
+        mut failures);
+    check_case([1, 2], [1], mut checks,
+        mut failures);
+    check_case([1], [2], mut checks,
+        mut failures);
+    check_case([2, 3, 4, 5, 6, 7, 1],
+        [1, 2, 3, 4, 5, 6, 7],
+        mut checks, mut failures);
+    check_case([100000, -100000],
+        [-100000, 100000],
+        mut checks, mut failures);
+    check_case([0, 0, 0], [0, 0, 0],
+        mut checks, mut failures);
+    check_case([6, 4, 3, 2, 1, 5],
+        [1, 2, 3, 4, 5, 6],
+        mut checks, mut failures);
+    check_case([1, 1, 2], [2, 1, 1],
+        mut checks, mut failures);
+    check_case([-5, -5, 5], [5, -5, -5],
+        mut checks, mut failures);
+    // P24: every permutation of length
+    // 2..5 against its sorted array, all
+    // arms against the oracle.
+    let mut perm_cases: i64 = 0;
+    for n in 2..6 {
+        let mut base: Vec[i64] = [];
+        for i in 1..n + 1 {
+            base.push(i);
+        }
+        check_perms([], base, base,
+            mut checks, mut failures,
+            mut perm_cases);
+    }
+    expect(perm_cases == 152,
+        mut checks, mut failures);
+    // P21: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        check_case(c.0, c.1,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(c.0, c.1));
+    }
+    expect(big_check == 894593203,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3690;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut one_cases: i64 = 0;
+    let mut four_cases: i64 = 0;
+    let mut n6_cases: i64 = 0;
+    let mut dup_cases: i64 = 0;
+    let mut equal_cases: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let a = c.0;
+        let b = c.1;
+        let want = oracle(a, b);
+        let star = split_merge(a, b);
+        let sol = Solution.split_merge(a, b);
+        let brute = split_merge_brute(a, b);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+        if star == 0 {
+            zero_cases += 1;
+        }
+        if star == 1 {
+            one_cases += 1;
+        }
+        if star == 4 {
+            four_cases += 1;
+        }
+        if a.len() == 6 {
+            n6_cases += 1;
+        }
+        let mut has_dup = false;
+        for i in 0..a.len() {
+            for j in 0..a.len() {
+                if i != j and a[i] == a[j] {
+                    has_dup = true;
+                }
+            }
+        }
+        if has_dup {
+            dup_cases += 1;
+        }
+        if a == b {
+            equal_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(sol == want,
+            mut checks, mut failures);
+        expect(brute == want,
+            mut checks, mut failures);
+        expect(star == sol and star == brute,
+            mut checks, mut failures);
+        // P6: at n <= 6 the answer is
+        // between 0 and 4.
+        expect(star >= 0 and star <= 4,
+            mut checks, mut failures);
+        // P7: moving one element at a time
+        // to its place needs at most n - 1
+        // operations.
+        expect(star <= a.len() - 1,
+            mut checks, mut failures);
+        // P8: the answer is 0 exactly when
+        // the arrays are already equal.
+        expect((star == 0 and a == b)
+            or (star != 0 and a != b),
+            mut checks, mut failures);
+        // P9: the answer is 1 exactly when
+        // one literal operation, in either
+        // direction, reaches the target.
+        expect((star == 1 and one_move(a, b))
+            or (star != 1
+                and not one_move(a, b)),
+            mut checks, mut failures);
+        // P10: the adjacency heuristic is a
+        // lower bound on the answer.
+        expect(heuristic(a, target_pairs(b))
+            <= star, mut checks,
+            mut failures);
+        // P11: the operation is reversible,
+        // so the distance is symmetric.
+        expect(Solution.split_merge(b, a)
+            == star, mut checks,
+            mut failures);
+        // P12: negating every value in both
+        // arrays changes nothing.
+        expect(Solution.split_merge(
+            negated_case(a), negated_case(b))
+            == star, mut checks,
+            mut failures);
+        // P13: reversing both arrays
+        // changes nothing -- a cut block
+        // reversed is still a cut block.
+        expect(Solution.split_merge(
+            reversed_case(a), reversed_case(b))
+            == star, mut checks,
+            mut failures);
+        // P14: the generated case is in the
+        // valid domain.
+        expect(valid_case(a, b),
+            mut checks, mut failures);
+        // P15: nums2 is a permutation of
+        // nums1.
+        expect(sorted_case(a) == sorted_case(b),
+            mut checks, mut failures);
+        // P16: the Solution arm is
+        // deterministic.
+        expect(Solution.split_merge(a, b) == sol,
+            mut checks, mut failures);
+        // P17: each array reaches itself
+        // in 0 operations.
+        expect(split_merge(a, a) == 0,
+            mut checks, mut failures);
+        expect(split_merge(b, b) == 0,
+            mut checks, mut failures);
+        // P18: the heuristic bound also
+        // holds from the target side.
+        expect(heuristic(b, target_pairs(a))
+            <= star, mut checks,
+            mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 962511583,
+        mut checks, mut failures);
+    // P23: zero, one and four-operation
+    // answers, n = 6, duplicate and
+    // already-equal inputs all actually
+    // occur among the random cases, in
+    // these counts.
+    expect(zero_cases == 159,
+        mut checks, mut failures);
+    expect(one_cases == 413,
+        mut checks, mut failures);
+    expect(four_cases == 7,
+        mut checks, mut failures);
+    expect(n6_cases == 195,
+        mut checks, mut failures);
+    expect(dup_cases == 197,
+        mut checks, mut failures);
+    expect(equal_cases == 159,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,730 @@
+// LeetCode #3692: Majority Frequency
+// Characters -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer is the characters
+// of the majority frequency group of s --
+// the group of distinct characters sharing
+// one exact frequency k with the most
+// distinct characters, ties broken toward
+// the larger k -- in sorted order. The
+// oracle shares no mechanism with any arm:
+// it lists the distinct characters in order
+// of first appearance, recounts each one in
+// s from scratch, then enumerates every
+// candidate frequency k from 1 to the length
+// and builds that group literally from the
+// recounts, keeping the group that is
+// largest, ties toward the larger k -- so no
+// counting table as in the star arm, no hash
+// maps as in the Solution arm, and no
+// sorting or run-length encoding as in the
+// brute arm. Cases are 1000
+// random cases from the LCG (seed 3692, the
+// same generation as the harness), the 200
+// big cases, the structured harness cases,
+// and degenerate and out-of-constraint
+// inputs. The checksum folds each oracle
+// answer as in the harness.
+//
+fn bump_other(
+        other: mut ref Vec[(char, i64)],
+        c: char) {
+    for i in 0..other.len() {
+        if other[i].0 == c {
+            other[i] = (c, other[i].1 + 1);
+            return;
+        }
+    }
+    other.push((c, 1));
+}
+
+fn majority_freq(s: ref String) -> String {
+    let n = s.chars().count();
+    if n == 0 {
+        return "";
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    let mut other: Vec[(char, i64)] = [];
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        if idx >= 0 and idx < 26 {
+            counts[idx] += 1;
+        } else {
+            bump_other(mut other, c);
+        }
+    }
+    let mut groups: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for i in 0..26 {
+        if counts[i] > 0 {
+            groups[counts[i]] += 1;
+        }
+    }
+    for i in 0..other.len() {
+        groups[other[i].1] += 1;
+    }
+    let mut best_k: i64 = 0;
+    let mut best_size: i64 = 0;
+    for k in 1..groups.len() {
+        if groups[k] > best_size
+                or (groups[k] == best_size
+                    and groups[k] > 0) {
+            best_size = groups[k];
+            best_k = k;
+        }
+    }
+    let mut picked: Vec[char] = [];
+    for i in 0..26 {
+        if counts[i] == best_k {
+            picked.push(
+                (b'a' + i as u8) as char);
+        }
+    }
+    for i in 0..other.len() {
+        if other[i].1 == best_k {
+            picked.push(other[i].0);
+        }
+    }
+    picked.sort();
+    picked.iter().map(|c| *c).collect()
+}
+
+struct Solution {}
+
+impl Solution {
+    fn majority_freq(s: ref String)
+            -> String {
+        let mut counts: Map[char, i64] =
+            Map.new();
+        for c in s.chars() {
+            *counts.entry(c).or_insert(0) += 1;
+        }
+        let mut groups: Map[i64, i64] =
+            Map.new();
+        for (_c, n) in counts.iter() {
+            *groups.entry(*n).or_insert(0)
+                += 1;
+        }
+        let mut best_k: i64 = 0;
+        let mut best_size: i64 = 0;
+        for (k, size) in groups.iter() {
+            if *size > best_size
+                    or (*size == best_size
+                        and *k > best_k) {
+                best_size = *size;
+                best_k = *k;
+            }
+        }
+        let mut picked: Vec[char] = [];
+        for (c, n) in counts.iter() {
+            if *n == best_k {
+                picked.push(*c);
+            }
+        }
+        picked.sort();
+        picked.iter().map(|c| *c).collect()
+    }
+}
+
+fn majority_freq_brute(s: ref String)
+        -> String {
+    let sorted = s.sorted();
+    let mut pairs: Vec[(char, i64)] = [];
+    for c in sorted.chars() {
+        if pairs.len() > 0
+                and pairs[pairs.len() - 1].0
+                    == c {
+            let last = pairs.len() - 1;
+            pairs[last] =
+                (c, pairs[last].1 + 1);
+        } else {
+            pairs.push((c, 1));
+        }
+    }
+    let mut best_k: i64 = 0;
+    let mut best_size: i64 = 0;
+    for i in 0..pairs.len() {
+        let mut size: i64 = 0;
+        for j in 0..pairs.len() {
+            if pairs[j].1 == pairs[i].1 {
+                size += 1;
+            }
+        }
+        if size > best_size
+                or (size == best_size
+                    and pairs[i].1 > best_k) {
+            best_size = size;
+            best_k = pairs[i].1;
+        }
+    }
+    let mut out = String.new();
+    for i in 0..pairs.len() {
+        if pairs[i].1 == best_k {
+            out.push(pairs[i].0);
+        }
+    }
+    out
+}
+
+fn count_in(s: ref String, c: char) -> i64 {
+    let mut copies: i64 = 0;
+    for d in s.chars() {
+        if d == c {
+            copies += 1;
+        }
+    }
+    copies
+}
+
+fn freq_pairs(s: ref String)
+        -> Vec[(char, i64)] {
+    let mut pairs: Vec[(char, i64)] = [];
+    for c in s.chars() {
+        let mut seen = false;
+        for i in 0..pairs.len() {
+            if pairs[i].0 == c {
+                seen = true;
+            }
+        }
+        if not seen {
+            pairs.push((c, count_in(s, c)));
+        }
+    }
+    pairs
+}
+
+fn oracle(s: ref String) -> String {
+    let pairs = freq_pairs(s);
+    let mut best: Vec[char] = [];
+    let mut best_k: i64 = 0;
+    for k in 1..s.chars().count() + 1 {
+        let mut group: Vec[char] = [];
+        for i in 0..pairs.len() {
+            if pairs[i].1 == k {
+                group.push(pairs[i].0);
+            }
+        }
+        if group.len() > best.len()
+                or (group.len() == best.len()
+                    and k > best_k
+                    and group.len() > 0) {
+            best = group;
+            best_k = k;
+        }
+    }
+    best.sort();
+    best.iter().map(|c| *c).collect()
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_result(check0: i64,
+        ans: ref String) -> i64 {
+    let mut check = fold(check0,
+        ans.chars().count());
+    for c in ans.chars() {
+        check = fold(check, c as i64);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64) -> String {
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e', 'f', 'g', 'h', 'i',
+        'j', 'k', 'l', 'm', 'n', 'o', 'p',
+        'q', 'r', 's', 't', 'u', 'v', 'w',
+        'x', 'y', 'z'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..100 {
+        cs.push(alphabet[
+            next_random(mut seed) % 26]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 20;
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(alphabet[
+            next_random(mut seed) % 5]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn contains_char(s: ref String,
+        c: char) -> bool {
+    for d in s.chars() {
+        if d == c {
+            return true;
+        }
+    }
+    false
+}
+
+fn distinct_chars(s: ref String)
+        -> Vec[char] {
+    let mut out: Vec[char] = [];
+    for c in s.chars() {
+        let mut seen = false;
+        for i in 0..out.len() {
+            if out[i] == c {
+                seen = true;
+            }
+        }
+        if not seen {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn group_size(pairs: ref Vec[(char, i64)],
+        k: i64) -> i64 {
+    let mut size: i64 = 0;
+    for i in 0..pairs.len() {
+        if pairs[i].1 == k {
+            size += 1;
+        }
+    }
+    size
+}
+
+fn common_freq(s: ref String,
+        ans: ref String) -> i64 {
+    for c in ans.chars() {
+        return count_in(s, c);
+    }
+    0
+}
+
+fn sorted_strict(ans: ref String) -> bool {
+    let mut prev: i64 = -1;
+    for c in ans.chars() {
+        if c as i64 <= prev {
+            return false;
+        }
+        prev = c as i64;
+    }
+    true
+}
+
+fn reversed_string(s: ref String) -> String {
+    let cs: Vec[char] = s.chars().collect();
+    let mut out = String.new();
+    let mut i = cs.len() - 1;
+    while i >= 0 {
+        out.push(cs[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn doubled_string(s: ref String) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        out.push(c);
+    }
+    for c in s.chars() {
+        out.push(c);
+    }
+    out
+}
+
+fn shifted(s: ref String, by: i64) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        out.push(
+            ((c as i64 + by) as u8) as char);
+    }
+    out
+}
+
+fn keep_only(s: ref String,
+        keep: ref String) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        if contains_char(keep, c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn repeat_string(c: char, n: i64) -> String {
+    let mut out = String.new();
+    for _i in 0..n {
+        out.push(c);
+    }
+    out
+}
+
+fn valid_case(s: ref String) -> bool {
+    let n = s.chars().count();
+    if n < 1 or n > 20 {
+        return false;
+    }
+    for c in s.chars() {
+        if c < 'a' or c > 'e' {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s);
+    expect(majority_freq(s) == want,
+        mut checks, mut failures);
+    expect(Solution.majority_freq(s) == want,
+        mut checks, mut failures);
+    expect(majority_freq_brute(s) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(majority_freq("aaabbbccdddde")
+            == "ab",
+        mut checks, mut failures);
+    expect(majority_freq("abcd") == "abcd",
+        mut checks, mut failures);
+    expect(majority_freq("pfpfgi") == "fp",
+        mut checks, mut failures);
+    // P21: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[String] = [
+        "aaabbbccdddde",
+        "abcd",
+        "pfpfgi",
+        "",
+        "a",
+        "z",
+        "aa",
+        "zyx",
+        "aabb",
+        "aab",
+        "abb",
+        "abcab",
+        "aaabbbcc",
+        "aabbccdd",
+        "abcdabcd",
+        "abcdefghijklmnopqrstuvwxyz",
+        "zzzyyyxxw",
+        "mississippi",
+        "banana",
+        "bookkeeper",
+        "aabbbcccc",
+        "aaabbc",
+        "zyzzy",
+        "aaaaaaaaaa",
+        "abcdeabcdeabc",
+        "aabbccddee",
+        "abccdd",
+        "abbbcc",
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P22: degenerate and out-of-
+    // constraint inputs, all arms
+    // against the oracle. The empty
+    // string and lengths past the 100
+    // ceiling are outside the
+    // constraints; the arms still
+    // answer them.
+    check_case("", mut checks,
+        mut failures);
+    check_case("a", mut checks,
+        mut failures);
+    check_case("z", mut checks,
+        mut failures);
+    check_case("abcdefghijklmnopqrstuvwxyz",
+        mut checks, mut failures);
+    check_case("zyxwvutsrqponmlkjihgfedcba",
+        mut checks, mut failures);
+    let ceiling = repeat_string('a', 100);
+    check_case(ceiling, mut checks,
+        mut failures);
+    let past = repeat_string('a', 150);
+    check_case(past, mut checks,
+        mut failures);
+    let mut long_ab = String.new();
+    for _i in 0..75 {
+        long_ab.push('a');
+        long_ab.push('b');
+    }
+    check_case(long_ab, mut checks,
+        mut failures);
+    let mut mixed = repeat_string('a', 60);
+    for _i in 0..40 {
+        mixed.push('b');
+        mixed.push('c');
+    }
+    check_case(mixed, mut checks,
+        mut failures);
+    // P23: the 200 big cases, all arms
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut seed = 3692;
+    let mut big_check: i64 = 0;
+    for _t in 0..200 {
+        let s = big_case(mut seed);
+        check_case(s, mut checks,
+            mut failures);
+        big_check = fold_result(big_check,
+            oracle(s));
+    }
+    expect(big_check == 342717096,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed2 = 3692;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut tie_cases: i64 = 0;
+    let mut k1_cases: i64 = 0;
+    let mut k_gt1_cases: i64 = 0;
+    let mut single_ans_cases: i64 = 0;
+    let mut all_distinct_cases: i64 = 0;
+    let mut one_distinct_cases: i64 = 0;
+    let mut multi_group_cases: i64 = 0;
+    let mut singleton_cases: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed2);
+        let n = s.chars().count();
+        let pairs = freq_pairs(s);
+        let distinct = distinct_chars(s);
+        let want = oracle(s);
+        let star = majority_freq(s);
+        let ans_len = star.chars().count();
+        let best_k = common_freq(s, star);
+        check_oracle = fold_result(
+            check_oracle, want);
+        check_star = fold_result(
+            check_star, star);
+        let mut groups_present: i64 = 0;
+        let mut tied_groups: i64 = 0;
+        for k in 1..n + 1 {
+            let size = group_size(pairs, k);
+            if size > 0 {
+                groups_present += 1;
+            }
+            if size == ans_len {
+                tied_groups += 1;
+            }
+        }
+        if tied_groups > 1 {
+            tie_cases += 1;
+        }
+        if best_k == 1 {
+            k1_cases += 1;
+        }
+        if best_k > 1 {
+            k_gt1_cases += 1;
+        }
+        if ans_len == 1 {
+            single_ans_cases += 1;
+        }
+        if distinct.len() == n {
+            all_distinct_cases += 1;
+        }
+        if distinct.len() == 1 {
+            one_distinct_cases += 1;
+        }
+        if groups_present > 1 {
+            multi_group_cases += 1;
+        }
+        if n == 1 {
+            singleton_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.majority_freq(s)
+            == want, mut checks,
+            mut failures);
+        expect(majority_freq_brute(s)
+            == want, mut checks,
+            mut failures);
+        expect(star
+                == Solution.majority_freq(s)
+            and star
+                == majority_freq_brute(s),
+            mut checks, mut failures);
+        // P6: the answer is sorted, with
+        // no character repeated.
+        expect(sorted_strict(star),
+            mut checks, mut failures);
+        // P7: every answer character
+        // occurs in s, all of them the
+        // same number of times.
+        let mut common = best_k > 0;
+        for c in star.chars() {
+            if count_in(s, c) != best_k {
+                common = false;
+            }
+        }
+        expect(common, mut checks,
+            mut failures);
+        // P8: no distinct character
+        // outside the answer shares that
+        // frequency -- the group is
+        // complete.
+        let mut complete = true;
+        for i in 0..distinct.len() {
+            if not contains_char(star,
+                    distinct[i])
+                    and count_in(s,
+                        distinct[i])
+                        == best_k {
+                complete = false;
+            }
+        }
+        expect(complete, mut checks,
+            mut failures);
+        // P9: no frequency group beats
+        // the answer: none is larger, and
+        // none of the same size has a
+        // larger k.
+        let mut maximal = true;
+        for k in 1..n + 1 {
+            let size = group_size(pairs, k);
+            if size > ans_len
+                    or (size == ans_len
+                        and k > best_k) {
+                maximal = false;
+            }
+        }
+        expect(maximal, mut checks,
+            mut failures);
+        // P10: the answer is nonempty and
+        // no longer than the distinct
+        // count or the alphabet.
+        expect(ans_len >= 1
+                and ans_len <= distinct.len()
+                and ans_len <= 26,
+            mut checks, mut failures);
+        // P11: reversing the input
+        // changes nothing.
+        expect(majority_freq(
+                reversed_string(s)) == star,
+            mut checks, mut failures);
+        // P12: sorting the input changes
+        // nothing.
+        expect(majority_freq(s.sorted())
+                == star,
+            mut checks, mut failures);
+        // P13: duplicating the whole
+        // input doubles every frequency,
+        // so the groups are the same
+        // partition and the answer is
+        // unchanged.
+        expect(majority_freq(
+                doubled_string(s)) == star,
+            mut checks, mut failures);
+        // P14: shifting every letter
+        // a..e to f..j shifts the answer
+        // the same way.
+        expect(majority_freq(shifted(s, 5))
+                == shifted(star, 5),
+            mut checks, mut failures);
+        // P15: restricting s to the
+        // answer characters leaves one
+        // group -- the answer itself.
+        expect(majority_freq(
+                keep_only(s, star)) == star,
+            mut checks, mut failures);
+        // P16: the answer characters
+        // account for best_k * ans_len
+        // positions, never more than n.
+        expect(best_k * ans_len <= n,
+            mut checks, mut failures);
+        // P17: the frequency groups
+        // partition the distinct
+        // characters.
+        let mut partitioned: i64 = 0;
+        for k in 1..n + 1 {
+            partitioned += group_size(pairs, k);
+        }
+        expect(partitioned == distinct.len(),
+            mut checks, mut failures);
+        // P18: an all-distinct input
+        // answers its sorted self, and a
+        // one-distinct input answers that
+        // one character.
+        expect((distinct.len() != n
+                or star == s.sorted())
+            and (distinct.len() != 1
+                or ans_len == 1),
+            mut checks, mut failures);
+        // P19: the star arm is
+        // deterministic.
+        expect(majority_freq(s) == star,
+            mut checks, mut failures);
+        // P20: the generated case is in
+        // the valid domain.
+        expect(valid_case(s),
+            mut checks, mut failures);
+    }
+    // P24: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 725951624,
+        mut checks, mut failures);
+    // P25: tie, k = 1, k > 1,
+    // single-character-answer,
+    // all-distinct, one-distinct,
+    // multi-group and singleton inputs
+    // all actually occur among the
+    // random cases, in these counts.
+    expect(tie_cases == 282,
+        mut checks, mut failures);
+    expect(k1_cases == 304,
+        mut checks, mut failures);
+    expect(k_gt1_cases == 696,
+        mut checks, mut failures);
+    expect(single_ans_cases == 202,
+        mut checks, mut failures);
+    expect(all_distinct_cases == 127,
+        mut checks, mut failures);
+    expect(one_distinct_cases == 67,
+        mut checks, mut failures);
+    expect(multi_group_cases == 845,
+        mut checks, mut failures);
+    expect(singleton_cases == 52,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

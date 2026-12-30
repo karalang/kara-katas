@@ -1,0 +1,271 @@
+// LeetCode #3692: Majority Frequency
+// Characters -- the star arm. Given a string
+// s of lowercase English letters, group the
+// distinct characters by frequency: the
+// frequency group k is the set of characters
+// occurring exactly k times. Return the
+// characters of the majority frequency group
+// -- the group with the most distinct
+// characters, ties broken toward the larger
+// k -- in sorted order.
+//
+// Two tables settle it. The first counts
+// every letter into a fixed 26-slot table
+// indexed by c - 'a'; the second, indexed by
+// frequency k, counts how many distinct
+// characters land in each group. Scanning k
+// upward and updating on a strictly larger
+// group, or on an equal nonempty group,
+// leaves best_k at the majority group with
+// the tie already resolved toward larger k,
+// and one last scan of the alphabet collects
+// exactly the letters whose count is best_k,
+// sorted before joining. That is O(n) time
+// and O(n) space for the group table (O(1)
+// besides the output at the constraint
+// ceiling, since k never exceeds the length
+// and the alphabet is fixed); the input is
+// not mutated. Characters outside a..z, which
+// the constraints exclude, are counted in a
+// small overflow list of (char, count) pairs
+// searched linearly and folded into the same
+// group table, so the arm still answers the
+// literal question on any input; on lowercase
+// input the list stays empty. The empty
+// string, also outside the constraints,
+// answers "". Idiomatic probing:
+// Vec.filled(26, 0) and Vec.filled(n + 1, 0)
+// for the tables, indexing by c as i64 - 'a'
+// as i64 (char does not implement Sub, so the
+// casts are the spelling), (b'a' + i as u8)
+// as char to turn a slot back into a letter,
+// picked.sort() on a Vec[char], and
+// s.chars() iteration were probed with karac
+// check and runs and work as written. One
+// gap: there is no counter or group-by
+// helper -- s.counter() and
+// s.chars().group_by(|c| c) are both error
+// E0236, "no method 'counter' on type
+// 'String'" / "no method 'group_by' on type
+// 'StrChars'" -- so the frequency groups are
+// built by hand from the two tables
+// (classification: stdlib surface, worked
+// around with the tables; no other gaps).
+//
+fn bump_other(
+        other: mut ref Vec[(char, i64)],
+        c: char) {
+    for i in 0..other.len() {
+        if other[i].0 == c {
+            other[i] = (c, other[i].1 + 1);
+            return;
+        }
+    }
+    other.push((c, 1));
+}
+
+fn majority_freq(s: ref String) -> String {
+    let n = s.chars().count();
+    if n == 0 {
+        return "";
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    let mut other: Vec[(char, i64)] = [];
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        if idx >= 0 and idx < 26 {
+            counts[idx] += 1;
+        } else {
+            bump_other(mut other, c);
+        }
+    }
+    let mut groups: Vec[i64] =
+        Vec.filled(n + 1, 0);
+    for i in 0..26 {
+        if counts[i] > 0 {
+            groups[counts[i]] += 1;
+        }
+    }
+    for i in 0..other.len() {
+        groups[other[i].1] += 1;
+    }
+    let mut best_k: i64 = 0;
+    let mut best_size: i64 = 0;
+    for k in 1..groups.len() {
+        if groups[k] > best_size
+                or (groups[k] == best_size
+                    and groups[k] > 0) {
+            best_size = groups[k];
+            best_k = k;
+        }
+    }
+    let mut picked: Vec[char] = [];
+    for i in 0..26 {
+        if counts[i] == best_k {
+            picked.push(
+                (b'a' + i as u8) as char);
+        }
+    }
+    for i in 0..other.len() {
+        if other[i].1 == best_k {
+            picked.push(other[i].0);
+        }
+    }
+    picked.sort();
+    picked.iter().map(|c| *c).collect()
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in the
+// README: "aaabbbccdddde" answering "ab" (the
+// k = 3 group {a, b} has the most distinct
+// characters); "abcd" answering "abcd" (one
+// k = 1 group of four); and "pfpfgi" answering
+// "fp" (the k = 2 group {f, p} ties the k = 1
+// group {g, i} at two distinct characters and
+// wins on the larger k, printed sorted, not in
+// order of appearance). Then extras: the empty
+// string, outside the constraints but answered
+// anyway; lone "a" and "z"; "aa"; "zyx"
+// answering "xyz", sorted; "aabb" answering
+// "ab"; "aab" and "abb", where the doubled
+// letter's group ties the singleton group at
+// one distinct character and wins on larger k;
+// "abcab" answering "ab"; "aaabbbcc" answering
+// "ab"; four doubled letters answering "abcd";
+// "abcdabcd", each letter twice, answering
+// "abcd"; the whole alphabet answering itself;
+// "zzzyyyxxw" answering "yz"; "mississippi"
+// answering "is" (i and s four times each);
+// "banana" answering "a" (every group has one
+// distinct character, so the largest frequency
+// 3 wins); "bookkeeper" answering "bpr" (the
+// k = 1 group {b, p, r} beats the k = 2 group
+// {k, o}); "aabbbcccc" and "aaabbc", all groups
+// of size one, answering the most frequent
+// letter; "zyzzy" answering "z"; ten a's
+// answering "a"; "abcdeabcdeabc" answering
+// "abc"; five doubled letters answering
+// "abcde"; "abccdd", where the k = 2 group
+// {c, d} ties the k = 1 group {a, b} and wins
+// on larger k; and "abbbcc" answering "b".
+// Answers print as [result] (empty as []),
+// space-separated on the first line. Then a
+// big case: 200 strings of length 100, the
+// constraint ceiling, over a..z from the LCG
+// (seed 3692). And 1000 random cases from the
+// LCG (seed 3692, fresh): length uniform in
+// 1..20, letters uniform in a..e -- 282 cases
+// tie for the largest group size, 304 answer
+// from the k = 1 group and 696 from a group
+// with k > 1, 202 answers are a single
+// character, 127 cases are all-distinct, 67
+// have one distinct character, 845 have more
+// than one frequency group, and 52 are
+// singletons. Every checksum folds a result
+// as fold(check, result length) then
+// fold(check, char code) per character, where
+// fold(check, v) = (check * 131 + v) %
+// 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_result(check0: i64,
+        ans: ref String) -> i64 {
+    let mut check = fold(check0,
+        ans.chars().count());
+    for c in ans.chars() {
+        check = fold(check, c as i64);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64) -> String {
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e', 'f', 'g', 'h', 'i',
+        'j', 'k', 'l', 'm', 'n', 'o', 'p',
+        'q', 'r', 's', 't', 'u', 'v', 'w',
+        'x', 'y', 'z'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..100 {
+        cs.push(alphabet[
+            next_random(mut seed) % 26]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn random_case(seed: mut ref i64) -> String {
+    let n = 1 + next_random(mut seed) % 20;
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(alphabet[
+            next_random(mut seed) % 5]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "aaabbbccdddde",
+        "abcd",
+        "pfpfgi",
+        "",
+        "a",
+        "z",
+        "aa",
+        "zyx",
+        "aabb",
+        "aab",
+        "abb",
+        "abcab",
+        "aaabbbcc",
+        "aabbccdd",
+        "abcdabcd",
+        "abcdefghijklmnopqrstuvwxyz",
+        "zzzyyyxxw",
+        "mississippi",
+        "banana",
+        "bookkeeper",
+        "aabbbcccc",
+        "aaabbc",
+        "zyzzy",
+        "aaaaaaaaaa",
+        "abcdeabcdeabc",
+        "aabbccddee",
+        "abccdd",
+        "abbbcc",
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = majority_freq(cases[i]);
+        shown.push("[" + ans + "]");
+    }
+    println(shown.join(" "));
+    let mut seed = 3692;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let s = big_case(mut seed);
+        big = fold_result(big, majority_freq(s));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3692;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed2);
+        check = fold_result(check,
+            majority_freq(s));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,298 @@
+// LeetCode #3690: Split and Merge Array
+// Transformation -- the Solution template's
+// arm, by bidirectional BFS. Given nums1
+// and nums2 of length n, one operation cuts
+// out a subarray and reinserts it anywhere
+// in the remaining array, keeping its
+// internal order; return the minimum number
+// of operations turning nums1 into nums2.
+//
+// The operation is reversible -- cutting a
+// block and reinserting it can be undone by
+// cutting the same block where it landed and
+// reinserting it where it came from -- so
+// the state graph is undirected and the
+// search can run from both ends at once.
+// Two frontiers, one from nums1 and one
+// from nums2, expand one whole level at a
+// time in alternation, forward first; each
+// side remembers every state it has reached
+// and at what distance in a Map[Vec[i64],
+// i64]. When a freshly generated state is
+// already in the other side's map, the two
+// distances add to a complete route, and
+// because levels expand in alternation no
+// shorter route can still be undiscovered:
+// any route shorter than the meeting total
+// would have produced a meeting at an
+// earlier level. Neighbors here are the
+// literal operation, every cut l..r and
+// every insertion position p in the
+// remaining array except p == l, the no-op
+// that puts the block back where it was,
+// built by drain-ing the block out of a
+// clone and splice-ing it back in at p.
+// That generates each neighbor twice at
+// n = 6 (70 triples for 35 neighbors), which
+// the distance maps absorb; in exchange the
+// two balls only grow to about half the
+// answer's radius each, so at n = 6 at most
+// a few hundred states are touched where
+// one-sided BFS can touch all 720. Equal
+// arrays answer 0; non-permutations (outside
+// the constraints) empty a frontier and
+// answer -1. Idiomatic probing:
+// Map[Vec[i64], i64] with insert /
+// contains_key / get(..).unwrap_or(..),
+// rest.drain(l..r + 1).collect() into a
+// Vec[i64] block, next.splice(p, block) as
+// insert-many at p, and a helper taking
+// `mut ref Map[Vec[i64], i64]` for the
+// expanding side all checked and ran as
+// written. splice is insert-many only:
+// splice(1, 2) expects a Vec as its second
+// argument and splice(1, 2, [9]) is error
+// E0202, expects 2 arguments -- there is no
+// JavaScript-style delete-count form, so
+// cutting is drain's job (classification:
+// stdlib surface, worked around with drain
+// + splice; no other gaps).
+//
+
+fn expand_level(frontier: ref Vec[Vec[i64]],
+        own: mut ref Map[Vec[i64], i64],
+        other: ref Map[Vec[i64], i64],
+        depth: i64) -> (Vec[Vec[i64]], i64) {
+    let mut next_frontier: Vec[Vec[i64]] = [];
+    for cur in frontier.iter() {
+        let n = cur.len();
+        for l in 0..n {
+            for r in l..n {
+                let mut rest = cur.clone();
+                let block: Vec[i64] =
+                    rest.drain(l..r + 1).collect();
+                for p in 0..rest.len() + 1 {
+                    if p == l {
+                        continue;
+                    }
+                    let mut next = rest.clone();
+                    next.splice(p, block.clone());
+                    if other.contains_key(next) {
+                        let meet = depth
+                            + other.get(next)
+                                .unwrap_or(0);
+                        return (next_frontier, meet);
+                    }
+                    if not own.contains_key(next) {
+                        own.insert(next.clone(),
+                            depth);
+                        next_frontier.push(next);
+                    }
+                }
+            }
+        }
+    }
+    (next_frontier, -1)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn split_merge(nums1: ref Vec[i64],
+            nums2: ref Vec[i64]) -> i64 {
+        if nums1 == nums2 {
+            return 0;
+        }
+        let mut dist_f: Map[Vec[i64], i64] =
+            Map.new();
+        dist_f.insert(nums1.clone(), 0);
+        let mut dist_b: Map[Vec[i64], i64] =
+            Map.new();
+        dist_b.insert(nums2.clone(), 0);
+        let mut front_f: Vec[Vec[i64]] =
+            [nums1.clone()];
+        let mut front_b: Vec[Vec[i64]] =
+            [nums2.clone()];
+        let mut depth_f: i64 = 0;
+        let mut depth_b: i64 = 0;
+        while not front_f.is_empty()
+                and not front_b.is_empty() {
+            depth_f += 1;
+            let step_f = expand_level(front_f,
+                mut dist_f, dist_b, depth_f);
+            if step_f.1 >= 0 {
+                return step_f.1;
+            }
+            front_f = step_f.0;
+            if front_f.is_empty() {
+                break;
+            }
+            depth_b += 1;
+            let step_b = expand_level(front_b,
+                mut dist_b, dist_f, depth_b);
+            if step_b.1 >= 0 {
+                return step_b.1;
+            }
+            front_b = step_b.0;
+        }
+        -1
+    }
+}
+
+// ---- test harness ------------------------
+// The first two cases are the examples in
+// the README: [3, 1, 2] -> [1, 2, 3] in 1
+// (cut [3] and reinsert it at the end, or
+// cut [1, 2] and reinsert it at the front),
+// and [1, 1, 2, 3, 4, 5] -> [5, 4, 3, 2, 1,
+// 1] in 3. Then extras: already equal
+// [1, 2, 3] (0); the n = 2 swap [2, 1] ->
+// [1, 2] (1) and equal duplicates [5, 5]
+// (0); reversals of length 3, 4, 5 and 6
+// (2, 3, 3 and 4 -- 4 is the most any n = 6
+// case needs); the rotation [2, 3, 4, 5, 6,
+// 1] -> sorted (1); [1, 3, 2] -> sorted (1);
+// duplicates [1, 2, 1] -> [1, 1, 2] (1); the
+// extremes [-100000, 0, 100000] reversed
+// (2); all equal [7, 7, 7, 7] (0); two
+// swapped pairs [2, 1, 4, 3] -> sorted (2);
+// the interleavings [1, 4, 2, 5, 3, 6] (2)
+// and [6, 1, 5, 2, 4, 3] (3) -> sorted; a
+// singleton [42] and the empty pair, both
+// outside the constraints but answered
+// anyway (0 and 0); [1, 1, 1, 2] -> [2, 1,
+// 1, 1] (1); [2, 3, 1] -> sorted (1); and
+// [1, 2, 4, 3, 6, 5] -> sorted (2). Answers
+// print on the first line, separated by
+// " | ": 1 | 3 | 0 | 1 | 0 | 2 | 3 | 3 | 4
+// | 1 | 1 | 1 | 2 | 0 | 2 | 2 | 3 | 0 | 0 |
+// 1 | 1 | 2. Then a big case: 200
+// deterministic cases at the n = 6 ceiling
+// with the extreme values -100000, -60000,
+// -20000, 20000, 60000, 100000, case t
+// shuffling that base twice with an LCG
+// seeded 3690 + t * 7919 (Fisher-Yates, j
+// uniform in 0..i); the answers are 0, 1, 2,
+// 3, 4 in 3, 11, 69, 100 and 17 cases. And
+// 1000 random cases from the LCG (seed
+// 3690): n uniform in 2..6, two cases in
+// three with distinct extreme values
+// i * 40000 - 100000 and one in three with
+// duplicate-prone values uniform in -3..3,
+// each array an independent shuffle of the
+// same base, so nums2 is always a
+// permutation of nums1 -- 195 cases at
+// n = 6, 197 with a duplicate value, 159
+// already equal, 667 reaching a +-100000
+// extreme, and answers 0, 1, 2, 3, 4 in
+// 159, 413, 298, 123 and 7 cases. Every
+// checksum folds each answer x as check =
+// (check * 131 + x) % 1000000007.
+//
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(nums: ref Vec[i64],
+        seed: mut ref i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    let mut i = out.len() - 1;
+    while i > 0 {
+        let j = next_random(mut seed) % (i + 1);
+        out.swap(i, j);
+        i -= 1;
+    }
+    out
+}
+
+fn big_case(t: i64) -> (Vec[i64], Vec[i64]) {
+    let mut seed = 3690 + t * 7919;
+    let mut base: Vec[i64] = [];
+    for i in 0..6 {
+        base.push(i * 40000 - 100000);
+    }
+    let a = shuffled(base, mut seed);
+    let b = shuffled(base, mut seed);
+    (a, b)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 2 + next_random(mut seed) % 5;
+    let mode = next_random(mut seed) % 3;
+    let mut base: Vec[i64] = [];
+    if mode != 2 {
+        for i in 0..n {
+            base.push(i * 40000 - 100000);
+        }
+    } else {
+        for _i in 0..n {
+            base.push(next_random(mut seed)
+                % 7 - 3);
+        }
+    }
+    let a = shuffled(base, mut seed);
+    let b = shuffled(base, mut seed);
+    (a, b)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[i64])] = [
+        ([3, 1, 2], [1, 2, 3]),
+        ([1, 1, 2, 3, 4, 5],
+            [5, 4, 3, 2, 1, 1]),
+        ([1, 2, 3], [1, 2, 3]),
+        ([2, 1], [1, 2]),
+        ([5, 5], [5, 5]),
+        ([3, 2, 1], [1, 2, 3]),
+        ([4, 3, 2, 1], [1, 2, 3, 4]),
+        ([5, 4, 3, 2, 1], [1, 2, 3, 4, 5]),
+        ([6, 5, 4, 3, 2, 1],
+            [1, 2, 3, 4, 5, 6]),
+        ([2, 3, 4, 5, 6, 1],
+            [1, 2, 3, 4, 5, 6]),
+        ([1, 3, 2], [1, 2, 3]),
+        ([1, 2, 1], [1, 1, 2]),
+        ([-100000, 0, 100000],
+            [100000, 0, -100000]),
+        ([7, 7, 7, 7], [7, 7, 7, 7]),
+        ([2, 1, 4, 3], [1, 2, 3, 4]),
+        ([1, 4, 2, 5, 3, 6],
+            [1, 2, 3, 4, 5, 6]),
+        ([6, 1, 5, 2, 4, 3],
+            [1, 2, 3, 4, 5, 6]),
+        ([42], [42]),
+        ([], []),
+        ([1, 1, 1, 2], [2, 1, 1, 1]),
+        ([2, 3, 1], [1, 2, 3]),
+        ([1, 2, 4, 3, 6, 5],
+            [1, 2, 3, 4, 5, 6]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            f"{Solution.split_merge(cases[i].0, cases[i].1)}");
+    }
+    println(shown.join(" | "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, Solution.split_merge(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3690;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check, Solution.split_merge(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
