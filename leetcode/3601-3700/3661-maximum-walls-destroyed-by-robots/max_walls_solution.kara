@@ -1,0 +1,328 @@
+// LeetCode #3661: Maximum Walls Destroyed
+// by Robots -- the Solution template's
+// arm, by next-direction state instead of
+// the star arm's previous-direction
+// state. Robots on a line each fire one
+// bullet left or right, travelling at
+// most their distance and stopping at the
+// first other robot in the way; a wall on
+// a robot's own position can be destroyed
+// by that robot. Return the most unique
+// walls any choice of directions
+// destroys.
+//
+// Sort the robots by position and the
+// walls ascending. Where the star arm
+// remembers how the previous robot fired
+// and clips this robot's left shot
+// against that robot's reach, this arm
+// builds, for each robot, the best total
+// through it under each direction the
+// *next* robot might fire. A left shot
+// needs no such clipping: the previous
+// robot's right shot, when its state was
+// built, was already clipped against this
+// robot firing left, so the whole gap
+// behind this robot is this shot's to
+// count. A right shot is clipped at the
+// next robot, and clipped further to end
+// before the next robot's left reach when
+// that robot fires left, so the gap ahead
+// is split between the two shots with no
+// wall counted twice. Each interval is
+// counted by binary search over the
+// sorted walls, and the table is filled
+// left to right keeping only the previous
+// robot's two states, so no recursion
+// depth grows with the robot count. O((n
+// + m) log (n + m)) time, O(n + m) space.
+// Empty robots or walls, and a distance
+// array whose length differs from the
+// robots', answer 0; a negative distance
+// behaves as 0. Idiomatic probing: the
+// tuple pairing, `sort_by_key`,
+// `clone().sorted()` and
+// `partition_point` interval counts were
+// probed with karac check and runs and
+// work as written. No gaps
+// (classification: none).
+
+fn walls_in_range(walls: ref Vec[i64],
+        lo: i64, hi: i64) -> i64 {
+    if lo > hi {
+        return 0;
+    }
+    walls.partition_point(|w| *w <= hi)
+        - walls.partition_point(|w| *w < lo)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_walls(robots: ref Vec[i64],
+            distance: ref Vec[i64],
+            walls: ref Vec[i64]) -> i64 {
+        if robots.len() != distance.len()
+                or robots.len() == 0
+                or walls.len() == 0 {
+            return 0;
+        }
+        let mut pairs: Vec[(i64, i64)] = [];
+        for i in 0..robots.len() {
+            pairs.push((robots[i],
+                distance[i].max(0)));
+        }
+        pairs.sort_by_key(|p| p.0);
+        let sorted_walls =
+            walls.clone().sorted();
+        let n = pairs.len();
+        // prev[j] is the best total
+        // through the previous robot when
+        // the current robot fires in
+        // direction j (0 left, 1 right).
+        // The current robot's own left
+        // shot is unclipped by the
+        // previous robot's direction --
+        // the previous robot's right shot
+        // was already clipped against it
+        // when its state was built.
+        let mut prev_left: i64 = 0;
+        let mut prev_right: i64 = 0;
+        for i in 0..n {
+            let pos = pairs[i].0;
+            let dist = pairs[i].1;
+            let mut left_lo = pos - dist;
+            if i > 0 {
+                left_lo = left_lo
+                    .max(pairs[i - 1].0 + 1);
+            }
+            let left_gain = walls_in_range(
+                sorted_walls, left_lo, pos);
+            // A right shot is clipped by
+            // the next robot, and further
+            // by that robot's left reach
+            // when it fires left (state 0),
+            // so gap walls are counted by
+            // exactly one of the two.
+            let mut right_hi_left =
+                pos + dist;
+            let mut right_hi_right =
+                pos + dist;
+            if i + 1 < n {
+                right_hi_left = right_hi_left
+                    .min(pairs[i + 1].0
+                        - pairs[i + 1].1 - 1);
+                right_hi_right =
+                    right_hi_right
+                        .min(pairs[i + 1].0 - 1);
+            }
+            let cur_left = (prev_left
+                + left_gain)
+                .max(prev_right
+                    + walls_in_range(
+                        sorted_walls, pos,
+                        right_hi_left));
+            let cur_right = (prev_left
+                + left_gain)
+                .max(prev_right
+                    + walls_in_range(
+                        sorted_walls, pos,
+                        right_hi_right));
+            prev_left = cur_left;
+            prev_right = cur_right;
+        }
+        // No robot follows the last one,
+        // so its state is the fictitious
+        // next robot firing right: no
+        // clipping beyond its own range.
+        prev_right
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: one robot firing left
+// (1); the two robots at 10 and 2
+// destroying all three walls (3); and the
+// long shot blocked by the second robot
+// (0). Then extras: a wall on the robot
+// itself (1); a left shot reaching
+// exactly to its limit (2); a right shot
+// sweeping three walls (3); no wall in
+// range either way (0); the robot's own
+// wall plus one side (2); both robots
+// firing into the gap between them (3); a
+// wall on the neighbouring robot,
+// destroyed by that robot and not by the
+// long shot into it (1); a wall just past
+// the neighbour, reached by the
+// neighbour's own short shot (1), and one
+// step further, reached by nobody (0);
+// both robots firing into one gap, its
+// three walls counted once (3); the two
+// end shots beating the shared middle
+// wall (4); a gap worth more than either
+// end (4); adjacent robots firing outward
+// over every wall (6); the same end-shot
+// case with robots and walls unsorted
+// (4); walls only on the robots
+// themselves (2); a chain of four robots
+// over twelve walls, all but one
+// destroyed (11); shared walls plus both
+// gap walls of a three-robot chain (5);
+// the position and distance ceilings
+// together (2); three robots whose inward
+// shots each cover a pair of gap walls
+// (5); a middle robot with the long reach
+// taking both gaps (4); four robots
+// trading ends against gaps (7); a six-
+// robot, fifty-seven-wall case answering
+// 37; and a zero-distance robot
+// destroying only its own wall (1).
+// Answers print space-separated on the
+// first line. Then a big case: 200
+// deterministic cases of six robots at 2
+// + 4i + (t + i) % 3 with distances 1 +
+// (t + 2i) % 7 and fourteen walls at 1 +
+// (5j + t) % 29, for t in 0..200. And
+// 1000 random cases from the LCG (seed
+// 3661): 1 to 8 robots at distinct
+// positions in 1..16 drawn by rejection,
+// distances in 1..6, and 1 to 12 walls at
+// distinct positions in 1..16, also by
+// rejection -- small enough for the brute
+// arm's assignment search, with 510 cases
+// destroying every wall and 490 leaving
+// at least one standing. Every checksum
+// folds an answer as check = (check * 131
+// + ans) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut robots: Vec[i64] = [];
+    let mut distance: Vec[i64] = [];
+    for i in 0..6 {
+        robots.push(2 + 4 * i + (t + i) % 3);
+        distance.push(1 + (t + 2 * i) % 7);
+    }
+    let mut walls: Vec[i64] = [];
+    for j in 0..14 {
+        walls.push(1 + (j * 5 + t) % 29);
+    }
+    (robots, distance, walls)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut robots: Vec[i64] = [];
+    while robots.len() < n {
+        let p = 1 + next_random(mut seed) % 16;
+        if not robots.contains(p) {
+            robots.push(p);
+        }
+    }
+    let mut distance: Vec[i64] = [];
+    for _i in 0..n {
+        distance.push(
+            1 + next_random(mut seed) % 6);
+    }
+    let m = 1 + next_random(mut seed) % 12;
+    let mut walls: Vec[i64] = [];
+    while walls.len() < m {
+        let p = 1 + next_random(mut seed) % 16;
+        if not walls.contains(p) {
+            walls.push(p);
+        }
+    }
+    (robots, distance, walls)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[i64],
+            Vec[i64])] = [
+        ([4], [3], [1, 10]),
+        ([10, 2], [5, 1], [5, 2, 7]),
+        ([1, 2], [100, 1], [10]),
+        ([5], [1], [5]),
+        ([5], [3], [2, 3, 9]),
+        ([5], [3], [1, 6, 7, 8]),
+        ([5], [2], [1, 9]),
+        ([5], [2], [3, 5, 7]),
+        ([3, 7], [3, 3], [4, 5, 6]),
+        ([1, 5], [10, 1], [5]),
+        ([1, 5], [10, 1], [6]),
+        ([1, 5], [10, 1], [7]),
+        ([2, 8], [5, 5], [4, 5, 6]),
+        ([5, 11], [4, 4], [1, 2, 8, 14, 15]),
+        ([5, 11], [4, 4], [1, 7, 8, 9, 14]),
+        ([3, 4],
+            [10, 10],
+            [1, 2, 3, 4, 5, 6]),
+        ([11, 5], [4, 4], [14, 1, 8, 2, 15]),
+        ([5, 11], [6, 6], [5, 11]),
+        ([2, 5, 8, 11],
+            [2, 2, 2, 2],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+             11, 12]),
+        ([3, 6, 9],
+            [1, 1, 1],
+            [3, 6, 9, 4, 8]),
+        ([1000000000],
+            [100000],
+            [999900000, 1000000000]),
+        ([10, 20, 30],
+            [9, 9, 9],
+            [1, 11, 19, 21, 29, 39]),
+        ([10, 20, 30],
+            [5, 15, 5],
+            [6, 14, 16, 24, 26, 34]),
+        ([6, 12, 18, 24],
+            [5, 5, 5, 5],
+            [1, 7, 11, 13, 17, 19, 23, 29]),
+        ([17, 59, 32, 11, 72, 18],
+            [5, 7, 6, 5, 2, 10],
+            [17, 25, 33, 29, 54, 53, 18, 35,
+             39, 37, 20, 14, 34, 13, 16, 58,
+             22, 51, 56, 27, 10, 15, 12, 23,
+             45, 43, 21, 2, 42, 7, 32, 40, 8,
+             9, 1, 5, 55, 30, 38, 4, 3, 31,
+             36, 41, 57, 28, 11, 49, 26, 19,
+             50, 52, 6, 47, 46, 44, 24, 48]),
+        ([8], [0], [8, 7, 9]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.max_walls(cases[i].0,
+            cases[i].1, cases[i].2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big,
+            Solution.max_walls(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3661;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            Solution.max_walls(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

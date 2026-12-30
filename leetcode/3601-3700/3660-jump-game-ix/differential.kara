@@ -1,0 +1,630 @@
+// LeetCode #3660: Jump Game IX --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// mechanism with any arm: it builds
+// both the prefix-maximum and the
+// suffix-minimum arrays outright and
+// cuts the array wherever the prefix
+// maximum up to i is at most the
+// suffix minimum after i -- no
+// right-to-left recurrence as in the
+// star arm, no component stack as in
+// the Solution arm, and no jump graph
+// as in the brute arm. Each resulting
+// block is filled with its maximum.
+// The oracle does share the component
+// modelling with the Solution arm; the
+// brute arm, which walks the jump
+// graph literally, is what validates
+// that modelling against the
+// statement. Cases are 1000 random
+// cases from the LCG (seed 3660, the
+// same generation as the harness), the
+// 200 deterministic big-case arrays,
+// the structured harness cases,
+// degenerate inputs, and arrays at the
+// constraint ceiling. The checksum
+// folds each oracle answer element as
+// in the harness.
+
+fn jump_game_ix(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [];
+    }
+    let mut pre: Vec[i64] = [];
+    let mut best = nums[0];
+    for x in nums {
+        if x > best {
+            best = x;
+        }
+        pre.push(best);
+    }
+    let mut ans: Vec[i64] = [];
+    for _i in 0..n {
+        ans.push(0);
+    }
+    ans[n - 1] = pre[n - 1];
+    let mut suf = nums[n - 1];
+    for i in (0..n - 1).rev() {
+        ans[i] = if pre[i] > suf {
+            ans[i + 1]
+        } else {
+            pre[i]
+        };
+        if nums[i] < suf {
+            suf = nums[i];
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn jump_game_ix(nums: ref Vec[i64])
+            -> Vec[i64] {
+        let mut stack: Vec[(i64, i64)] = [];
+        for x in nums {
+            let mut comp_max = x;
+            let mut comp_len: i64 = 1;
+            while not stack.is_empty()
+                    and stack[stack.len() - 1].0
+                        > x {
+                let (prev_max, prev_len) =
+                    stack.pop().unwrap();
+                if prev_max > comp_max {
+                    comp_max = prev_max;
+                }
+                comp_len += prev_len;
+            }
+            stack.push((comp_max, comp_len));
+        }
+        let mut ans: Vec[i64] = [];
+        for comp in stack {
+            for _i in 0..comp.1 {
+                ans.push(comp.0);
+            }
+        }
+        ans
+    }
+}
+
+fn jump_game_ix_brute(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let n = nums.len();
+    let mut ans: Vec[i64] = [];
+    for start in 0..n {
+        let mut seen: Vec[bool] = [];
+        for _i in 0..n {
+            seen.push(false);
+        }
+        let mut frontier: Vec[i64] = [start];
+        seen[start] = true;
+        let mut best = nums[start];
+        while not frontier.is_empty() {
+            let i = frontier.pop().unwrap();
+            if nums[i] > best {
+                best = nums[i];
+            }
+            for j in 0..n {
+                let allowed = (j > i
+                        and nums[j] < nums[i])
+                    or (j < i
+                        and nums[j] > nums[i]);
+                if allowed and not seen[j] {
+                    seen[j] = true;
+                    frontier.push(j);
+                }
+            }
+        }
+        ans.push(best);
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64]) -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [];
+    }
+    let mut pre: Vec[i64] = [];
+    let mut best = nums[0];
+    for x in nums {
+        if x > best {
+            best = x;
+        }
+        pre.push(best);
+    }
+    let mut suf: Vec[i64] = [];
+    for _i in 0..n {
+        suf.push(0);
+    }
+    let mut least = nums[n - 1];
+    for i in (0..n).rev() {
+        if nums[i] < least {
+            least = nums[i];
+        }
+        suf[i] = least;
+    }
+    // Cut after i wherever nothing on
+    // the left exceeds anything on the
+    // right; each block between cuts is
+    // filled with its maximum, which is
+    // the prefix maximum at its end.
+    let mut ans: Vec[i64] = [];
+    for _i in 0..n {
+        ans.push(0);
+    }
+    let mut start: i64 = 0;
+    for i in 0..n {
+        if i == n - 1 or pre[i] <= suf[i + 1] {
+            for j in start..i + 1 {
+                ans[j] = pre[i];
+            }
+            start = i + 1;
+        }
+    }
+    ans
+}
+
+fn fold_ans(check: i64,
+        ans: ref Vec[i64]) -> i64 {
+    let mut c = check;
+    for v in ans {
+        c = (c * 131 + v) % 1000000007;
+    }
+    c
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for i in 0..10 {
+        nums.push(1 + (i * 5 + t * 3
+            + i * t) % 9);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 11;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 6);
+    }
+    nums
+}
+
+fn shifted(nums: ref Vec[i64], d: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(x + d);
+    }
+    out
+}
+
+fn scaled(nums: ref Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(3 * x + 1);
+    }
+    out
+}
+
+fn appended(nums: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for v in nums {
+        out.push(v);
+    }
+    out.push(x);
+    out
+}
+
+fn prepended(nums: ref Vec[i64], x: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for v in nums {
+        out.push(v);
+    }
+    out
+}
+
+fn duplicated(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums {
+        out.push(x);
+        out.push(x);
+    }
+    out
+}
+
+fn descending(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let sorted = nums.clone().sorted();
+    let mut out: Vec[i64] = [];
+    for i in (0..sorted.len()).rev() {
+        out.push(sorted[i]);
+    }
+    out
+}
+
+fn global_max(nums: ref Vec[i64]) -> i64 {
+    let mut best = nums[0];
+    for x in nums {
+        if x > best {
+            best = x;
+        }
+    }
+    best
+}
+
+fn all_equal(ans: ref Vec[i64], v: i64)
+        -> bool {
+    for x in ans {
+        if x != v {
+            return false;
+        }
+    }
+    true
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 1 or nums.len() > 11 {
+        return false;
+    }
+    for x in nums {
+        if x < 1 or x > 6 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(jump_game_ix(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.jump_game_ix(nums)
+        == want, mut checks, mut failures);
+    expect(jump_game_ix_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(jump_game_ix([2, 1, 3])
+        == [2, 2, 3],
+        mut checks, mut failures);
+    expect(jump_game_ix([2, 3, 1])
+        == [3, 3, 3],
+        mut checks, mut failures);
+    // P20: the structured harness
+    // cases, all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [2, 1, 3],
+        [2, 3, 1],
+        [1],
+        [5, 5],
+        [1, 2, 3],
+        [3, 2, 1],
+        [1, 3, 2],
+        [3, 1, 2],
+        [2, 2, 1],
+        [1, 2, 2],
+        [11, 18, 11],
+        [30, 21, 5, 35, 24],
+        [4, 1, 3, 2],
+        [2, 1, 4, 3],
+        [3, 4, 1, 2],
+        [1, 4, 3, 2],
+        [5, 4, 6, 1, 2],
+        [2, 5, 1, 4, 3],
+        [6, 1, 2, 3],
+        [1, 2, 1, 2],
+        [1000000000, 1, 999999999],
+        [1, 1000000000],
+        [7, 7, 7],
+        [9, 8, 10, 7],
+        [8, 9, 7, 10],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P21 (degenerate part): the empty
+    // array and zero and negative values,
+    // which the arms handle even though
+    // the constraints exclude them.
+    check_case([], mut checks,
+        mut failures);
+    check_case([0], mut checks,
+        mut failures);
+    check_case([-1], mut checks,
+        mut failures);
+    check_case([0, 0], mut checks,
+        mut failures);
+    check_case([0, -5, 0], mut checks,
+        mut failures);
+    check_case([-3, -1, -2], mut checks,
+        mut failures);
+    // P21 (ceiling part): arrays at the
+    // length ceiling, star and Solution
+    // arms and the oracle (the brute
+    // arm's jump graph is for small
+    // arrays). Ascending answers itself;
+    // descending answers the maximum
+    // everywhere; and a varied array
+    // where all three must agree, ending
+    // at the global maximum with a
+    // non-decreasing answer.
+    let mut ascending: Vec[i64] = [];
+    for i in 0..100000 {
+        ascending.push(i + 1);
+    }
+    expect(jump_game_ix(ascending)
+        == ascending,
+        mut checks, mut failures);
+    expect(Solution.jump_game_ix(ascending)
+        == ascending,
+        mut checks, mut failures);
+    let mut falling: Vec[i64] = [];
+    for i in 0..100000 {
+        falling.push(100000 - i);
+    }
+    expect(all_equal(
+        jump_game_ix(falling), 100000),
+        mut checks, mut failures);
+    expect(Solution.jump_game_ix(falling)
+        == jump_game_ix(falling),
+        mut checks, mut failures);
+    let mut varied: Vec[i64] = [];
+    for i in 0..100000 {
+        varied.push(1 + (i * 37) % 100000);
+    }
+    let varied_ans = jump_game_ix(varied);
+    expect(Solution.jump_game_ix(varied)
+        == varied_ans,
+        mut checks, mut failures);
+    expect(oracle(varied) == varied_ans,
+        mut checks, mut failures);
+    expect(varied_ans[99999] == 100000,
+        mut checks, mut failures);
+    let mut monotone = true;
+    for i in 1..100000 {
+        if varied_ans[i] < varied_ans[i - 1] {
+            monotone = false;
+        }
+    }
+    expect(monotone, mut checks,
+        mut failures);
+    // P22: the 200 big-case arrays, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let nums = big_case(t);
+        check_case(nums,
+            mut checks, mut failures);
+        big_check = fold_ans(big_check,
+            oracle(nums));
+    }
+    expect(big_check == 767214313,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3660;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut first_reaches: i64 = 0;
+    let mut first_short: i64 = 0;
+    let mut nontrivial: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        let star = jump_game_ix(nums);
+        check_oracle = fold_ans(
+            check_oracle, want);
+        check_star = fold_ans(
+            check_star, star);
+        if star[0] == global_max(nums) {
+            first_reaches += 1;
+        } else {
+            first_short += 1;
+        }
+        let mut lifts = false;
+        for i in 0..nums.len() {
+            if star[i] != nums[i] {
+                lifts = true;
+            }
+        }
+        if lifts {
+            nontrivial += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm walks the jump graph
+        // literally, so its agreement is
+        // the modelling check.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.jump_game_ix(nums)
+            == want,
+            mut checks, mut failures);
+        expect(jump_game_ix_brute(nums)
+            == want,
+            mut checks, mut failures);
+        expect(star
+            == Solution.jump_game_ix(nums)
+            and star
+                == jump_game_ix_brute(nums),
+            mut checks, mut failures);
+        // P6: the answer has one entry
+        // per index, each at least the
+        // starting value -- staying put
+        // is always allowed.
+        let mut covers = star.len()
+            == nums.len();
+        for i in 0..nums.len() {
+            if star[i] < nums[i] {
+                covers = false;
+            }
+        }
+        expect(covers, mut checks,
+            mut failures);
+        // P7: the answer is
+        // non-decreasing -- a later index
+        // reaches at least as much as an
+        // earlier one.
+        let mut monotone_case = true;
+        for i in 1..star.len() {
+            if star[i] < star[i - 1] {
+                monotone_case = false;
+            }
+        }
+        expect(monotone_case,
+            mut checks, mut failures);
+        // P8: every answer entry is a
+        // value occurring in the array --
+        // jumps land on indices, so the
+        // maximum reached is some
+        // element.
+        let mut present = true;
+        for v in star {
+            if not nums.contains(v) {
+                present = false;
+            }
+        }
+        expect(present, mut checks,
+            mut failures);
+        // P9: the last index answers the
+        // global maximum, jumping left
+        // straight to it.
+        expect(star[star.len() - 1]
+            == global_max(nums),
+            mut checks, mut failures);
+        // P10: relabeling every value by
+        // adding 100 preserves every
+        // comparison, so the answer
+        // shifts by 100 too.
+        expect(jump_game_ix(
+            shifted(nums, 100))
+            == shifted(star, 100),
+            mut checks, mut failures);
+        // P11: the order-preserving
+        // relabeling x -> 3x + 1 likewise
+        // transforms the answer entrywise.
+        expect(jump_game_ix(scaled(nums))
+            == scaled(star),
+            mut checks, mut failures);
+        // P12: appending a new maximum
+        // beyond everything changes no
+        // earlier answer -- rightward
+        // jumps land only on smaller
+        // values, so nothing reaches it
+        // from the left -- and it answers
+        // itself.
+        expect(jump_game_ix(appended(nums,
+                global_max(nums) + 100))
+            == appended(star,
+                global_max(nums) + 100),
+            mut checks, mut failures);
+        // P13: prepending a new maximum
+        // makes every answer that maximum:
+        // each index jumps left straight
+        // to it.
+        expect(all_equal(jump_game_ix(
+                prepended(nums,
+                    global_max(nums) + 100)),
+                global_max(nums) + 100),
+            mut checks, mut failures);
+        // P14: appending a value below
+        // everything bridges every index
+        // to the global maximum: jump
+        // right down to it, then left up
+        // to the maximum.
+        expect(all_equal(jump_game_ix(
+                appended(nums, 0)),
+                global_max(nums)),
+            mut checks, mut failures);
+        // P15: duplicating each element
+        // duplicates each answer -- the
+        // copies reach exactly what the
+        // originals reach.
+        expect(jump_game_ix(
+            duplicated(nums))
+            == duplicated(star),
+            mut checks, mut failures);
+        // P16: the ascending rearrangement
+        // answers itself -- no rightward
+        // jump lands anywhere and no
+        // leftward jump climbs.
+        expect(jump_game_ix(
+            nums.clone().sorted())
+            == nums.clone().sorted(),
+            mut checks, mut failures);
+        // P17: the descending
+        // rearrangement answers the global
+        // maximum everywhere.
+        expect(all_equal(jump_game_ix(
+                descending(nums)),
+                global_max(nums)),
+            mut checks, mut failures);
+        // P18: the star arm is
+        // deterministic.
+        expect(jump_game_ix(nums) == star,
+            mut checks, mut failures);
+        // P19: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+    }
+    // P23: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 50635666,
+        mut checks, mut failures);
+    // P24: both regimes actually occur
+    // among the random cases -- index 0
+    // reaching the global maximum and
+    // falling short of it -- and most
+    // cases lift some index above its
+    // own value.
+    expect(first_reaches == 650,
+        mut checks, mut failures);
+    expect(first_short == 350,
+        mut checks, mut failures);
+    expect(nontrivial == 833,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,877 @@
+// LeetCode #3661: Maximum Walls Destroyed
+// by Robots -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// counting mechanism with any arm: it
+// decomposes the line into the walls on
+// robots' own positions, the two end
+// stretches, and the gap between each
+// pair of neighbouring robots, and counts
+// each gap's walls by scanning the whole
+// wall array -- how many the left robot's
+// right shot reaches, how many the right
+// robot's left shot reaches, and how many
+// either reaches -- with no binary search
+// and no interval clipping. Its program
+// then adds a gap's reward when the robot
+// on its right is reached, choosing the
+// reward from the pair of directions
+// around the gap. It does share the
+// sorted-gap modelling with the star and
+// Solution arms; the brute arm, which
+// tries every assignment and tests every
+// wall against every robot literally, is
+// what validates that modelling against
+// the statement. Cases are 1000 random
+// cases from the LCG (seed 3661, the same
+// generation as the harness), the 200
+// deterministic big-case arrays, the
+// structured harness cases, degenerate
+// inputs, and arrays at the constraint
+// ceiling. The checksum folds each oracle
+// answer as in the harness.
+
+fn count_in_range(walls: ref Vec[i64],
+        lo: i64, hi: i64) -> i64 {
+    if lo > hi {
+        return 0;
+    }
+    walls.partition_point(|w| *w <= hi)
+        - walls.partition_point(|w| *w < lo)
+}
+
+fn max_walls(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64]) -> i64 {
+    if robots.len() != distance.len()
+            or robots.len() == 0
+            or walls.len() == 0 {
+        return 0;
+    }
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..robots.len() {
+        pairs.push((robots[i],
+            distance[i].max(0)));
+    }
+    pairs.sort_by_key(|p| p.0);
+    let sorted_walls = walls.clone().sorted();
+    let n = pairs.len();
+    let first_pos = pairs[0].0;
+    let first_dist = pairs[0].1;
+    let mut first_right_hi =
+        first_pos + first_dist;
+    if n > 1 {
+        first_right_hi = first_right_hi
+            .min(pairs[1].0 - 1);
+    }
+    // Best total through the last robot
+    // processed, split by whether that
+    // robot fired left or right.
+    let mut dp_left = count_in_range(
+        sorted_walls,
+        first_pos - first_dist, first_pos);
+    let mut dp_right = count_in_range(
+        sorted_walls, first_pos,
+        first_right_hi);
+    for i in 1..n {
+        let pos = pairs[i].0;
+        let dist = pairs[i].1;
+        let prev_pos = pairs[i - 1].0;
+        let prev_dist = pairs[i - 1].1;
+        let left_lo = (pos - dist)
+            .max(prev_pos + 1);
+        let gain_from_left = count_in_range(
+            sorted_walls, left_lo, pos);
+        // If the previous robot fired
+        // right, the gap walls it already
+        // reached are not counted again.
+        let prev_end = (prev_pos + prev_dist)
+            .min(pos - 1);
+        let gain_from_right = count_in_range(
+            sorted_walls,
+            left_lo.max(prev_end + 1), pos);
+        let new_left = (dp_left
+            + gain_from_left)
+            .max(dp_right + gain_from_right);
+        let mut right_hi = pos + dist;
+        if i + 1 < n {
+            right_hi = right_hi
+                .min(pairs[i + 1].0 - 1);
+        }
+        let new_right = dp_left.max(dp_right)
+            + count_in_range(sorted_walls,
+                pos, right_hi);
+        dp_left = new_left;
+        dp_right = new_right;
+    }
+    dp_left.max(dp_right)
+}
+
+
+fn walls_in_range(walls: ref Vec[i64],
+        lo: i64, hi: i64) -> i64 {
+    if lo > hi {
+        return 0;
+    }
+    walls.partition_point(|w| *w <= hi)
+        - walls.partition_point(|w| *w < lo)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_walls(robots: ref Vec[i64],
+            distance: ref Vec[i64],
+            walls: ref Vec[i64]) -> i64 {
+        if robots.len() != distance.len()
+                or robots.len() == 0
+                or walls.len() == 0 {
+            return 0;
+        }
+        let mut pairs: Vec[(i64, i64)] = [];
+        for i in 0..robots.len() {
+            pairs.push((robots[i],
+                distance[i].max(0)));
+        }
+        pairs.sort_by_key(|p| p.0);
+        let sorted_walls =
+            walls.clone().sorted();
+        let n = pairs.len();
+        // prev[j] is the best total
+        // through the previous robot when
+        // the current robot fires in
+        // direction j (0 left, 1 right).
+        // The current robot's own left
+        // shot is unclipped by the
+        // previous robot's direction --
+        // the previous robot's right shot
+        // was already clipped against it
+        // when its state was built.
+        let mut prev_left: i64 = 0;
+        let mut prev_right: i64 = 0;
+        for i in 0..n {
+            let pos = pairs[i].0;
+            let dist = pairs[i].1;
+            let mut left_lo = pos - dist;
+            if i > 0 {
+                left_lo = left_lo
+                    .max(pairs[i - 1].0 + 1);
+            }
+            let left_gain = walls_in_range(
+                sorted_walls, left_lo, pos);
+            // A right shot is clipped by
+            // the next robot, and further
+            // by that robot's left reach
+            // when it fires left (state 0),
+            // so gap walls are counted by
+            // exactly one of the two.
+            let mut right_hi_left =
+                pos + dist;
+            let mut right_hi_right =
+                pos + dist;
+            if i + 1 < n {
+                right_hi_left = right_hi_left
+                    .min(pairs[i + 1].0
+                        - pairs[i + 1].1 - 1);
+                right_hi_right =
+                    right_hi_right
+                        .min(pairs[i + 1].0 - 1);
+            }
+            let cur_left = (prev_left
+                + left_gain)
+                .max(prev_right
+                    + walls_in_range(
+                        sorted_walls, pos,
+                        right_hi_left));
+            let cur_right = (prev_left
+                + left_gain)
+                .max(prev_right
+                    + walls_in_range(
+                        sorted_walls, pos,
+                        right_hi_right));
+            prev_left = cur_left;
+            prev_right = cur_right;
+        }
+        // No robot follows the last one,
+        // so its state is the fictitious
+        // next robot firing right: no
+        // clipping beyond its own range.
+        prev_right
+    }
+}
+
+
+fn brute_count(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64],
+        dirs: ref Vec[i64]) -> i64 {
+    let mut count: i64 = 0;
+    for w in walls {
+        let mut hit = false;
+        for i in 0..robots.len() {
+            let pos = robots[i];
+            let dist = distance[i].max(0);
+            if dirs[i] == 0 {
+                if pos - dist <= w
+                        and w <= pos {
+                    let mut blocked = false;
+                    for q in robots {
+                        if w <= q and q < pos {
+                            blocked = true;
+                        }
+                    }
+                    if not blocked {
+                        hit = true;
+                    }
+                }
+            } else {
+                if pos <= w
+                        and w <= pos + dist {
+                    let mut blocked = false;
+                    for q in robots {
+                        if pos < q and q <= w {
+                            blocked = true;
+                        }
+                    }
+                    if not blocked {
+                        hit = true;
+                    }
+                }
+            }
+        }
+        if hit {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn brute_search(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64], i: i64,
+        dirs: mut ref Vec[i64]) -> i64 {
+    if i == robots.len() {
+        return brute_count(robots,
+            distance, walls, dirs);
+    }
+    dirs[i] = 0;
+    let firing_left = brute_search(robots,
+        distance, walls, i + 1, mut dirs);
+    dirs[i] = 1;
+    let firing_right = brute_search(robots,
+        distance, walls, i + 1, mut dirs);
+    firing_left.max(firing_right)
+}
+
+fn max_walls_brute(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64]) -> i64 {
+    if robots.len() != distance.len()
+            or robots.len() == 0
+            or walls.len() == 0 {
+        return 0;
+    }
+    let mut dirs: Vec[i64] = [];
+    for _i in 0..robots.len() {
+        dirs.push(0);
+    }
+    brute_search(robots, distance, walls,
+        0, mut dirs)
+}
+
+
+fn oracle(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64]) -> i64 {
+    if robots.len() != distance.len()
+            or robots.len() == 0
+            or walls.len() == 0 {
+        return 0;
+    }
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..robots.len() {
+        pairs.push((robots[i],
+            distance[i].max(0)));
+    }
+    pairs.sort_by_key(|p| p.0);
+    let n = pairs.len();
+    // A wall on a robot's own position
+    // is destroyed whichever way that
+    // robot fires, and by no other.
+    let mut own: Vec[i64] = [];
+    for i in 0..n {
+        let mut c: i64 = 0;
+        for w in walls {
+            if w == pairs[i].0 {
+                c += 1;
+            }
+        }
+        own.push(c);
+    }
+    let mut left_end: i64 = 0;
+    for w in walls {
+        if pairs[0].0 - pairs[0].1 <= w
+                and w < pairs[0].0 {
+            left_end += 1;
+        }
+    }
+    let mut right_end: i64 = 0;
+    for w in walls {
+        if pairs[n - 1].0 < w
+                and w <= pairs[n - 1].0
+                    + pairs[n - 1].1 {
+            right_end += 1;
+        }
+    }
+    // Best total through the last robot
+    // processed, split by its direction,
+    // with each gap's reward added when
+    // the robot on its right is reached.
+    let mut dp_left = own[0] + left_end;
+    let mut dp_right = own[0];
+    for i in 1..n {
+        let prev_pos = pairs[i - 1].0;
+        let prev_dist = pairs[i - 1].1;
+        let pos = pairs[i].0;
+        let dist = pairs[i].1;
+        let mut from_left: i64 = 0;
+        let mut from_right: i64 = 0;
+        let mut either: i64 = 0;
+        for w in walls {
+            if prev_pos < w and w < pos {
+                let by_left =
+                    w <= prev_pos + prev_dist;
+                let by_right =
+                    w >= pos - dist;
+                if by_left {
+                    from_left += 1;
+                }
+                if by_right {
+                    from_right += 1;
+                }
+                if by_left or by_right {
+                    either += 1;
+                }
+            }
+        }
+        let new_left = own[i]
+            + (dp_left + from_right)
+                .max(dp_right + either);
+        let new_right = own[i]
+            + dp_left.max(dp_right
+                + from_left);
+        dp_left = new_left;
+        dp_right = new_right;
+    }
+    dp_left.max(dp_right + right_end)
+}
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut robots: Vec[i64] = [];
+    let mut distance: Vec[i64] = [];
+    for i in 0..6 {
+        robots.push(2 + 4 * i + (t + i) % 3);
+        distance.push(1 + (t + 2 * i) % 7);
+    }
+    let mut walls: Vec[i64] = [];
+    for j in 0..14 {
+        walls.push(1 + (j * 5 + t) % 29);
+    }
+    (robots, distance, walls)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut robots: Vec[i64] = [];
+    while robots.len() < n {
+        let p = 1 + next_random(mut seed) % 16;
+        if not robots.contains(p) {
+            robots.push(p);
+        }
+    }
+    let mut distance: Vec[i64] = [];
+    for _i in 0..n {
+        distance.push(
+            1 + next_random(mut seed) % 6);
+    }
+    let m = 1 + next_random(mut seed) % 12;
+    let mut walls: Vec[i64] = [];
+    while walls.len() < m {
+        let p = 1 + next_random(mut seed) % 16;
+        if not walls.contains(p) {
+            walls.push(p);
+        }
+    }
+    (robots, distance, walls)
+}
+
+fn reversed_pair(robots: ref Vec[i64],
+        distance: ref Vec[i64])
+        -> (Vec[i64], Vec[i64]) {
+    let mut r: Vec[i64] = [];
+    let mut d: Vec[i64] = [];
+    for i in (0..robots.len()).rev() {
+        r.push(robots[i]);
+        d.push(distance[i]);
+    }
+    (r, d)
+}
+
+fn reversed_walls(walls: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in (0..walls.len()).rev() {
+        out.push(walls[i]);
+    }
+    out
+}
+
+fn translated(robots: ref Vec[i64],
+        walls: ref Vec[i64])
+        -> (Vec[i64], Vec[i64]) {
+    let mut r: Vec[i64] = [];
+    for x in robots {
+        r.push(x + 100);
+    }
+    let mut w: Vec[i64] = [];
+    for x in walls {
+        w.push(x + 100);
+    }
+    (r, w)
+}
+
+fn scaled(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64])
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut r: Vec[i64] = [];
+    for x in robots {
+        r.push(2 * x);
+    }
+    let mut d: Vec[i64] = [];
+    for x in distance {
+        d.push(2 * x);
+    }
+    let mut w: Vec[i64] = [];
+    for x in walls {
+        w.push(2 * x);
+    }
+    (r, d, w)
+}
+
+fn longer(distance: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in distance {
+        out.push(x + 3);
+    }
+    out
+}
+
+fn shared_count(robots: ref Vec[i64],
+        walls: ref Vec[i64]) -> i64 {
+    let mut count: i64 = 0;
+    for w in walls {
+        if robots.contains(w) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn zero_distance(n: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for _i in 0..n {
+        out.push(0);
+    }
+    out
+}
+
+fn valid_case(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64]) -> bool {
+    if robots.len() < 1 or robots.len() > 8 {
+        return false;
+    }
+    if distance.len() != robots.len() {
+        return false;
+    }
+    if walls.len() < 1 or walls.len() > 12 {
+        return false;
+    }
+    for i in 0..robots.len() {
+        if robots[i] < 1 or robots[i] > 16 {
+            return false;
+        }
+        if distance[i] < 1
+                or distance[i] > 6 {
+            return false;
+        }
+        for j in 0..i {
+            if robots[j] == robots[i] {
+                return false;
+            }
+        }
+    }
+    for i in 0..walls.len() {
+        if walls[i] < 1 or walls[i] > 16 {
+            return false;
+        }
+        for j in 0..i {
+            if walls[j] == walls[i] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(robots, distance,
+        walls);
+    expect(max_walls(robots, distance,
+        walls) == want,
+        mut checks, mut failures);
+    expect(Solution.max_walls(robots,
+        distance, walls) == want,
+        mut checks, mut failures);
+    expect(max_walls_brute(robots,
+        distance, walls) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(max_walls([4], [3], [1, 10])
+        == 1, mut checks, mut failures);
+    expect(max_walls([10, 2], [5, 1],
+        [5, 2, 7]) == 3,
+        mut checks, mut failures);
+    expect(max_walls([1, 2], [100, 1],
+        [10]) == 0,
+        mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[i64], Vec[i64],
+            Vec[i64])] = [
+        ([4], [3], [1, 10]),
+        ([10, 2], [5, 1], [5, 2, 7]),
+        ([1, 2], [100, 1], [10]),
+        ([5], [1], [5]),
+        ([5], [3], [2, 3, 9]),
+        ([5], [3], [1, 6, 7, 8]),
+        ([5], [2], [1, 9]),
+        ([5], [2], [3, 5, 7]),
+        ([3, 7], [3, 3], [4, 5, 6]),
+        ([1, 5], [10, 1], [5]),
+        ([1, 5], [10, 1], [6]),
+        ([1, 5], [10, 1], [7]),
+        ([2, 8], [5, 5], [4, 5, 6]),
+        ([5, 11], [4, 4], [1, 2, 8, 14, 15]),
+        ([5, 11], [4, 4], [1, 7, 8, 9, 14]),
+        ([3, 4],
+            [10, 10],
+            [1, 2, 3, 4, 5, 6]),
+        ([11, 5], [4, 4], [14, 1, 8, 2, 15]),
+        ([5, 11], [6, 6], [5, 11]),
+        ([2, 5, 8, 11],
+            [2, 2, 2, 2],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+             11, 12]),
+        ([3, 6, 9],
+            [1, 1, 1],
+            [3, 6, 9, 4, 8]),
+        ([1000000000],
+            [100000],
+            [999900000, 1000000000]),
+        ([10, 20, 30],
+            [9, 9, 9],
+            [1, 11, 19, 21, 29, 39]),
+        ([10, 20, 30],
+            [5, 15, 5],
+            [6, 14, 16, 24, 26, 34]),
+        ([6, 12, 18, 24],
+            [5, 5, 5, 5],
+            [1, 7, 11, 13, 17, 19, 23, 29]),
+        ([17, 59, 32, 11, 72, 18],
+            [5, 7, 6, 5, 2, 10],
+            [17, 25, 33, 29, 54, 53, 18, 35,
+             39, 37, 20, 14, 34, 13, 16, 58,
+             22, 51, 56, 27, 10, 15, 12, 23,
+             45, 43, 21, 2, 42, 7, 32, 40, 8,
+             9, 1, 5, 55, 30, 38, 4, 3, 31,
+             36, 41, 57, 28, 11, 49, 26, 19,
+             50, 52, 6, 47, 46, 44, 24, 48]),
+        ([8], [0], [8, 7, 9]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            cases[i].2,
+            mut checks, mut failures);
+    }
+    // P20 (degenerate part): empty
+    // robots, a mismatched distance
+    // array, empty walls, a negative
+    // distance behaving as 0, zero
+    // distances destroying only the
+    // robots' own walls, and a robot and
+    // wall at position 0.
+    check_case([], [], [1],
+        mut checks, mut failures);
+    check_case([5], [], [5],
+        mut checks, mut failures);
+    check_case([5], [1], [],
+        mut checks, mut failures);
+    check_case([5], [-3], [5, 4],
+        mut checks, mut failures);
+    check_case([5, 9], [0, 0], [5, 9, 7],
+        mut checks, mut failures);
+    check_case([0], [0], [0],
+        mut checks, mut failures);
+    // P20 (ceiling part): arrays at the
+    // length ceiling, star and Solution
+    // arms (the brute arm's assignment
+    // search and the oracle's gap scans
+    // are for small cases). Robots at
+    // 3i + 2 with distance 1 firing left
+    // destroy every wall at 3i + 1;
+    // robots at 10i + 5 with distance 3
+    // reach no wall at 10i + 1; and a
+    // varied array where the two arms
+    // must agree.
+    let mut robots_a: Vec[i64] = [];
+    let mut distance_a: Vec[i64] = [];
+    let mut walls_a: Vec[i64] = [];
+    for i in 0..100000 {
+        robots_a.push(3 * i + 2);
+        distance_a.push(1);
+        walls_a.push(3 * i + 1);
+    }
+    expect(max_walls(robots_a, distance_a,
+        walls_a) == 100000,
+        mut checks, mut failures);
+    expect(Solution.max_walls(robots_a,
+        distance_a, walls_a) == 100000,
+        mut checks, mut failures);
+    let mut robots_b: Vec[i64] = [];
+    let mut distance_b: Vec[i64] = [];
+    let mut walls_b: Vec[i64] = [];
+    for i in 0..100000 {
+        robots_b.push(10 * i + 5);
+        distance_b.push(3);
+        walls_b.push(10 * i + 1);
+    }
+    expect(max_walls(robots_b, distance_b,
+        walls_b) == 0,
+        mut checks, mut failures);
+    expect(Solution.max_walls(robots_b,
+        distance_b, walls_b) == 0,
+        mut checks, mut failures);
+    let mut robots_c: Vec[i64] = [];
+    let mut distance_c: Vec[i64] = [];
+    let mut walls_c: Vec[i64] = [];
+    for i in 0..100000 {
+        robots_c.push(4 * i + 2);
+        distance_c.push(1 + i % 5);
+        walls_c.push(4 * i + 1 + (i * 7) % 4);
+    }
+    expect(max_walls(robots_c, distance_c,
+        walls_c)
+        == Solution.max_walls(robots_c,
+            distance_c, walls_c),
+        mut checks, mut failures);
+    // P21: the 200 big-case arrays, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        check_case(c.0, c.1, c.2,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(c.0, c.1, c.2));
+    }
+    expect(big_check == 50441648,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3661;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut full: i64 = 0;
+    let mut partial: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let robots = c.0;
+        let distance = c.1;
+        let walls = c.2;
+        let want = oracle(robots, distance,
+            walls);
+        let star = max_walls(robots,
+            distance, walls);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want == walls.len() {
+            full += 1;
+        } else {
+            partial += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm tries every
+        // assignment literally, so its
+        // agreement is the modelling
+        // check.
+        expect(star == want, mut checks,
+            mut failures);
+        expect(Solution.max_walls(robots,
+            distance, walls) == want,
+            mut checks, mut failures);
+        expect(max_walls_brute(robots,
+            distance, walls) == want,
+            mut checks, mut failures);
+        expect(star
+            == Solution.max_walls(robots,
+                distance, walls)
+            and star
+                == max_walls_brute(robots,
+                    distance, walls),
+            mut checks, mut failures);
+        // P6: no more walls fall than
+        // stand.
+        expect(star <= walls.len(),
+            mut checks, mut failures);
+        // P7: a wall on a robot's own
+        // position always falls, whichever
+        // way that robot fires.
+        expect(star >= shared_count(robots,
+            walls), mut checks,
+            mut failures);
+        // P8: with every distance zeroed,
+        // exactly the shared walls fall.
+        expect(max_walls(robots,
+            zero_distance(robots.len()),
+            walls)
+            == shared_count(robots, walls),
+            mut checks, mut failures);
+        // P9: reversing the robot order,
+        // distances carried along, is the
+        // same line of robots.
+        let rev = reversed_pair(robots,
+            distance);
+        expect(max_walls(rev.0, rev.1,
+            walls) == star,
+            mut checks, mut failures);
+        // P10: reversing the wall order
+        // changes nothing.
+        expect(max_walls(robots, distance,
+            reversed_walls(walls)) == star,
+            mut checks, mut failures);
+        // P11: translating every position
+        // by 100 changes no reach and no
+        // blocking.
+        let tr = translated(robots, walls);
+        expect(max_walls(tr.0, distance,
+            tr.1) == star,
+            mut checks, mut failures);
+        // P12: scaling every position and
+        // distance by 2 scales every
+        // bullet's path with it.
+        let sc = scaled(robots, distance,
+            walls);
+        expect(max_walls(sc.0, sc.1, sc.2)
+            == star, mut checks,
+            mut failures);
+        // P13: lengthening every distance
+        // by 3 can only destroy more.
+        expect(max_walls(robots,
+            longer(distance), walls)
+            >= star, mut checks,
+            mut failures);
+        // P14: a wall far beyond every
+        // bullet changes nothing.
+        let mut far_walls = walls.clone();
+        far_walls.push(10000);
+        expect(max_walls(robots, distance,
+            far_walls) == star,
+            mut checks, mut failures);
+        // P15: a far-away robot with a
+        // wall on its own position adds
+        // exactly that one wall.
+        let mut far_robots = robots.clone();
+        far_robots.push(10000);
+        let mut far_distance =
+            distance.clone();
+        far_distance.push(1);
+        let mut far_both = walls.clone();
+        far_both.push(10000);
+        expect(max_walls(far_robots,
+            far_distance, far_both)
+            == star + 1, mut checks,
+            mut failures);
+        // P16: with no walls standing,
+        // none fall.
+        expect(max_walls(robots, distance,
+            []) == 0, mut checks,
+            mut failures);
+        // P17: the star arm is
+        // deterministic.
+        expect(max_walls(robots, distance,
+            walls) == star,
+            mut checks, mut failures);
+        // P18: the generated case is in
+        // the valid domain.
+        expect(valid_case(robots, distance,
+            walls), mut checks,
+            mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 144933132,
+        mut checks, mut failures);
+    // P23: cases destroying every wall
+    // and cases leaving at least one
+    // standing both actually occur among
+    // the random cases.
+    expect(full == 510,
+        mut checks, mut failures);
+    expect(partial == 490,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

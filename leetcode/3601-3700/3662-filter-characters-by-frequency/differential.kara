@@ -1,0 +1,621 @@
+// LeetCode #3662: Filter Characters by
+// Frequency -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no
+// counting mechanism with any arm: it
+// sorts a copy of the characters, scans
+// the runs of equal characters to
+// decide which distinct characters
+// occur fewer than k times, and then
+// keeps the original characters that
+// are in that kept set -- no 26-slot
+// table as in the star arm, no
+// frequency Map as in the Solution arm,
+// and no per-position recount as in the
+// brute arm. The brute arm, which
+// recounts the whole string at every
+// position exactly as the statement
+// reads, is what validates the shared
+// frequency modelling. Cases are 1000
+// random cases from the LCG (seed 3662,
+// the same generation as the harness),
+// the 200 deterministic big-case
+// strings, the structured harness
+// cases, degenerate inputs, a string at
+// the length-100 constraint ceiling,
+// and length-100000 stress strings. The
+// checksum folds each oracle result as
+// in the harness. Probing note:
+// chaining s.chars().collect().sorted()
+// fails with error[E0236] -- the
+// collect() has no target type to
+// settle its open type parameter -- so
+// the oracle binds the collected
+// Vec[char] with its type first and
+// sorts that (classification: none,
+// designed API with the fix named in
+// the error).
+
+fn bump_other(
+        other: mut ref Vec[(char, i64)],
+        c: char) {
+    for i in 0..other.len() {
+        if other[i].0 == c {
+            other[i] = (c, other[i].1 + 1);
+            return;
+        }
+    }
+    other.push((c, 1));
+}
+
+fn other_count(other: ref Vec[(char, i64)],
+        c: char) -> i64 {
+    for i in 0..other.len() {
+        if other[i].0 == c {
+            return other[i].1;
+        }
+    }
+    0
+}
+
+fn filter_characters(s: ref String,
+        k: i64) -> String {
+    if k <= 1 {
+        return "";
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    let mut other: Vec[(char, i64)] = [];
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        if idx >= 0 and idx < 26 {
+            counts[idx] += 1;
+        } else {
+            bump_other(mut other, c);
+        }
+    }
+    let mut out = String.new();
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        let copies = if idx >= 0 and idx < 26 {
+            counts[idx]
+        } else {
+            other_count(other, c)
+        };
+        if copies < k {
+            out.push(c);
+        }
+    }
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn filter_characters(s: ref String,
+            k: i64) -> String {
+        let mut counts: Map[char, i64] =
+            Map.new();
+        for c in s.chars() {
+            *counts.entry(c).or_insert(0) += 1;
+        }
+        s.chars()
+            .filter(|c|
+                (counts.get(c) ?? 0) < k)
+            .collect()
+    }
+}
+
+fn filter_characters_brute(s: ref String,
+        k: i64) -> String {
+    let mut kept: Vec[char] = [];
+    for c in s.chars() {
+        let mut copies: i64 = 0;
+        for d in s.chars() {
+            if d == c {
+                copies += 1;
+            }
+        }
+        if copies < k {
+            kept.push(c);
+        }
+    }
+    kept.iter().map(|c| *c).collect()
+}
+
+fn oracle(s: ref String, k: i64) -> String {
+    let chars: Vec[char] =
+        s.chars().collect();
+    let sorted = chars.sorted();
+    let mut kept: Vec[char] = [];
+    let mut i: i64 = 0;
+    while i < sorted.len() {
+        let mut j = i;
+        while j < sorted.len()
+                and sorted[j] == sorted[i] {
+            j += 1;
+        }
+        // The run sorted[i..j] is every
+        // occurrence of one character.
+        if j - i < k {
+            kept.push(sorted[i]);
+        }
+        i = j;
+    }
+    let mut out: Vec[char] = [];
+    for c in s.chars() {
+        if kept.contains(c) {
+            out.push(c);
+        }
+    }
+    out.iter().map(|c| *c).collect()
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_result(check0: i64,
+        ans: ref String) -> i64 {
+    let mut check = fold(check0,
+        ans.chars().count());
+    for c in ans.chars() {
+        check = fold(check, c as i64);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (String, i64) {
+    let k = 1 + next_random(mut seed) % 6;
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e', 'f'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..20 {
+        cs.push(alphabet[
+            next_random(mut seed) % 6]);
+    }
+    let s: String = cs.iter()
+        .map(|c| *c).collect();
+    (s, k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % 6;
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(alphabet[
+            next_random(mut seed) % 5]);
+    }
+    let s: String = cs.iter()
+        .map(|c| *c).collect();
+    (s, k)
+}
+
+fn freq_of(s: ref String, c: char) -> i64 {
+    let mut copies: i64 = 0;
+    for d in s.chars() {
+        if d == c {
+            copies += 1;
+        }
+    }
+    copies
+}
+
+fn is_subsequence(needle: ref String,
+        hay: ref String) -> bool {
+    let mut rest: Vec[char] = [];
+    for c in needle.chars() {
+        rest.push(c);
+    }
+    let mut at: i64 = 0;
+    for c in hay.chars() {
+        if at < rest.len()
+                and rest[at] == c {
+            at += 1;
+        }
+    }
+    at == rest.len()
+}
+
+// Every character occurring fewer than
+// k times in s occurs in ans exactly as
+// often as in s, and every other
+// character of s is absent from ans.
+fn threshold_ok(s: ref String,
+        ans: ref String, k: i64) -> bool {
+    for c in s.chars() {
+        if freq_of(s, c) < k {
+            if freq_of(ans, c)
+                    != freq_of(s, c) {
+                return false;
+            }
+        } else if freq_of(ans, c) != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn reversed_str(s: ref String) -> String {
+    s.chars().rev().collect()
+}
+
+// Relabels the random domain's letters
+// a..e by a rotation, an injective map,
+// so every equality and frequency is
+// preserved.
+fn rotated_letters(s: ref String)
+        -> String {
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e'];
+    let mut cs: Vec[char] = [];
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        cs.push(alphabet[(idx + 1) % 5]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn appended(s: ref String, c: char)
+        -> String {
+    let mut out = s.clone();
+    out.push(c);
+    out
+}
+
+fn doubled(s: ref String) -> String {
+    let mut out = s.clone();
+    out.push_str(s);
+    out
+}
+
+fn distinct_count(s: ref String) -> i64 {
+    let mut seen: Vec[char] = [];
+    for c in s.chars() {
+        if not seen.contains(c) {
+            seen.push(c);
+        }
+    }
+    seen.len()
+}
+
+fn valid_case(s: ref String, k: i64)
+        -> bool {
+    let n = s.chars().count();
+    if n < 1 or n > 12 {
+        return false;
+    }
+    if k < 1 or k > 6 {
+        return false;
+    }
+    for c in s.chars() {
+        if c < 'a' or c > 'e' {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String, k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s, k);
+    expect(filter_characters(s, k) == want,
+        mut checks, mut failures);
+    expect(Solution.filter_characters(s, k)
+        == want, mut checks, mut failures);
+    expect(filter_characters_brute(s, k)
+        == want, mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(filter_characters(
+        "aadbbcccca", 3) == "dbb",
+        mut checks, mut failures);
+    expect(filter_characters("xyz", 2)
+        == "xyz", mut checks,
+        mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(String, i64)] = [
+        ("aadbbcccca", 3),
+        ("xyz", 2),
+        ("aaaa", 2),
+        ("a", 1),
+        ("a", 2),
+        ("aabbcc", 3),
+        ("abcabc", 2),
+        ("abacabad", 3),
+        ("programming", 2),
+        ("aaabbc", 3),
+        ("zyx", 1),
+        ("zyx", 2),
+        ("banana", 2),
+        ("banana", 3),
+        ("mississippi", 3),
+        ("aabbaa", 3),
+        ("abcdeabcde", 3),
+        ("abcdeabcde", 2),
+        ("zzzyzz", 4),
+        ("abcdefghijklmnopqrstuvwxyz", 2),
+        ("abcdefghijklmnopqrstuvwxyz", 1),
+        ("aaaaaaaaaa", 10),
+        ("aaaaaaaaaa", 11),
+        ("hello", 2),
+        ("bookkeeper", 3),
+        ("z", 100),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P20 (degenerate part): the empty
+    // string, k below the domain, k above
+    // the length, and characters outside
+    // a..z -- uppercase, a space and a
+    // non-ASCII letter -- which the arms
+    // handle even though the constraints
+    // exclude them.
+    check_case("", 1, mut checks,
+        mut failures);
+    check_case("", 5, mut checks,
+        mut failures);
+    check_case("abc", 0, mut checks,
+        mut failures);
+    check_case("abc", -3, mut checks,
+        mut failures);
+    check_case("AaA", 2, mut checks,
+        mut failures);
+    check_case("AaAa", 3, mut checks,
+        mut failures);
+    check_case("a b a", 2, mut checks,
+        mut failures);
+    check_case("ééx", 2, mut checks,
+        mut failures);
+    check_case("zz", 100, mut checks,
+        mut failures);
+    // P20 (ceiling part): a length-100
+    // string cycling the alphabet, at
+    // the constraint ceiling -- a..v occur
+    // four times and w..z three, so k = 4
+    // keeps exactly the w..z positions --
+    // all arms against the oracle; then
+    // length-100000 stress strings cycling
+    // the alphabet (each letter about
+    // 3846 times), where k = 4000 keeps
+    // everything and k = 3000 keeps
+    // nothing, on the star, Solution and
+    // oracle arms (the brute arm's
+    // recount is quadratic).
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e', 'f', 'g', 'h', 'i',
+        'j', 'k', 'l', 'm', 'n', 'o', 'p',
+        'q', 'r', 's', 't', 'u', 'v', 'w',
+        'x', 'y', 'z'];
+    let mut cs100: Vec[char] = [];
+    for i in 0..100 {
+        cs100.push(alphabet[i % 26]);
+    }
+    let s100: String = cs100.iter()
+        .map(|c| *c).collect();
+    check_case(s100, 4, mut checks,
+        mut failures);
+    expect(filter_characters(s100, 4)
+        .chars().count() == 12,
+        mut checks, mut failures);
+    let mut cs_big: Vec[char] = [];
+    for i in 0..100000 {
+        cs_big.push(alphabet[i % 26]);
+    }
+    let s_big: String = cs_big.iter()
+        .map(|c| *c).collect();
+    expect(filter_characters(s_big, 4000)
+        == s_big, mut checks,
+        mut failures);
+    expect(Solution.filter_characters(
+        s_big, 4000) == s_big,
+        mut checks, mut failures);
+    expect(oracle(s_big, 4000) == s_big,
+        mut checks, mut failures);
+    expect(filter_characters(s_big, 3000)
+        == "", mut checks, mut failures);
+    expect(Solution.filter_characters(
+        s_big, 3000) == "",
+        mut checks, mut failures);
+    expect(oracle(s_big, 3000) == "",
+        mut checks, mut failures);
+    // P21: the 200 big-case strings, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut seed_big = 3662;
+    let mut big_check: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed_big);
+        check_case(c.0, c.1, mut checks,
+            mut failures);
+        big_check = fold_result(big_check,
+            oracle(c.0, c.1));
+    }
+    expect(big_check == 43186453,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3662;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut empty_answers: i64 = 0;
+    let mut full_answers: i64 = 0;
+    let mut partial_answers: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let s = c.0;
+        let k = c.1;
+        let want = oracle(s, k);
+        let star = filter_characters(s, k);
+        check_oracle = fold_result(
+            check_oracle, want);
+        check_star = fold_result(
+            check_star, star);
+        if want == "" {
+            empty_answers += 1;
+        } else if want == s {
+            full_answers += 1;
+        } else {
+            partial_answers += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm recounts literally,
+        // so its agreement is the
+        // modelling check.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.filter_characters(
+            s, k) == want,
+            mut checks, mut failures);
+        expect(filter_characters_brute(
+            s, k) == want,
+            mut checks, mut failures);
+        expect(star
+            == Solution.filter_characters(
+                s, k)
+            and star
+                == filter_characters_brute(
+                    s, k),
+            mut checks, mut failures);
+        // P6: at k = 1 nothing can occur
+        // fewer than once, so the result
+        // is always empty.
+        expect(filter_characters(s, 1)
+            == "", mut checks,
+            mut failures);
+        // P7: at k above the length every
+        // frequency is below k, so the
+        // whole string is kept.
+        expect(filter_characters(s,
+            s.chars().count() + 1) == s,
+            mut checks, mut failures);
+        // P8: the result is a subsequence
+        // of s -- order preserved, nothing
+        // invented.
+        expect(is_subsequence(star, s),
+            mut checks, mut failures);
+        // P9: kept characters occur in
+        // the result exactly as often as
+        // in s and dropped characters are
+        // absent -- every occurrence of a
+        // qualifying character is kept.
+        expect(threshold_ok(s, star, k),
+            mut checks, mut failures);
+        // P10: reversing s reverses the
+        // result; frequencies are the
+        // same and order flips.
+        expect(filter_characters(
+            reversed_str(s), k)
+            == reversed_str(star),
+            mut checks, mut failures);
+        // P11: relabeling a..e by a
+        // rotation preserves every
+        // equality, so the result is the
+        // relabeled result.
+        expect(filter_characters(
+            rotated_letters(s), k)
+            == rotated_letters(star),
+            mut checks, mut failures);
+        // P12: appending a fresh letter
+        // z, absent from the random
+        // domain, appends it to the
+        // result exactly when k > 1 lets
+        // a singleton through.
+        expect(filter_characters(
+            appended(s, 'z'), k)
+            == (if k > 1 {
+                appended(star, 'z')
+            } else {
+                ""
+            }), mut checks, mut failures);
+        // P13: doubling s doubles every
+        // frequency, so doubling k as
+        // well keeps the same characters
+        // in both copies.
+        expect(filter_characters(
+            doubled(s), 2 * k)
+            == doubled(star),
+            mut checks, mut failures);
+        // P14: raising k by one can only
+        // keep more: the result at k is
+        // a subsequence of the result at
+        // k + 1.
+        expect(is_subsequence(star,
+            filter_characters(s, k + 1)),
+            mut checks, mut failures);
+        // P15: filtering the result again
+        // at the same k changes nothing;
+        // its characters kept their
+        // frequencies from s.
+        expect(filter_characters(star, k)
+            == star, mut checks,
+            mut failures);
+        // P16: the result is no longer
+        // than s and uses no more
+        // distinct characters.
+        expect(star.chars().count()
+            <= s.chars().count()
+            and distinct_count(star)
+                <= distinct_count(s),
+            mut checks, mut failures);
+        // P17: the star arm is
+        // deterministic.
+        expect(filter_characters(s, k)
+            == star, mut checks,
+            mut failures);
+        // P18: the generated case is in
+        // the valid domain.
+        expect(valid_case(s, k),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 341285396,
+        mut checks, mut failures);
+    // P23: empty, whole-string and
+    // partial results all actually occur
+    // among the random cases.
+    expect(empty_answers == 199,
+        mut checks, mut failures);
+    expect(full_answers == 526,
+        mut checks, mut failures);
+    expect(partial_answers == 275,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,306 @@
+// LeetCode #3661: Maximum Walls Destroyed
+// by Robots -- the brute arm: the
+// statement literally. Robots on a line
+// each fire one bullet left or right,
+// travelling at most their distance and
+// stopping at the first other robot in
+// the way; a wall on a robot's own
+// position can be destroyed by that
+// robot. Return the most unique walls any
+// choice of directions destroys.
+//
+// Every assignment of directions is
+// tried: a recursion fixes each robot's
+// direction in turn, left then right, and
+// at each complete assignment every wall
+// is tested against every robot exactly
+// as the statement reads -- the wall lies
+// in the direction fired, within the
+// robot's distance, and no other robot
+// stands between the shooter and the
+// wall, a robot on the wall's own
+// position included, since the bullet
+// stops there and that wall is the
+// blocking robot's to destroy, not the
+// shooter's. Nothing is sorted and no gap
+// structure is assumed, which is what
+// lets this arm validate the other arms'
+// modelling. The search is exponential in
+// the robot count: only small cases,
+// which is all the harness feeds it.
+// Empty robots or walls, and a distance
+// array whose length differs from the
+// robots', answer 0; a negative distance
+// behaves as 0. Idiomatic probing: the
+// direction array as a Vec[i64] carried
+// by `mut ref` through the recursion,
+// overwritten in place for each branch,
+// was probed with karac check and runs
+// and works as written. No gaps
+// (classification: none).
+
+fn brute_count(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64],
+        dirs: ref Vec[i64]) -> i64 {
+    let mut count: i64 = 0;
+    for w in walls {
+        let mut hit = false;
+        for i in 0..robots.len() {
+            let pos = robots[i];
+            let dist = distance[i].max(0);
+            if dirs[i] == 0 {
+                if pos - dist <= w
+                        and w <= pos {
+                    let mut blocked = false;
+                    for q in robots {
+                        if w <= q and q < pos {
+                            blocked = true;
+                        }
+                    }
+                    if not blocked {
+                        hit = true;
+                    }
+                }
+            } else {
+                if pos <= w
+                        and w <= pos + dist {
+                    let mut blocked = false;
+                    for q in robots {
+                        if pos < q and q <= w {
+                            blocked = true;
+                        }
+                    }
+                    if not blocked {
+                        hit = true;
+                    }
+                }
+            }
+        }
+        if hit {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn brute_search(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64], i: i64,
+        dirs: mut ref Vec[i64]) -> i64 {
+    if i == robots.len() {
+        return brute_count(robots,
+            distance, walls, dirs);
+    }
+    dirs[i] = 0;
+    let firing_left = brute_search(robots,
+        distance, walls, i + 1, mut dirs);
+    dirs[i] = 1;
+    let firing_right = brute_search(robots,
+        distance, walls, i + 1, mut dirs);
+    firing_left.max(firing_right)
+}
+
+fn max_walls_brute(robots: ref Vec[i64],
+        distance: ref Vec[i64],
+        walls: ref Vec[i64]) -> i64 {
+    if robots.len() != distance.len()
+            or robots.len() == 0
+            or walls.len() == 0 {
+        return 0;
+    }
+    let mut dirs: Vec[i64] = [];
+    for _i in 0..robots.len() {
+        dirs.push(0);
+    }
+    brute_search(robots, distance, walls,
+        0, mut dirs)
+}
+
+// ---- test harness
+// ------------------------
+// The first three cases are the examples
+// in the README: one robot firing left
+// (1); the two robots at 10 and 2
+// destroying all three walls (3); and the
+// long shot blocked by the second robot
+// (0). Then extras: a wall on the robot
+// itself (1); a left shot reaching
+// exactly to its limit (2); a right shot
+// sweeping three walls (3); no wall in
+// range either way (0); the robot's own
+// wall plus one side (2); both robots
+// firing into the gap between them (3); a
+// wall on the neighbouring robot,
+// destroyed by that robot and not by the
+// long shot into it (1); a wall just past
+// the neighbour, reached by the
+// neighbour's own short shot (1), and one
+// step further, reached by nobody (0);
+// both robots firing into one gap, its
+// three walls counted once (3); the two
+// end shots beating the shared middle
+// wall (4); a gap worth more than either
+// end (4); adjacent robots firing outward
+// over every wall (6); the same end-shot
+// case with robots and walls unsorted
+// (4); walls only on the robots
+// themselves (2); a chain of four robots
+// over twelve walls, all but one
+// destroyed (11); shared walls plus both
+// gap walls of a three-robot chain (5);
+// the position and distance ceilings
+// together (2); three robots whose inward
+// shots each cover a pair of gap walls
+// (5); a middle robot with the long reach
+// taking both gaps (4); four robots
+// trading ends against gaps (7); a six-
+// robot, fifty-seven-wall case answering
+// 37; and a zero-distance robot
+// destroying only its own wall (1).
+// Answers print space-separated on the
+// first line. Then a big case: 200
+// deterministic cases of six robots at 2
+// + 4i + (t + i) % 3 with distances 1 +
+// (t + 2i) % 7 and fourteen walls at 1 +
+// (5j + t) % 29, for t in 0..200. And
+// 1000 random cases from the LCG (seed
+// 3661): 1 to 8 robots at distinct
+// positions in 1..16 drawn by rejection,
+// distances in 1..6, and 1 to 12 walls at
+// distinct positions in 1..16, also by
+// rejection -- small enough for the brute
+// arm's assignment search, with 510 cases
+// destroying every wall and 490 leaving
+// at least one standing. Every checksum
+// folds an answer as check = (check * 131
+// + ans) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let mut robots: Vec[i64] = [];
+    let mut distance: Vec[i64] = [];
+    for i in 0..6 {
+        robots.push(2 + 4 * i + (t + i) % 3);
+        distance.push(1 + (t + 2 * i) % 7);
+    }
+    let mut walls: Vec[i64] = [];
+    for j in 0..14 {
+        walls.push(1 + (j * 5 + t) % 29);
+    }
+    (robots, distance, walls)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 8;
+    let mut robots: Vec[i64] = [];
+    while robots.len() < n {
+        let p = 1 + next_random(mut seed) % 16;
+        if not robots.contains(p) {
+            robots.push(p);
+        }
+    }
+    let mut distance: Vec[i64] = [];
+    for _i in 0..n {
+        distance.push(
+            1 + next_random(mut seed) % 6);
+    }
+    let m = 1 + next_random(mut seed) % 12;
+    let mut walls: Vec[i64] = [];
+    while walls.len() < m {
+        let p = 1 + next_random(mut seed) % 16;
+        if not walls.contains(p) {
+            walls.push(p);
+        }
+    }
+    (robots, distance, walls)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[i64],
+            Vec[i64])] = [
+        ([4], [3], [1, 10]),
+        ([10, 2], [5, 1], [5, 2, 7]),
+        ([1, 2], [100, 1], [10]),
+        ([5], [1], [5]),
+        ([5], [3], [2, 3, 9]),
+        ([5], [3], [1, 6, 7, 8]),
+        ([5], [2], [1, 9]),
+        ([5], [2], [3, 5, 7]),
+        ([3, 7], [3, 3], [4, 5, 6]),
+        ([1, 5], [10, 1], [5]),
+        ([1, 5], [10, 1], [6]),
+        ([1, 5], [10, 1], [7]),
+        ([2, 8], [5, 5], [4, 5, 6]),
+        ([5, 11], [4, 4], [1, 2, 8, 14, 15]),
+        ([5, 11], [4, 4], [1, 7, 8, 9, 14]),
+        ([3, 4],
+            [10, 10],
+            [1, 2, 3, 4, 5, 6]),
+        ([11, 5], [4, 4], [14, 1, 8, 2, 15]),
+        ([5, 11], [6, 6], [5, 11]),
+        ([2, 5, 8, 11],
+            [2, 2, 2, 2],
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+             11, 12]),
+        ([3, 6, 9],
+            [1, 1, 1],
+            [3, 6, 9, 4, 8]),
+        ([1000000000],
+            [100000],
+            [999900000, 1000000000]),
+        ([10, 20, 30],
+            [9, 9, 9],
+            [1, 11, 19, 21, 29, 39]),
+        ([10, 20, 30],
+            [5, 15, 5],
+            [6, 14, 16, 24, 26, 34]),
+        ([6, 12, 18, 24],
+            [5, 5, 5, 5],
+            [1, 7, 11, 13, 17, 19, 23, 29]),
+        ([17, 59, 32, 11, 72, 18],
+            [5, 7, 6, 5, 2, 10],
+            [17, 25, 33, 29, 54, 53, 18, 35,
+             39, 37, 20, 14, 34, 13, 16, 58,
+             22, 51, 56, 27, 10, 15, 12, 23,
+             45, 43, 21, 2, 42, 7, 32, 40, 8,
+             9, 1, 5, 55, 30, 38, 4, 3, 31,
+             36, 41, 57, 28, 11, 49, 26, 19,
+             50, 52, 6, 47, 46, 44, 24, 48]),
+        ([8], [0], [8, 7, 9]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = max_walls_brute(cases[i].0,
+            cases[i].1, cases[i].2);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big,
+            max_walls_brute(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3661;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            max_walls_brute(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

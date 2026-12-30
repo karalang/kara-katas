@@ -1,0 +1,256 @@
+// LeetCode #3662: Filter Characters by
+// Frequency -- the star arm. Given a
+// string s of lowercase English letters
+// and an integer k, build the string of
+// exactly those characters of s that
+// occur fewer than k times in the whole
+// of s, keeping every occurrence of a
+// qualifying character and the original
+// order; the empty string when none
+// qualify.
+//
+// The decision for a character depends
+// only on its total frequency, never on
+// its position, so two passes settle
+// it: count every letter into a fixed
+// 26-slot table indexed by c - 'a',
+// then walk s again and push each
+// character whose slot is below k. That
+// is O(n) time and O(1) space besides
+// the output, with no hashing: the
+// alphabet bound is what the table
+// spends. Characters outside a..z,
+// which the constraints exclude, are
+// counted in a small overflow list of
+// (char, count) pairs searched
+// linearly, so the arm still answers
+// the literal question on any input; on
+// lowercase input the list stays empty.
+// k <= 1 answers empty at once, since
+// every character present occurs at
+// least once. Idiomatic probing:
+// Vec.filled(26, 0) for the table (a
+// [0; 26] literal builds an Array, not
+// a Vec -- error[E0200] names
+// Vec.filled), indexing by c as i64 -
+// 'a' as i64 (char does not implement
+// Sub, error[E0208], so the casts are
+// the spelling), String.new() with
+// out.push(c), and s.chars() iteration
+// were probed with karac check and runs
+// and work as written. No gaps
+// (classification: none; the two
+// rejected spellings are designed API
+// with the alternative named in the
+// error).
+
+fn bump_other(
+        other: mut ref Vec[(char, i64)],
+        c: char) {
+    for i in 0..other.len() {
+        if other[i].0 == c {
+            other[i] = (c, other[i].1 + 1);
+            return;
+        }
+    }
+    other.push((c, 1));
+}
+
+fn other_count(other: ref Vec[(char, i64)],
+        c: char) -> i64 {
+    for i in 0..other.len() {
+        if other[i].0 == c {
+            return other[i].1;
+        }
+    }
+    0
+}
+
+fn filter_characters(s: ref String,
+        k: i64) -> String {
+    if k <= 1 {
+        return "";
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    let mut other: Vec[(char, i64)] = [];
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        if idx >= 0 and idx < 26 {
+            counts[idx] += 1;
+        } else {
+            bump_other(mut other, c);
+        }
+    }
+    let mut out = String.new();
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        let copies = if idx >= 0 and idx < 26 {
+            counts[idx]
+        } else {
+            other_count(other, c)
+        };
+        if copies < k {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README: "aadbbcccca" at k = 3
+// keeps only d (once) and the two b's,
+// giving "dbb", and "xyz" at k = 2
+// keeps everything. Then extras: four
+// copies at k = 2 (empty); a single
+// letter at k = 1 (empty) and at k = 2
+// (kept); three doubled letters at k =
+// 3 (all kept) and three letters each
+// exactly k = 2 times (empty, the
+// strict-inequality boundary); a mixed
+// string whose only frequent letter is
+// a, four times, at k = 3;
+// "programming" at k = 2, keeping the
+// singletons in order; three a's, two
+// b's and a c at k = 3; reverse-
+// alphabet singletons at k = 1 (empty)
+// and k = 2 (kept in their original,
+// unsorted order); "banana" at k = 2
+// (only b) and at k = 3 (b and both
+// n's); "mississippi" at k = 3 (m and
+// both p's); four a's around two b's at
+// k = 3; five doubled letters at k = 3
+// (all) and at k = 2 (empty); five z's
+// around a y at k = 4 (only y); the
+// whole alphabet at k = 2 (all) and at
+// k = 1 (empty); ten copies at k = 10
+// (empty, frequency equals k) and at k
+// = 11 (all kept, k above the length);
+// "hello" at k = 2 (the doubled l
+// drops); "bookkeeper" at k = 3 (the
+// tripled e drops); and a lone z at k =
+// 100. Each answer prints as [result]
+// (empty as []), space-separated on the
+// first line. Then a big case: 200
+// strings of length 20 over a..f from
+// the LCG (seed 3662), each preceded by
+// a draw setting k uniform in 1..6, 140
+// of them nonempty and 18 kept whole.
+// And 1000 random cases from the LCG
+// (seed 3662, fresh): length uniform in
+// 1..12, k uniform in 1..6, letters
+// uniform in a..e, with 199 empty, 526
+// kept whole and 275 partial results.
+// Every checksum folds a result as
+// fold(check, result length) then
+// fold(check, char code) per character,
+// where fold(check, v) = (check * 131 +
+// v) % 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_result(check0: i64,
+        ans: ref String) -> i64 {
+    let mut check = fold(check0,
+        ans.chars().count());
+    for c in ans.chars() {
+        check = fold(check, c as i64);
+    }
+    check
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (String, i64) {
+    let k = 1 + next_random(mut seed) % 6;
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e', 'f'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..20 {
+        cs.push(alphabet[
+            next_random(mut seed) % 6]);
+    }
+    let s: String = cs.iter()
+        .map(|c| *c).collect();
+    (s, k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % 6;
+    let alphabet: Vec[char] = ['a', 'b',
+        'c', 'd', 'e'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(alphabet[
+            next_random(mut seed) % 5]);
+    }
+    let s: String = cs.iter()
+        .map(|c| *c).collect();
+    (s, k)
+}
+
+fn main() {
+    let cases: Vec[(String, i64)] = [
+        ("aadbbcccca", 3),
+        ("xyz", 2),
+        ("aaaa", 2),
+        ("a", 1),
+        ("a", 2),
+        ("aabbcc", 3),
+        ("abcabc", 2),
+        ("abacabad", 3),
+        ("programming", 2),
+        ("aaabbc", 3),
+        ("zyx", 1),
+        ("zyx", 2),
+        ("banana", 2),
+        ("banana", 3),
+        ("mississippi", 3),
+        ("aabbaa", 3),
+        ("abcdeabcde", 3),
+        ("abcdeabcde", 2),
+        ("zzzyzz", 4),
+        ("abcdefghijklmnopqrstuvwxyz", 2),
+        ("abcdefghijklmnopqrstuvwxyz", 1),
+        ("aaaaaaaaaa", 10),
+        ("aaaaaaaaaa", 11),
+        ("hello", 2),
+        ("bookkeeper", 3),
+        ("z", 100),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = filter_characters(cases[i].0,
+            cases[i].1);
+        shown.push("[" + ans + "]");
+    }
+    println(shown.join(" "));
+    let mut seed = 3662;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold_result(big,
+            filter_characters(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3662;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed2);
+        check = fold_result(check,
+            filter_characters(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

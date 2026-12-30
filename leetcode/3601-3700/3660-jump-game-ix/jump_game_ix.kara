@@ -1,0 +1,225 @@
+// LeetCode #3660: Jump Game IX --
+// the star arm. From index i a jump
+// right to j > i is allowed only when
+// nums[j] < nums[i], and a jump left
+// to j < i only when nums[j] >
+// nums[i]. For each i, report the
+// largest value reachable by any
+// sequence of valid jumps.
+//
+// Let pre[i] be the maximum of
+// nums[0..=i] and suf the minimum of
+// the values strictly right of i.
+// Scanning right to left: if pre[i]
+// > suf, then from i one can reach
+// the position holding pre[i] (jump
+// left to it, or it is i itself),
+// jump right down to the position
+// holding suf, and from there reach
+// whatever i + 1 reaches -- so ans[i]
+// = ans[i + 1]. Otherwise every value
+// right of i is at least pre[i], no
+// rightward jump from any value at
+// most pre[i] can land anywhere new,
+// and the best reachable is pre[i]
+// itself. The last index answers
+// pre[n - 1], the global maximum:
+// jump left straight to it, or it is
+// the maximum. Two linear scans,
+// O(n) time and O(n) space for the
+// prefix maxima and the answer. An
+// empty array answers an empty array;
+// zero and negative values follow the
+// same rules. Idiomatic probing:
+// building the answer as a Vec of
+// zeros and assigning into it while
+// scanning `(0..n - 1).rev()` was
+// probed with karac check and runs
+// and works as written. No gaps
+// (classification: none).
+
+fn jump_game_ix(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let n = nums.len();
+    if n == 0 {
+        return [];
+    }
+    let mut pre: Vec[i64] = [];
+    let mut best = nums[0];
+    for x in nums {
+        if x > best {
+            best = x;
+        }
+        pre.push(best);
+    }
+    let mut ans: Vec[i64] = [];
+    for _i in 0..n {
+        ans.push(0);
+    }
+    ans[n - 1] = pre[n - 1];
+    let mut suf = nums[n - 1];
+    for i in (0..n - 1).rev() {
+        ans[i] = if pre[i] > suf {
+            ans[i + 1]
+        } else {
+            pre[i]
+        };
+        if nums[i] < suf {
+            suf = nums[i];
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the
+// examples in the README: [2, 1, 3]
+// answers [2, 2, 3], since index 0
+// cannot climb to the 3 on its right
+// (rightward jumps only land on
+// smaller values) while index 1 jumps
+// left to the 2; and [2, 3, 1] answers
+// [3, 3, 3], since index 0 jumps right
+// down to the 1 and then left up to
+// the 3. Then extras: a single element
+// ([1]); an equal pair, between which
+// no jump is legal either way
+// ([5, 5]); ascending, where nothing
+// climbs ([1, 2, 3]); descending,
+// where everything reaches the front
+// ([3, 3, 3]); [1, 3, 2] answering
+// [1, 3, 3]; [3, 1, 2] answering all
+// 3s; a doubled value beside a smaller
+// one, both ways round ([2, 2, 1] and
+// [1, 2, 2]); [11, 18, 11], where the
+// first 11 cannot reach the 18 on its
+// right ([11, 18, 18]); [30, 21, 5, 35,
+// 24], where the dip to 5 bridges
+// everything to the 35; [4, 1, 3, 2]
+// answering all 4s; two separate
+// components ([2, 1, 4, 3] answering
+// [2, 2, 4, 4]); [3, 4, 1, 2] answering
+// all 4s; [1, 4, 3, 2] answering
+// [1, 4, 4, 4]; [5, 4, 6, 1, 2] and
+// [2, 5, 1, 4, 3] and [6, 1, 2, 3],
+// each bridged to its maximum;
+// [1, 2, 1, 2] answering [1, 2, 2, 2];
+// the value ceiling bridged by a 1
+// ([1000000000, 1, 999999999] answering
+// all 1000000000) and unbridged
+// ([1, 1000000000]); three equal values
+// ([7, 7, 7]); [9, 8, 10, 7] answering
+// all 10s; and [8, 9, 7, 10], where the
+// dip to 7 reaches the 9 but nothing
+// reaches the 10 on the far right
+// ([9, 9, 9, 10]). Each answer prints
+// comma-separated, cases separated by
+// "; ", on the first line. Then a big
+// case: 200 deterministic arrays of
+// length 10, nums[i] = 1 + (5i + 3t +
+// i * t) % 9 for t in 0..200. And 1000
+// random cases from the LCG (seed
+// 3660): length uniform in 1..11,
+// values uniform in 1..6, small enough
+// for the brute arm's jump graph, with
+// 650 of them reaching the global
+// maximum from index 0 and 833
+// answering some index above its own
+// value. Every checksum folds each
+// answer element in order as check =
+// (check * 131 + ans[i]) % 1000000007.
+
+fn fold_ans(check: i64,
+        ans: ref Vec[i64]) -> i64 {
+    let mut c = check;
+    for v in ans {
+        c = (c * 131 + v) % 1000000007;
+    }
+    c
+}
+
+fn show(ans: ref Vec[i64]) -> String {
+    let mut parts: Vec[String] = [];
+    for v in ans {
+        parts.push(f"{v}");
+    }
+    parts.join(",")
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for i in 0..10 {
+        nums.push(1 + (i * 5 + t * 3
+            + i * t) % 9);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 11;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 6);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [2, 1, 3],
+        [2, 3, 1],
+        [1],
+        [5, 5],
+        [1, 2, 3],
+        [3, 2, 1],
+        [1, 3, 2],
+        [3, 1, 2],
+        [2, 2, 1],
+        [1, 2, 2],
+        [11, 18, 11],
+        [30, 21, 5, 35, 24],
+        [4, 1, 3, 2],
+        [2, 1, 4, 3],
+        [3, 4, 1, 2],
+        [1, 4, 3, 2],
+        [5, 4, 6, 1, 2],
+        [2, 5, 1, 4, 3],
+        [6, 1, 2, 3],
+        [1, 2, 1, 2],
+        [1000000000, 1, 999999999],
+        [1, 1000000000],
+        [7, 7, 7],
+        [9, 8, 10, 7],
+        [8, 9, 7, 10],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(show(
+            jump_game_ix(cases[i])));
+    }
+    println(shown.join("; "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold_ans(big,
+            jump_game_ix(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3660;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        check = fold_ans(check,
+            jump_game_ix(
+                random_case(mut seed)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,480 @@
+// LeetCode #3663: Find The Least
+// Frequent Digit -- differential.
+// Copies of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle
+// shares no mechanism with any arm: for
+// each digit 0..10 in turn it recounts
+// that digit by peeling a fresh copy of
+// n all the way down, keeping no table
+// -- no ten-slot frequency Vec as in
+// the star arm, no string and Map as in
+// the Solution arm, and no digit list
+// with candidate scans as in the brute
+// arm. Cases are 1000 random cases from
+// the LCG (seed 3663, the same
+// generation as the harness), the 200
+// deterministic big-case numbers, the
+// structured harness cases, degenerate
+// inputs, and numbers at the constraint
+// ceiling. The checksum folds each
+// oracle answer digit as in the
+// harness.
+
+fn least_frequent_digit(n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(10, 0);
+    let mut x = if n < 0 { -n } else { n };
+    while x > 0 {
+        counts[x % 10] += 1;
+        x = x / 10;
+    }
+    let mut best: i64 = 0;
+    let mut best_count: i64 = 11;
+    for d in 0..10 {
+        if counts[d] > 0
+                and counts[d] < best_count {
+            best = d;
+            best_count = counts[d];
+        }
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn least_frequent_digit(n: i64) -> i64 {
+        let mut counts: Map[i64, i64] =
+            Map.new();
+        for ch in f"{n}".chars() {
+            if ch.is_digit(10) {
+                let d = ch as i64 - 48;
+                *counts.entry(d).or_insert(0)
+                    += 1;
+            }
+        }
+        let mut best: i64 = 0;
+        let mut best_count: i64 = 11;
+        for d in 0..10 {
+            let c = counts.get(d) ?? 0;
+            if c > 0 and c < best_count {
+                best = d;
+                best_count = c;
+            }
+        }
+        best
+    }
+}
+
+fn least_frequent_digit_brute(n: i64)
+        -> i64 {
+    let mut digits: Vec[i64] = [];
+    let mut x = if n < 0 { -n } else { n };
+    if x == 0 {
+        digits.push(0);
+    }
+    while x > 0 {
+        digits.push(x % 10);
+        x = x / 10;
+    }
+    let mut best: i64 = 0;
+    let mut best_count: i64 = 11;
+    for i in 0..digits.len() {
+        let mut copies: i64 = 0;
+        for j in 0..digits.len() {
+            if digits[j] == digits[i] {
+                copies += 1;
+            }
+        }
+        if copies < best_count
+                or (copies == best_count
+                    and digits[i] < best) {
+            best = digits[i];
+            best_count = copies;
+        }
+    }
+    best
+}
+
+fn oracle(n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    let x = if n < 0 { -n } else { n };
+    let mut best: i64 = 0;
+    let mut best_count: i64 = 11;
+    for d in 0..10 {
+        let mut copies: i64 = 0;
+        let mut y = x;
+        while y > 0 {
+            if y % 10 == d {
+                copies += 1;
+            }
+            y = y / 10;
+        }
+        if copies > 0 and copies < best_count {
+            best = d;
+            best_count = copies;
+        }
+    }
+    best
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> i64 {
+    100000000 + (1234567 * t) % 900000000
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let len = 1 + next_random(mut seed) % 7;
+    let mut n = 1 + next_random(mut seed) % 9;
+    for _i in 1..len {
+        n = n * 10 + next_random(mut seed) % 10;
+    }
+    n
+}
+
+// How often digit d occurs in n, by a
+// fresh peel. Zero's representation is
+// the single digit 0.
+fn digit_count(n: i64, d: i64) -> i64 {
+    if n == 0 {
+        return if d == 0 { 1 } else { 0 };
+    }
+    let mut x = if n < 0 { -n } else { n };
+    let mut copies: i64 = 0;
+    while x > 0 {
+        if x % 10 == d {
+            copies += 1;
+        }
+        x = x / 10;
+    }
+    copies
+}
+
+fn digit_len(n: i64) -> i64 {
+    if n == 0 {
+        return 1;
+    }
+    let mut x = if n < 0 { -n } else { n };
+    let mut len: i64 = 0;
+    while x > 0 {
+        len += 1;
+        x = x / 10;
+    }
+    len
+}
+
+fn distinct_count(n: i64) -> i64 {
+    let mut count: i64 = 0;
+    for d in 0..10 {
+        if digit_count(n, d) > 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn reversed_number(n: i64) -> i64 {
+    let mut x = n;
+    let mut out: i64 = 0;
+    while x > 0 {
+        out = out * 10 + x % 10;
+        x = x / 10;
+    }
+    out
+}
+
+// The same digits in descending order,
+// so the leading digit is the largest
+// and no zero is dropped.
+fn sorted_desc_number(n: i64) -> i64 {
+    let mut digits: Vec[i64] = [];
+    let mut x = n;
+    while x > 0 {
+        digits.push(x % 10);
+        x = x / 10;
+    }
+    let sorted = digits.sorted();
+    let mut out: i64 = 0;
+    for i in (0..sorted.len()).rev() {
+        out = out * 10 + sorted[i];
+    }
+    out
+}
+
+// n written twice in a row; every
+// frequency doubles.
+fn duplicated_number(n: i64) -> i64 {
+    let mut mult: i64 = 1;
+    for _i in 0..digit_len(n) {
+        mult = mult * 10;
+    }
+    n * mult + n
+}
+
+// Every present digit appended once, in
+// increasing order; every present
+// frequency grows by exactly one.
+fn appended_present_digits(n: i64) -> i64 {
+    let mut out = n;
+    for d in 0..10 {
+        if digit_count(n, d) > 0 {
+            out = out * 10 + d;
+        }
+    }
+    out
+}
+
+fn repdigit(d: i64, len: i64) -> i64 {
+    let mut out: i64 = 0;
+    for _i in 0..len {
+        out = out * 10 + d;
+    }
+    out
+}
+
+fn valid_case(n: i64) -> bool {
+    n >= 1 and n <= 9999999
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n);
+    expect(least_frequent_digit(n) == want,
+        mut checks, mut failures);
+    expect(Solution.least_frequent_digit(n)
+        == want, mut checks, mut failures);
+    expect(least_frequent_digit_brute(n)
+        == want, mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(least_frequent_digit(1553322) == 1,
+        mut checks, mut failures);
+    expect(least_frequent_digit(723344511) == 2,
+        mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[i64] = [
+        1553322,
+        723344511,
+        1,
+        8,
+        10,
+        1000,
+        1002,
+        11111,
+        112233,
+        1122334,
+        4444,
+        1023456789,
+        2147483647,
+        1000000000,
+        999999999,
+        123456789,
+        987654321,
+        1122,
+        2211,
+        555444333,
+        77778888,
+        101010,
+        2024,
+        9009,
+        123321,
+        1223334444,
+        50005,
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], mut checks,
+            mut failures);
+    }
+    // P20: degenerate inputs -- zero and
+    // negatives, which the arms handle even
+    // though the constraints exclude them --
+    // and numbers at the constraint ceiling.
+    check_case(0, mut checks, mut failures);
+    check_case(-1, mut checks, mut failures);
+    check_case(-8, mut checks, mut failures);
+    check_case(-1000, mut checks,
+        mut failures);
+    check_case(-1553322, mut checks,
+        mut failures);
+    check_case(-723344511, mut checks,
+        mut failures);
+    check_case(2147483647, mut checks,
+        mut failures);
+    check_case(2147483646, mut checks,
+        mut failures);
+    check_case(1000000000, mut checks,
+        mut failures);
+    check_case(1999999999, mut checks,
+        mut failures);
+    check_case(1023456789, mut checks,
+        mut failures);
+    // P21: the 200 big-case numbers, all
+    // arms against the oracle, folding to
+    // the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let n = big_case(t);
+        check_case(n, mut checks,
+            mut failures);
+        big_check = fold(big_check, oracle(n));
+    }
+    expect(big_check == 598111628,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3663;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_answers: i64 = 0;
+    let mut nonzero_answers: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        let want = oracle(n);
+        let star = least_frequent_digit(n);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+        if want == 0 {
+            zero_answers += 1;
+        } else {
+            nonzero_answers += 1;
+        }
+        // P1-P4: arms against the oracle and
+        // against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.least_frequent_digit(n)
+            == want, mut checks, mut failures);
+        expect(least_frequent_digit_brute(n)
+            == want, mut checks, mut failures);
+        expect(star
+            == Solution.least_frequent_digit(n)
+            and star
+                == least_frequent_digit_brute(n),
+            mut checks, mut failures);
+        // P6: the answer digit actually
+        // occurs in n; absent digits are not
+        // least frequent.
+        expect(digit_count(n, star) > 0,
+            mut checks, mut failures);
+        // P7: the answer is a digit.
+        expect(star >= 0 and star <= 9,
+            mut checks, mut failures);
+        // P8: no present digit occurs fewer
+        // times than the answer.
+        let mut minimal = true;
+        for d in 0..10 {
+            let c = digit_count(n, d);
+            if c > 0
+                    and c < digit_count(n, star) {
+                minimal = false;
+            }
+        }
+        expect(minimal, mut checks,
+            mut failures);
+        // P9: no smaller present digit ties
+        // or beats the answer's frequency --
+        // the tie goes to the smallest digit.
+        let mut smallest = true;
+        for d in 0..star {
+            let c = digit_count(n, d);
+            if c > 0
+                    and c <= digit_count(n, star) {
+                smallest = false;
+            }
+        }
+        expect(smallest, mut checks,
+            mut failures);
+        // P10: reversing the digits changes
+        // no frequency, unless trailing zeros
+        // become leading and drop away.
+        expect(n % 10 == 0
+            or least_frequent_digit(
+                reversed_number(n)) == star,
+            mut checks, mut failures);
+        // P11: sorting the digits descending
+        // is a permutation of them, so the
+        // answer is the same.
+        expect(least_frequent_digit(
+            sorted_desc_number(n)) == star,
+            mut checks, mut failures);
+        // P12: writing n twice doubles every
+        // frequency, so the answer is the
+        // same.
+        expect(least_frequent_digit(
+            duplicated_number(n)) == star,
+            mut checks, mut failures);
+        // P13: appending every present digit
+        // once grows every present frequency
+        // by one, so the answer is the same.
+        expect(least_frequent_digit(
+            appended_present_digits(n)) == star,
+            mut checks, mut failures);
+        // P14: a repdigit of the answer, at
+        // n's length, answers itself.
+        expect(least_frequent_digit(
+            repdigit(star, digit_len(n)))
+            == star, mut checks, mut failures);
+        // P15: the answer as a one-digit
+        // number answers itself.
+        expect(least_frequent_digit(star)
+            == star, mut checks, mut failures);
+        // P16: the least frequency is at most
+        // the average frequency.
+        expect(digit_count(n, star)
+            * distinct_count(n) <= digit_len(n),
+            mut checks, mut failures);
+        // P17: the star arm is deterministic.
+        expect(least_frequent_digit(n) == star,
+            mut checks, mut failures);
+        // P18: the generated case is in the
+        // valid domain.
+        expect(valid_case(n),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 940975143,
+        mut checks, mut failures);
+    // P23: zero and nonzero answers both
+    // actually occur among the random cases.
+    expect(zero_answers == 214,
+        mut checks, mut failures);
+    expect(nonzero_answers == 786,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
