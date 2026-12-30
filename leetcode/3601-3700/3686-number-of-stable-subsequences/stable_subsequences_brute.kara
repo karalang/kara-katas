@@ -1,0 +1,172 @@
+// LeetCode #3686: Number of Stable
+// Subsequences -- the brute arm: literal
+// enumeration of subsequences. Count the
+// nonempty subsequences of nums with no three
+// consecutive elements of the same parity,
+// modulo 1000000007.
+//
+// The recursion walks the array deciding skip
+// or take for each element, carrying the parity
+// of the last taken element, the length of its
+// trailing run, and how many elements have been
+// taken. Taking an element whose parity matches
+// a run already of length 2 is refused -- that
+// is the stability rule stated directly -- and
+// at the end of the array each completed
+// nonempty subsequence contributes exactly 1.
+// Nothing is aggregated or memoized, so the
+// running time is exponential in n (bounded by
+// the number of stable subsequences), which is
+// the point of the arm: it assumes no DP
+// machinery, so the differential can check the
+// cleverer arms against it. Space is O(n) of
+// recursion. The empty array, outside the
+// constraints, answers 0. Idiomatic probing:
+// plain recursion with i64 state arguments and
+// nums[idx] % 2 all checked and ran as
+// written. No gaps (classification: none in
+// this arm).
+//
+fn stable_brute_rec(nums: ref Vec[i64],
+        idx: i64, last: i64, run: i64,
+        taken: i64) -> i64 {
+    if idx >= nums.len() {
+        if taken > 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let mut total = stable_brute_rec(nums,
+        idx + 1, last, run, taken);
+    let p = nums[idx] % 2;
+    if p == last and run >= 2 {
+        // Taking it would make three
+        // consecutive equal parities.
+    } else if p == last {
+        total = (total + stable_brute_rec(
+            nums, idx + 1, p, run + 1,
+            taken + 1)) % 1000000007;
+    } else {
+        total = (total + stable_brute_rec(
+            nums, idx + 1, p, 1,
+            taken + 1)) % 1000000007;
+    }
+    total
+}
+
+fn stable_subsequences_brute(
+        nums: ref Vec[i64]) -> i64 {
+    stable_brute_rec(nums, 0, -1, 0, 0)
+}
+// ---- test harness ------------------------
+// The first two cases are the examples in the
+// README: [1, 3, 5] answering 6 (every nonempty
+// subsequence except the whole triple of odds)
+// and [2, 3, 4, 2] answering 14 (only the
+// even triple [2, 4, 2] is excluded). Then
+// extras: the empty array, outside the
+// constraints but answered 0; lone odd and even
+// singletons; [1, 3]; four odds and four evens,
+// each answering 10 (only subsequences of
+// length at most 2 survive); [1, 2, 3, 4]
+// answering 15, since neither parity occurs
+// three times; [1, 2, 1, 2, 1] answering 30,
+// only the odd triple excluded; the 10^5 bound
+// beside 99999; three copies of 100000; paired
+// blocks [1, 1, 2, 2, 1, 1]; [2, 2, 2, 1];
+// [1, 2, 2, 2, 1]; five 5s answering 15;
+// [1, 2, 3] answering 7; [2, 1, 2, 1, 2]
+// answering 30; and [3, 6, 9, 12, 15, 18].
+// Answers print on the first line, separated by
+// " | ": 6 | 14 | 0 | 1 | 1 | 3 | 10 | 10 | 15
+// | 30 | 3 | 6 | 58 | 13 | 27 | 15 | 7 | 30 |
+// 59. Then a big case: 200 deterministic cases,
+// case t of length 1 + t % 16 with element i
+// equal to 1 + (37 * t + 53 * i) % 99, so values
+// span 1..99 and 187 of the cases mix both
+// parities (the length stays small because the
+// brute arm enumerates subsequences). And 1000
+// random cases from the LCG (seed 3686): length
+// uniform in 1..12, each element uniform in
+// 1..10, so both parities are common -- 85
+// cases are all odd, 89 all even, 826 mix both
+// parities, 94 are singletons, 84 have length
+// 12, 89 alternate parity throughout and 544
+// contain three consecutive equal parities in
+// the input itself. Every checksum folds each
+// answer x in order as check = (check * 131 +
+// x) % 1000000007.
+//
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 1 + t % 16;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i) % 99);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 10);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 3, 5],
+        [2, 3, 4, 2],
+        [],
+        [1],
+        [2],
+        [1, 3],
+        [1, 3, 5, 7],
+        [2, 4, 6, 8],
+        [1, 2, 3, 4],
+        [1, 2, 1, 2, 1],
+        [100000, 99999],
+        [100000, 100000, 100000],
+        [1, 1, 2, 2, 1, 1],
+        [2, 2, 2, 1],
+        [1, 2, 2, 2, 1],
+        [5, 5, 5, 5, 5],
+        [1, 2, 3],
+        [2, 1, 2, 1, 2],
+        [3, 6, 9, 12, 15, 18],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{stable_subsequences_brute(cases[i])}");
+    }
+    println(shown.join(" | "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big,
+            stable_subsequences_brute(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3686;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        check = fold(check,
+            stable_subsequences_brute(random_case(mut seed)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

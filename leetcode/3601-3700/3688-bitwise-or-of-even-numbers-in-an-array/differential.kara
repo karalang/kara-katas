@@ -1,0 +1,458 @@
+// LeetCode #3688: Bitwise OR of Even Numbers
+// in an Array -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer is the bitwise OR of
+// the even numbers in nums, or 0 when there
+// are none. The oracle shares no mechanism
+// with any arm: it never ORs a whole value
+// into an accumulator. Instead it builds the
+// answer bit by bit -- for each bit position
+// it scans the array for any even number with
+// that bit set, and adds 1 << bit to the
+// answer exactly when one exists -- so no
+// filter-fold as in the star arm, no
+// accumulator loop as in the Solution arm, and
+// no recursion as in the brute arm. Cases are
+// 1000 random cases from the LCG (seed 3688,
+// the same generation as the harness), the 200
+// deterministic big cases, the structured
+// harness cases, and degenerate and
+// out-of-constraint inputs. The checksum folds
+// each oracle answer as in the harness.
+//
+
+fn even_or(nums: ref Vec[i64]) -> i64 {
+    nums.iter().filter(|x| *x % 2 == 0)
+        .fold(0, |acc, x| acc | *x)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn even_or(nums: ref Vec[i64]) -> i64 {
+        let mut ans: i64 = 0;
+        for x in nums.iter() {
+            if *x % 2 == 0 {
+                ans |= *x;
+            }
+        }
+        ans
+    }
+}
+
+fn even_or_from(nums: ref Vec[i64],
+        i: i64) -> i64 {
+    if i >= nums.len() {
+        return 0;
+    }
+    let rest = even_or_from(nums, i + 1);
+    if nums[i] % 2 == 0 {
+        return nums[i] | rest;
+    }
+    rest
+}
+
+fn even_or_brute(nums: ref Vec[i64]) -> i64 {
+    even_or_from(nums, 0)
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let mut ans: i64 = 0;
+    for bit in 0..31 {
+        let mut found = false;
+        for x in nums.iter() {
+            if *x % 2 == 0
+                    and ((*x >> bit) & 1) == 1 {
+                found = true;
+            }
+        }
+        if found {
+            ans += 1 << bit;
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 1 + t % 100;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i) % 100);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 20;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 100);
+    }
+    nums
+}
+
+fn reversed_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn evens_only(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        if *x % 2 == 0 {
+            out.push(*x);
+        }
+    }
+    out
+}
+
+fn odds_only(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        if *x % 2 != 0 {
+            out.push(*x);
+        }
+    }
+    out
+}
+
+fn doubled_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x * 2);
+    }
+    out
+}
+
+fn or_all(nums: ref Vec[i64]) -> i64 {
+    nums.iter().fold(0, |acc, x| acc | *x)
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 1 or nums.len() > 20 {
+        return false;
+    }
+    for x in nums.iter() {
+        if *x < 1 or *x > 100 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(even_or(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.even_or(nums) == want,
+        mut checks, mut failures);
+    expect(even_or_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(even_or([1, 2, 3, 4, 5, 6]) == 6,
+        mut checks, mut failures);
+    expect(even_or([7, 9, 11]) == 0,
+        mut checks, mut failures);
+    expect(even_or([1, 8, 16]) == 24,
+        mut checks, mut failures);
+    // P21: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 4, 5, 6],
+        [7, 9, 11],
+        [1, 8, 16],
+        [],
+        [2],
+        [1],
+        [0],
+        [100],
+        [99, 100],
+        [2, 4, 8, 16, 32, 64],
+        [64, 32],
+        [6, 6, 6],
+        [1, 3, 5, 7, 9],
+        [10, 12],
+        [90, 85],
+        [96, 80],
+        [50, 51, 52],
+        [98, 99],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P22: degenerate and out-of-
+    // constraint inputs, all arms
+    // against the oracle. The empty
+    // array and values past the 100
+    // ceiling are outside the
+    // constraints; the arms still
+    // answer them, and the oracle's
+    // bit scan reaches bit 30.
+    check_case([], mut checks,
+        mut failures);
+    check_case([0], mut checks,
+        mut failures);
+    check_case([0, 1], mut checks,
+        mut failures);
+    check_case([1], mut checks,
+        mut failures);
+    check_case([100], mut checks,
+        mut failures);
+    check_case([99], mut checks,
+        mut failures);
+    check_case([101, 102], mut checks,
+        mut failures);
+    check_case([1000000, 3], mut checks,
+        mut failures);
+    check_case([1073741824, 1],
+        mut checks, mut failures);
+    // P23: the 200 big cases, all arms
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let nums = big_case(t);
+        check_case(nums, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(nums));
+    }
+    expect(big_check == 31998799,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3688;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut no_even_cases: i64 = 0;
+    let mut all_even_cases: i64 = 0;
+    let mut singleton_cases: i64 = 0;
+    let mut bit6_cases: i64 = 0;
+    let mut full_cases: i64 = 0;
+    let mut dup_cases: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let evens = evens_only(nums);
+        let want = oracle(nums);
+        let star = even_or(nums);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if evens.len() == 0 {
+            no_even_cases += 1;
+        }
+        if evens.len() == nums.len() {
+            all_even_cases += 1;
+        }
+        if nums.len() == 1 {
+            singleton_cases += 1;
+        }
+        if (star & 64) != 0 {
+            bit6_cases += 1;
+        }
+        if star == 126 {
+            full_cases += 1;
+        }
+        let mut has_dup = false;
+        for i in 0..nums.len() {
+            for j in 0..nums.len() {
+                if i != j
+                        and nums[i] == nums[j] {
+                    has_dup = true;
+                }
+            }
+        }
+        if has_dup {
+            dup_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.even_or(nums)
+            == want, mut checks,
+            mut failures);
+        expect(even_or_brute(nums) == want,
+            mut checks, mut failures);
+        expect(star == Solution.even_or(nums)
+            and star == even_or_brute(nums),
+            mut checks, mut failures);
+        // P6: the answer is even -- no
+        // odd number contributes bit 0,
+        // and no even number has it.
+        expect(star % 2 == 0,
+            mut checks, mut failures);
+        // P7: the answer stays within
+        // the bits values up to 100 can
+        // set: 0 <= ans < 128, bit 0
+        // clear.
+        expect(star >= 0 and star < 128
+            and (star & 1) == 0,
+            mut checks, mut failures);
+        // P8: every even element's bits
+        // are all present in the answer.
+        let mut superset = true;
+        for x in evens.iter() {
+            if (star | *x) != star {
+                superset = false;
+            }
+        }
+        expect(superset, mut checks,
+            mut failures);
+        // P9: every bit set in the answer
+        // is witnessed by some even
+        // element carrying it.
+        let mut witnessed = true;
+        for bit in 0..7 {
+            if ((star >> bit) & 1) == 1 {
+                let mut seen = false;
+                for x in evens.iter() {
+                    if ((*x >> bit) & 1) == 1 {
+                        seen = true;
+                    }
+                }
+                if not seen {
+                    witnessed = false;
+                }
+            }
+        }
+        expect(witnessed, mut checks,
+            mut failures);
+        // P10: the answer is 0 exactly
+        // when there is no even element
+        // (random values start at 1, so
+        // no even 0 hides here).
+        expect((star == 0
+                and evens.len() == 0)
+            or (star != 0
+                and evens.len() > 0),
+            mut checks, mut failures);
+        // P11: reversing the input
+        // changes nothing.
+        expect(even_or(reversed_case(nums))
+            == star, mut checks,
+            mut failures);
+        // P12: appending an odd number
+        // changes nothing.
+        let mut with_odd = nums.clone();
+        with_odd.push(99);
+        expect(even_or(with_odd) == star,
+            mut checks, mut failures);
+        // P13: appending an even number
+        // ORs exactly its bits in.
+        let mut with_even = nums.clone();
+        with_even.push(64);
+        expect(even_or(with_even)
+            == (star | 64),
+            mut checks, mut failures);
+        // P14: duplicating the whole
+        // input changes nothing.
+        let mut doubled_input = nums.clone();
+        for x in nums.iter() {
+            doubled_input.push(*x);
+        }
+        expect(even_or(doubled_input)
+            == star, mut checks,
+            mut failures);
+        // P15: dropping the odd numbers
+        // changes nothing.
+        expect(even_or(evens) == star,
+            mut checks, mut failures);
+        // P16: the odd numbers alone
+        // answer 0.
+        expect(even_or(odds_only(nums))
+            == 0, mut checks,
+            mut failures);
+        // P17: doubling every value makes
+        // them all even, so the answer is
+        // twice the OR of everything.
+        expect(even_or(doubled_case(nums))
+            == 2 * or_all(nums),
+            mut checks, mut failures);
+        // P18: the answer's bits are a
+        // subset of the OR of everything,
+        // and together with the odds' OR
+        // they rebuild it.
+        expect((star | or_all(nums))
+                == or_all(nums)
+            and (star
+                | or_all(odds_only(nums)))
+                == or_all(nums),
+            mut checks, mut failures);
+        // P19: the star arm is
+        // deterministic.
+        expect(even_or(nums) == star,
+            mut checks, mut failures);
+        // P20: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+    }
+    // P24: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 911148861,
+        mut checks, mut failures);
+    // P25: no-even, all-even, singleton,
+    // bit-6, full-126 and duplicate
+    // inputs all actually occur among
+    // the random cases, in these
+    // counts.
+    expect(no_even_cases == 57,
+        mut checks, mut failures);
+    expect(all_even_cases == 56,
+        mut checks, mut failures);
+    expect(singleton_cases == 54,
+        mut checks, mut failures);
+    expect(bit6_cases == 776,
+        mut checks, mut failures);
+    expect(full_cases == 554,
+        mut checks, mut failures);
+    expect(dup_cases == 405,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

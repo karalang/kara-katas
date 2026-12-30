@@ -1,0 +1,140 @@
+// LeetCode #3688: Bitwise OR of Even Numbers
+// in an Array -- the star arm. Given an integer
+// array nums, return the bitwise OR of all the
+// even numbers in it, or 0 when there are none.
+//
+// Bitwise OR is associative and commutative
+// with identity 0, and odd numbers simply do
+// not participate, so the answer is a filter
+// followed by a fold: keep the elements with
+// x % 2 == 0 and OR them into an accumulator
+// starting at 0. The empty filter folds to the
+// identity, which is exactly the required 0
+// for an all-odd (or empty) array, so no
+// special case is needed. Duplicates and order
+// are irrelevant, since OR-ing a value twice
+// changes nothing. That is O(n) time and O(1)
+// extra space; the input is not mutated.
+// Idiomatic probing: nums.iter().filter(|x|
+// *x % 2 == 0).fold(0, |acc, x| acc | *x)
+// checked and ran as written, including the
+// all-odd case folding to 0. There is no
+// is_even() method on i64 -- 8.is_even() is
+// error E0236, "no method 'is_even' on type
+// 'i64'" -- so evenness is spelled *x % 2 == 0
+// (gap: missing is_even predicate on integers;
+// classification: stdlib surface, worked
+// around with the modulo test).
+//
+
+fn even_or(nums: ref Vec[i64]) -> i64 {
+    nums.iter().filter(|x| *x % 2 == 0)
+        .fold(0, |acc, x| acc | *x)
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in the
+// README: [1, 2, 3, 4, 5, 6] answering 6 (2 | 4
+// | 6); [7, 9, 11] answering 0 (no evens); and
+// [1, 8, 16] answering 24 (8 | 16). Then
+// extras: the empty array, outside the
+// constraints but answered anyway; a lone even
+// 2 and a lone odd 1; a lone 0, which is even
+// but contributes no bits; the constraint
+// ceiling 100 alone and after a 99; the powers
+// 2, 4, 8, 16, 32, 64 answering 126, every bit
+// but bit 0; 64 and 32 answering 96; three 6s
+// answering 6, duplicates counting once; five
+// odds answering 0; 10 and 12 answering 14;
+// 90 with an odd 85 answering 90; 96 and 80
+// answering 112; 50, 51, 52 answering 54; and
+// 98 with a 99 answering 98. Answers print on
+// the first line, separated by " | ": 6 | 0 |
+// 24 | 0 | 2 | 0 | 0 | 100 | 100 | 126 | 96 |
+// 6 | 0 | 14 | 90 | 112 | 54 | 98. Then a big
+// case: 200 deterministic cases, case t of
+// length 1 + t % 100 (reaching the constraint
+// ceiling) with element i equal to 1 + (37 * t
+// + 53 * i) % 100, so values span the full
+// 1..100 constraint range. And 1000 random
+// cases from the LCG (seed 3688): length
+// uniform in 1..20, each element uniform in
+// 1..100 -- 57 cases have no even number, 56
+// are all even, 54 are singletons, 776 answers
+// have bit 6 set, 554 answers are the full 126
+// (every bit an even number can set), and 405
+// cases contain a duplicate. Every checksum
+// folds each answer x as check = (check * 131
+// + x) % 1000000007.
+//
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 1 + t % 100;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i) % 100);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 20;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 100);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 4, 5, 6],
+        [7, 9, 11],
+        [1, 8, 16],
+        [],
+        [2],
+        [1],
+        [0],
+        [100],
+        [99, 100],
+        [2, 4, 8, 16, 32, 64],
+        [64, 32],
+        [6, 6, 6],
+        [1, 3, 5, 7, 9],
+        [10, 12],
+        [90, 85],
+        [96, 80],
+        [50, 51, 52],
+        [98, 99],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{even_or(cases[i])}");
+    }
+    println(shown.join(" | "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big, even_or(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3688;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold(check, even_or(nums));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

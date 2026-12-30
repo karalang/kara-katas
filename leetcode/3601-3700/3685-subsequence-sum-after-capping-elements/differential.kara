@@ -1,0 +1,640 @@
+// LeetCode #3685: Subsequence Sum After
+// Capping Elements -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. For each cap x = 1..n every
+// element is replaced by min(nums[i], x) and
+// the answer says whether some subsequence of
+// the capped array sums to exactly k. The
+// oracle shares no mechanism with any arm: it
+// neither sweeps caps with an incremental
+// table, rebuilds a DP per cap, nor
+// enumerates subsets. For each cap it keeps
+// the set of achievable sums itself --
+// starting from {0}, each capped value adds a
+// shifted copy of the set, sums past k
+// dropped -- and answers whether k is in the
+// set, so no table is ever indexed by sum.
+// Cases are 1000 random cases from the LCG
+// (seed 3685, the same generation as the
+// harness), the 200 deterministic big cases,
+// the structured harness cases, and
+// degenerate and out-of-constraint inputs.
+// The checksum folds each oracle output entry
+// as in the harness.
+//
+
+fn subsequence_capping(nums: ref Vec[i64],
+        k: i64) -> Vec[bool] {
+    let n = nums.len();
+    if k < 0 {
+        return Vec.filled(n, false);
+    }
+    let vals = nums.sorted();
+    let mut dp: Vec[bool] =
+        Vec.filled(k + 1, false);
+    dp[0] = true;
+    let mut out: Vec[bool] = [];
+    let mut p: i64 = 0;
+    for x in 1..n + 1 {
+        while p < n and vals[p] < x {
+            let v = vals[p];
+            if v >= 1 and v <= k {
+                let mut s = k;
+                while s >= v {
+                    if dp[s - v] {
+                        dp[s] = true;
+                    }
+                    s -= 1;
+                }
+            }
+            p += 1;
+        }
+        let capped = n - p;
+        let mut ans = false;
+        let mut t: i64 = 0;
+        while t <= capped and t * x <= k {
+            if dp[k - t * x] {
+                ans = true;
+            }
+            t += 1;
+        }
+        out.push(ans);
+    }
+    out
+}
+
+
+
+struct Solution {}
+
+impl Solution {
+    fn subsequence_capping(
+            nums: ref Vec[i64],
+            k: i64) -> Vec[bool] {
+        let n = nums.len();
+        if k < 0 {
+            return Vec.filled(n, false);
+        }
+        let mut out: Vec[bool] = [];
+        for x in 1..n + 1 {
+            let mut dp: Vec[bool] =
+                Vec.filled(k + 1, false);
+            dp[0] = true;
+            for v in nums.iter() {
+                let c = min(*v, x);
+                if c >= 1 and c <= k {
+                    let mut s = k;
+                    while s >= c {
+                        if dp[s - c] {
+                            dp[s] = true;
+                        }
+                        s -= 1;
+                    }
+                }
+            }
+            out.push(dp[k]);
+        }
+        out
+    }
+}
+
+
+
+fn can_make(capped: ref Vec[i64], i: i64,
+        rest: i64) -> bool {
+    if rest == 0 {
+        return true;
+    }
+    if i >= capped.len() or rest < 0 {
+        return false;
+    }
+    can_make(capped, i + 1, rest - capped[i])
+        or can_make(capped, i + 1, rest)
+}
+
+fn subsequence_capping_brute(
+        nums: ref Vec[i64],
+        k: i64) -> Vec[bool] {
+    let mut out: Vec[bool] = [];
+    for x in 1..nums.len() + 1 {
+        let mut capped: Vec[i64] = [];
+        for v in nums.iter() {
+            capped.push(min(*v, x));
+        }
+        out.push(can_make(capped, 0, k));
+    }
+    out
+}
+
+
+
+fn oracle(nums: ref Vec[i64], k: i64)
+        -> Vec[bool] {
+    let mut out: Vec[bool] = [];
+    for x in 1..nums.len() + 1 {
+        let mut sums: Set[i64] = Set.new();
+        sums.insert(0);
+        for v in nums.iter() {
+            let c = min(*v, x);
+            let mut grown: Vec[i64] = [];
+            for s in sums.iter() {
+                if *s + c <= k {
+                    grown.push(*s + c);
+                }
+            }
+            for s in grown.iter() {
+                sums.insert(*s);
+            }
+        }
+        out.push(sums.contains(k));
+    }
+    out
+}
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn fold_all(check: i64,
+        out: ref Vec[bool]) -> i64 {
+    let mut acc = check;
+    for b in out.iter() {
+        if *b {
+            acc = fold(acc, 1);
+        } else {
+            acc = fold(acc, 0);
+        }
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> (Vec[i64], i64) {
+    let n = 1 + t % 14;
+    let k = 1 + (29 * t) % 25;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i) % n);
+    }
+    (nums, k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % n);
+    }
+    let k = 1 + next_random(mut seed) % 20;
+    (nums, k)
+}
+
+fn reversed_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn rotated_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..nums.len() {
+        out.push(nums[i]);
+    }
+    if nums.len() > 0 {
+        out.push(nums[0]);
+    }
+    out
+}
+
+fn capped_total(nums: ref Vec[i64], x: i64)
+        -> i64 {
+    let mut total: i64 = 0;
+    for v in nums.iter() {
+        total += min(*v, x);
+    }
+    total
+}
+
+fn valid_case(nums: ref Vec[i64], k: i64)
+        -> bool {
+    if nums.len() < 1 or nums.len() > 12 {
+        return false;
+    }
+    if k < 1 or k > 20 {
+        return false;
+    }
+    for x in nums.iter() {
+        if *x < 1 or *x > nums.len() {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(subsequence_capping(nums, k)
+        == want, mut checks, mut failures);
+    expect(Solution.subsequence_capping(
+        nums, k) == want,
+        mut checks, mut failures);
+    expect(subsequence_capping_brute(nums, k)
+        == want, mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(subsequence_capping(
+        [4, 3, 2, 4], 5)
+        == [false, false, true, true],
+        mut checks, mut failures);
+    expect(subsequence_capping(
+        [1, 2, 3, 4, 5], 3)
+        == [true, true, true, true, true],
+        mut checks, mut failures);
+    // P21: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [4, 3, 2, 4],
+        [1, 2, 3, 4, 5],
+        [],
+        [1],
+        [2],
+        [5, 5, 5],
+        [5, 5, 5],
+        [1, 1, 1, 1],
+        [4, 4, 4, 4],
+        [3, 1, 4, 1],
+        [2, 2, 2],
+        [6, 6, 6, 6, 6, 6],
+        [1, 2, 3],
+        [1, 2, 3],
+        [10, 10],
+        [3, 3, 3],
+        [2, 3, 7, 8],
+        [1],
+    ];
+    let ks: Vec[i64] = [
+        5, 3, 1, 1, 1, 3, 4, 3, 6,
+        4, 5, 12, 6, 7, 2, 2, 10, 2,
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], ks[i],
+            mut checks, mut failures);
+    }
+    // P22: degenerate and out-of-
+    // constraint inputs, all arms
+    // against the oracle. The empty
+    // array, k = 0 and k = -1 are
+    // outside the constraints; the arms
+    // still answer them, and values
+    // past n are capped at every x.
+    check_case([], 1, mut checks,
+        mut failures);
+    check_case([], 0, mut checks,
+        mut failures);
+    check_case([1], 1, mut checks,
+        mut failures);
+    check_case([3, 3], 0, mut checks,
+        mut failures);
+    check_case([3, 3], -1, mut checks,
+        mut failures);
+    check_case([4000, 4000], 2,
+        mut checks, mut failures);
+    check_case([1, 1, 1, 1], 4, mut checks,
+        mut failures);
+    check_case([2, 1], 100, mut checks,
+        mut failures);
+    check_case([4000], 1,
+        mut checks, mut failures);
+    // P23: the 200 big cases, all arms
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let (nums, k) = big_case(t);
+        check_case(nums, k, mut checks,
+            mut failures);
+        big_check = fold_all(big_check,
+            oracle(nums, k));
+    }
+    expect(big_check == 782696718,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3685;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut any_true_cases: i64 = 0;
+    let mut any_false_cases: i64 = 0;
+    let mut mixed_cases: i64 = 0;
+    let mut all_true_cases: i64 = 0;
+    let mut all_false_cases: i64 = 0;
+    let mut k_le_n_cases: i64 = 0;
+    let mut k_gt_n_cases: i64 = 0;
+    let mut singleton_cases: i64 = 0;
+    let mut dup_cases: i64 = 0;
+    let mut has_n_cases: i64 = 0;
+    let mut k_one_cases: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        let n = nums.len();
+        let want = oracle(nums, k);
+        let star = subsequence_capping(
+            nums, k);
+        check_oracle = fold_all(check_oracle,
+            want);
+        check_star = fold_all(check_star,
+            star);
+        let mut any_true = false;
+        let mut any_false = false;
+        for b in star.iter() {
+            if *b {
+                any_true = true;
+            } else {
+                any_false = true;
+            }
+        }
+        if any_true {
+            any_true_cases += 1;
+        }
+        if any_false {
+            any_false_cases += 1;
+        }
+        if any_true and any_false {
+            mixed_cases += 1;
+        }
+        if any_true and not any_false {
+            all_true_cases += 1;
+        }
+        if any_false and not any_true {
+            all_false_cases += 1;
+        }
+        if k <= n {
+            k_le_n_cases += 1;
+        } else {
+            k_gt_n_cases += 1;
+        }
+        if n == 1 {
+            singleton_cases += 1;
+        }
+        let sorted = nums.sorted();
+        let mut dup = false;
+        for i in 1..n {
+            if sorted[i] == sorted[i - 1] {
+                dup = true;
+            }
+        }
+        if dup {
+            dup_cases += 1;
+        }
+        if nums.contains(n) {
+            has_n_cases += 1;
+        }
+        if k == 1 {
+            k_one_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.subsequence_capping(
+            nums, k) == want,
+            mut checks, mut failures);
+        expect(subsequence_capping_brute(
+            nums, k) == want,
+            mut checks, mut failures);
+        expect(star == Solution
+                .subsequence_capping(nums, k)
+            and star
+                == subsequence_capping_brute(
+                    nums, k),
+            mut checks, mut failures);
+        // P6: one answer per cap.
+        expect(star.len() == n,
+            mut checks, mut failures);
+        // P7: at x = 1 every element is 1,
+        // so k is made exactly when
+        // k <= n.
+        expect(star[0] == (k <= n),
+            mut checks, mut failures);
+        // P8: past the capped total k is
+        // impossible, and at the capped
+        // total taking everything works;
+        // in particular k > n * x fails.
+        let mut bounds = true;
+        for x in 1..n + 1 {
+            let total = capped_total(nums, x);
+            if k > total and star[x - 1] {
+                bounds = false;
+            }
+            if k == total and not star[x - 1] {
+                bounds = false;
+            }
+            if k > n * x and star[x - 1] {
+                bounds = false;
+            }
+        }
+        expect(bounds, mut checks,
+            mut failures);
+        // P9: reversing the input changes
+        // nothing.
+        expect(subsequence_capping(
+            reversed_case(nums), k) == star,
+            mut checks, mut failures);
+        // P10: rotating the input changes
+        // nothing.
+        expect(subsequence_capping(
+            rotated_case(nums), k) == star,
+            mut checks, mut failures);
+        // P11: appending an element keeps
+        // every true answer at caps up to
+        // the old n -- the old subsequence
+        // is still there.
+        let mut appended = nums.clone();
+        appended.push(1 + k % n);
+        let grown = subsequence_capping(
+            appended, k);
+        let mut kept = grown.len() == n + 1;
+        for i in 0..n {
+            if star[i] and not grown[i] {
+                kept = false;
+            }
+        }
+        expect(kept, mut checks,
+            mut failures);
+        // P12: an all-ones array is the
+        // same at every cap: true exactly
+        // when k <= n.
+        let ones = subsequence_capping(
+            Vec.filled(n, 1), k);
+        let mut ones_ok = ones.len() == n;
+        for b in ones.iter() {
+            if *b != (k <= n) {
+                ones_ok = false;
+            }
+        }
+        expect(ones_ok, mut checks,
+            mut failures);
+        // P13: an all-n array caps to all
+        // x, so k is made exactly when x
+        // divides k with quotient at most
+        // n.
+        let all_n = subsequence_capping(
+            Vec.filled(n, n), k);
+        let mut all_n_ok = all_n.len() == n;
+        for x in 1..n + 1 {
+            let made = k % x == 0
+                and k / x <= n;
+            if all_n[x - 1] != made {
+                all_n_ok = false;
+            }
+        }
+        expect(all_n_ok, mut checks,
+            mut failures);
+        // P14: an element equal to k is
+        // capped to k itself at every
+        // cap x >= k, so those answers
+        // are true.
+        let mut single = true;
+        if nums.contains(k) {
+            for x in 1..n + 1 {
+                if x >= k and not star[x - 1] {
+                    single = false;
+                }
+            }
+        }
+        expect(single, mut checks,
+            mut failures);
+        // P15: k = 1 is made at cap x
+        // exactly when x = 1 or some
+        // element is already 1.
+        let ones_k = subsequence_capping(
+            nums, 1);
+        let mut k_one_ok = true;
+        for x in 1..n + 1 {
+            let made = x == 1
+                or nums.contains(1);
+            if ones_k[x - 1] != made {
+                k_one_ok = false;
+            }
+        }
+        expect(k_one_ok, mut checks,
+            mut failures);
+        // P16: the star arm is
+        // deterministic.
+        expect(subsequence_capping(nums, k)
+            == star, mut checks,
+            mut failures);
+        // P17: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums, k),
+            mut checks, mut failures);
+        // P18: complement -- when k is
+        // made at cap x, so is the capped
+        // total minus k, by taking the
+        // elements the subsequence left.
+        let mut complement = true;
+        for x in 1..n + 1 {
+            if star[x - 1] {
+                let rest = capped_total(nums, x)
+                    - k;
+                let other =
+                    subsequence_capping(
+                        nums, rest);
+                if not other[x - 1] {
+                    complement = false;
+                }
+            }
+        }
+        expect(complement, mut checks,
+            mut failures);
+        // P19: sorting the input changes
+        // nothing.
+        expect(subsequence_capping(
+            nums.sorted(), k) == star,
+            mut checks, mut failures);
+        // P20: k = 0 is true at every cap
+        // and k = -1 false at every cap.
+        let zero = subsequence_capping(
+            nums, 0);
+        let neg = subsequence_capping(
+            nums, -1);
+        let mut degenerate = zero.len() == n
+            and neg.len() == n;
+        for i in 0..n {
+            if not zero[i] or neg[i] {
+                degenerate = false;
+            }
+        }
+        expect(degenerate, mut checks,
+            mut failures);
+    }
+    // P24: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 840331149,
+        mut checks, mut failures);
+    // P25: the random cases really do
+    // cover true and false entries,
+    // mixed, all-true and all-false
+    // answers, k on both sides of n,
+    // singletons, duplicates, the value
+    // n and k = 1, in these counts.
+    expect(any_true_cases == 700,
+        mut checks, mut failures);
+    expect(any_false_cases == 787,
+        mut checks, mut failures);
+    expect(mixed_cases == 487,
+        mut checks, mut failures);
+    expect(all_true_cases == 213,
+        mut checks, mut failures);
+    expect(all_false_cases == 300,
+        mut checks, mut failures);
+    expect(k_le_n_cases == 307,
+        mut checks, mut failures);
+    expect(k_gt_n_cases == 693,
+        mut checks, mut failures);
+    expect(singleton_cases == 82,
+        mut checks, mut failures);
+    expect(dup_cases == 845,
+        mut checks, mut failures);
+    expect(has_n_cases == 703,
+        mut checks, mut failures);
+    expect(k_one_cases == 50,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
