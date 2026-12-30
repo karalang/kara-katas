@@ -1,0 +1,684 @@
+// LeetCode #3652: Best Time to Buy
+// and Sell Stock using Strategy --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle and a battery
+// of properties. The oracle shares
+// no mechanism with any arm: it is a
+// finite-state dynamic program that
+// scans the days once carrying four
+// kinds of partial profit -- window
+// not yet started, inside the hold
+// half (with a count of hold days
+// spent), inside the sell half
+// (with a count of sell days
+// spent), and window finished.
+// Each day moves every state
+// forward by that day's
+// contribution under the state's
+// coefficient: the original
+// strategy outside the window, 0 in
+// the hold half, 1 in the sell
+// half. Starting the window is a
+// transition out of not-started,
+// and the answer is the best of
+// never starting, finishing exactly
+// at the last day, and having
+// finished earlier. No sliding
+// gain as in the star arm, no
+// prefix tables as in the Solution
+// arm, and no clone-and-overwrite
+// enumeration as in the brute arm;
+// the brute arm, which rewrites the
+// strategy literally, is what
+// validates the shared modelling of
+// the modification against the
+// statement. Cases are 1000 random
+// cases from the LCG (seed 3652,
+// the same generation as the
+// harness), the 200 deterministic
+// big cases, the structured harness
+// cases, degenerate inputs outside
+// the constraints, and arrays at
+// the n = 10^5, price = 10^5
+// ceiling. The checksum folds each
+// oracle answer as in the harness.
+
+fn max_profit(prices: ref Vec[i64],
+        strategy: ref Vec[i64],
+        k: i64) -> i64 {
+    let base = prices.iter()
+        .zip(strategy.iter())
+        .map(|pair| pair.0 * pair.1).sum();
+    if k < 2 or k > prices.len()
+            or k % 2 != 0
+            or strategy.len()
+                != prices.len() {
+        return base;
+    }
+    let half = k / 2;
+    let mut gain: i64 = 0;
+    for i in 0..k {
+        gain -= strategy[i] * prices[i];
+        if i >= half {
+            gain += prices[i];
+        }
+    }
+    // Gain 0 is making no modification.
+    let mut best_gain = 0.max(gain);
+    for start in 1..prices.len() - k + 1 {
+        gain += strategy[start - 1]
+            * prices[start - 1];
+        gain -= prices[start + half - 1];
+        gain += prices[start + k - 1]
+            - strategy[start + k - 1]
+                * prices[start + k - 1];
+        best_gain = best_gain.max(gain);
+    }
+    base + best_gain
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_profit(prices: ref Vec[i64],
+            strategy: ref Vec[i64],
+            k: i64) -> i64 {
+        let mut pref_profit: Vec[i64] = [0];
+        let mut pref_price: Vec[i64] = [0];
+        for (p, s) in prices.iter()
+                .zip(strategy.iter()) {
+            pref_profit.push(
+                pref_profit[pref_profit.len()
+                    - 1] + p * s);
+            pref_price.push(
+                pref_price[pref_price.len()
+                    - 1] + p);
+        }
+        let base = pref_profit[pref_profit
+            .len() - 1];
+        if k < 2 or k > prices.len()
+                or k % 2 != 0
+                or strategy.len()
+                    != prices.len() {
+            return base;
+        }
+        let half = k / 2;
+        // The base profit itself is
+        // making no modification.
+        let mut best = base;
+        for start in 0..prices.len()
+                - k + 1 {
+            let cand = base
+                - (pref_profit[start + k]
+                    - pref_profit[start])
+                + (pref_price[start + k]
+                    - pref_price[start
+                        + half]);
+            best = best.max(cand);
+        }
+        best
+    }
+}
+
+fn max_profit_brute(prices: ref Vec[i64],
+        strategy: ref Vec[i64],
+        k: i64) -> i64 {
+    let mut best = prices.iter()
+        .zip(strategy.iter())
+        .map(|pair| pair.0 * pair.1).sum();
+    if k < 2 or k > prices.len()
+            or k % 2 != 0
+            or strategy.len()
+                != prices.len() {
+        return best;
+    }
+    let half = k / 2;
+    for start in 0..prices.len() - k + 1 {
+        let mut modified = strategy.clone();
+        for i in start..start + half {
+            modified[i] = 0;
+        }
+        for i in start + half..start + k {
+            modified[i] = 1;
+        }
+        let profit = prices.iter()
+            .zip(modified.iter())
+            .map(|pair| pair.0 * pair.1)
+            .sum();
+        best = best.max(profit);
+    }
+    best
+}
+
+fn oracle(prices: ref Vec[i64],
+        strategy: ref Vec[i64],
+        k: i64) -> i64 {
+    let base = prices.iter()
+        .zip(strategy.iter())
+        .map(|pair| pair.0 * pair.1).sum();
+    if k < 2 or k > prices.len()
+            or k % 2 != 0
+            or strategy.len()
+                != prices.len() {
+        return base;
+    }
+    let half = k / 2;
+    // Far below any reachable profit:
+    // |profit| <= n * 10^5 = 10^10 at
+    // the constraint ceiling.
+    let neg: i64 = -1000000000000;
+    let mut not_started: i64 = 0;
+    let mut hold: Vec[i64] =
+        Vec.filled(half + 1, neg);
+    let mut sell: Vec[i64] =
+        Vec.filled(half + 1, neg);
+    let mut done: i64 = neg;
+    for i in 0..prices.len() {
+        let p = prices[i];
+        let s = strategy[i];
+        let mut next_hold: Vec[i64] =
+            Vec.filled(half + 1, neg);
+        let mut next_sell: Vec[i64] =
+            Vec.filled(half + 1, neg);
+        // Today is the first hold day.
+        next_hold[1] = not_started;
+        for j in 1..half {
+            next_hold[j + 1] = hold[j];
+        }
+        // Today is the first sell day.
+        next_sell[1] = hold[half] + p;
+        for j in 1..half {
+            next_sell[j + 1] = sell[j] + p;
+        }
+        let next_done = done.max(sell[half])
+            + s * p;
+        not_started += s * p;
+        hold = next_hold;
+        sell = next_sell;
+        done = next_done;
+    }
+    not_started.max(done).max(sell[half])
+}
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 1000) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[i64], i64) {
+    let mut prices: Vec[i64] = [];
+    let mut strategy: Vec[i64] = [];
+    for i in 0..12 {
+        prices.push(1 + (i * 7 + t * 11) % 20);
+        strategy.push((i * 3 + t * 5) % 3 - 1);
+    }
+    (prices, strategy, 2 + 2 * (t % 5))
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64], i64) {
+    let n = 2 + next_random(mut seed) % 11;
+    let k = 2 * (1
+        + next_random(mut seed) % (n / 2));
+    let mut prices: Vec[i64] = [];
+    for _i in 0..n {
+        prices.push(1
+            + next_random(mut seed) % 50);
+    }
+    let mut strategy: Vec[i64] = [];
+    for _i in 0..n {
+        strategy.push(
+            next_random(mut seed) % 3 - 1);
+    }
+    (prices, strategy, k)
+}
+
+fn base_profit(prices: ref Vec[i64],
+        strategy: ref Vec[i64]) -> i64 {
+    prices.iter().zip(strategy.iter())
+        .map(|pair| pair.0 * pair.1).sum()
+}
+
+fn sum_prices(prices: ref Vec[i64])
+        -> i64 {
+    prices.iter().sum()
+}
+
+// The profit from modifying the
+// window starting at start, summed
+// day by day with the window's
+// coefficients in place.
+fn window_profit(prices: ref Vec[i64],
+        strategy: ref Vec[i64],
+        k: i64, start: i64) -> i64 {
+    let half = k / 2;
+    let mut total: i64 = 0;
+    for i in 0..prices.len() {
+        if i >= start and i < start + half {
+            total += 0;
+        } else if i >= start + half
+                and i < start + k {
+            total += prices[i];
+        } else {
+            total += strategy[i] * prices[i];
+        }
+    }
+    total
+}
+
+// The k = 2 answer by its definition:
+// the base profit, or one adjacent
+// pair rewritten to hold-then-sell.
+fn k2_answer(prices: ref Vec[i64],
+        strategy: ref Vec[i64]) -> i64 {
+    let base = base_profit(prices,
+        strategy);
+    let mut best = base;
+    for i in 0..prices.len() - 1 {
+        let cand = base
+            - strategy[i] * prices[i]
+            - strategy[i + 1]
+                * prices[i + 1]
+            + prices[i + 1];
+        best = best.max(cand);
+    }
+    best
+}
+
+fn scaled_prices(prices: ref Vec[i64],
+        factor: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for p in prices {
+        out.push(p * factor);
+    }
+    out
+}
+
+fn filled_strategy(n: i64, value: i64)
+        -> Vec[i64] {
+    Vec.filled(n, value)
+}
+
+fn with_first_price_raised(
+        prices: ref Vec[i64]) -> Vec[i64] {
+    let mut out = prices.clone();
+    out[0] += 1;
+    out
+}
+
+fn with_first_strategy_sold(
+        strategy: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = strategy.clone();
+    out[0] = 1;
+    out
+}
+
+fn appended_hold(prices: ref Vec[i64],
+        strategy: ref Vec[i64])
+        -> (Vec[i64], Vec[i64]) {
+    let mut p = prices.clone();
+    let mut s = strategy.clone();
+    p.push(7);
+    s.push(0);
+    (p, s)
+}
+
+fn prepended_hold(prices: ref Vec[i64],
+        strategy: ref Vec[i64])
+        -> (Vec[i64], Vec[i64]) {
+    let mut p: Vec[i64] = [7];
+    let mut s: Vec[i64] = [0];
+    for x in prices {
+        p.push(x);
+    }
+    for x in strategy {
+        s.push(x);
+    }
+    (p, s)
+}
+
+fn valid_case(prices: ref Vec[i64],
+        strategy: ref Vec[i64],
+        k: i64) -> bool {
+    if prices.len() < 2
+            or prices.len() > 12
+            or strategy.len()
+                != prices.len()
+            or k < 2 or k > prices.len()
+            or k % 2 != 0 {
+        return false;
+    }
+    for i in 0..prices.len() {
+        if prices[i] < 1 or prices[i] > 50
+                or strategy[i] < -1
+                or strategy[i] > 1 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(prices: ref Vec[i64],
+        strategy: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(prices, strategy, k);
+    expect(max_profit(prices, strategy, k)
+        == want, mut checks,
+        mut failures);
+    expect(Solution.max_profit(prices,
+        strategy, k) == want,
+        mut checks, mut failures);
+    expect(max_profit_brute(prices,
+        strategy, k) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(max_profit([4, 2, 8],
+        [-1, 0, 1], 2) == 10,
+        mut checks, mut failures);
+    expect(max_profit([5, 4, 3],
+        [1, 1, 0], 2) == 9,
+        mut checks, mut failures);
+    // P15: the structured harness
+    // cases, all arms against the
+    // oracle.
+    let cases: Vec[(Vec[i64], Vec[i64],
+            i64)] = [
+        ([4, 2, 8], [-1, 0, 1], 2),
+        ([5, 4, 3], [1, 1, 0], 2),
+        ([10, 1], [-1, -1], 2),
+        ([5, 7], [0, 1], 2),
+        ([1, 100, 100, 1], [-1, -1, -1, -1], 2),
+        ([3, 4, 5], [1, 1, 1], 2),
+        ([3, 9, 4], [0, 0, 0], 2),
+        ([100, 1, 1, 100], [-1, -1, -1, -1], 2),
+        ([100000, 100000], [-1, -1], 2),
+        ([8, 1, 9, 2, 7], [-1, -1, -1, -1, -1], 4),
+        ([5, 5, 5, 5], [-1, -1, -1, -1], 2),
+        ([1, 1, 50, 60], [1, 1, -1, -1], 2),
+        ([2, 3], [0, 0], 2),
+        ([9, 1], [1, 0], 2),
+        ([9, 1], [-1, 0], 2),
+        ([4, 3, 2, 1], [-1, -1, -1, -1], 4),
+        ([4, 3, 2, 1], [0, 0, 1, 1], 4),
+        ([1, 1], [-1, 1], 2),
+        ([1, 1], [1, -1], 2),
+        ([6, 2, 7, 3, 8, 4], [-1, 1, -1, 1, -1, 1], 4),
+        ([6, 2, 7, 3, 8, 4], [1, -1, 1, -1, 1, -1], 6),
+        ([10, 20, 30, 40], [0, 0, 0, 0], 4),
+        ([40, 30, 20, 10], [1, 1, 1, 1], 4),
+        ([7, 7, 7], [-1, 0, 1], 2),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            cases[i].2, mut checks,
+            mut failures);
+    }
+    // P17 (degenerate part): outside
+    // the constraints there is no
+    // valid modification, so every
+    // arm returns the base profit --
+    // a single day with k beyond it,
+    // an odd k, k = 0, and k beyond
+    // the number of days.
+    check_case([5], [1], 2,
+        mut checks, mut failures);
+    check_case([4, 2, 8], [-1, 0, 1], 3,
+        mut checks, mut failures);
+    check_case([4, 2, 8], [-1, 0, 1], 0,
+        mut checks, mut failures);
+    check_case([4, 2, 8], [-1, 0, 1], 4,
+        mut checks, mut failures);
+    // P17 (ceiling part): n = 10^5
+    // days at the price ceiling, star
+    // and Solution arms (the brute
+    // arm's enumeration and the
+    // oracle's O(n * k) states are for
+    // small cases). All buys with
+    // k = n sells the second half;
+    // all buys with k = 2 gains one
+    // window's 300000 over the base;
+    // all sells keeps the base.
+    let dear: Vec[i64] =
+        Vec.filled(100000, 100000);
+    let buys: Vec[i64] =
+        Vec.filled(100000, -1);
+    let sells: Vec[i64] =
+        Vec.filled(100000, 1);
+    expect(max_profit(dear, buys, 100000)
+        == 5000000000, mut checks,
+        mut failures);
+    expect(Solution.max_profit(dear,
+        buys, 100000) == 5000000000,
+        mut checks, mut failures);
+    expect(max_profit(dear, buys, 2)
+        == -9999700000, mut checks,
+        mut failures);
+    expect(Solution.max_profit(dear,
+        buys, 2) == -9999700000,
+        mut checks, mut failures);
+    expect(max_profit(dear, sells, 100000)
+        == 10000000000, mut checks,
+        mut failures);
+    expect(Solution.max_profit(dear,
+        sells, 100000) == 10000000000,
+        mut checks, mut failures);
+    // P16: the 200 deterministic big
+    // cases, all arms against the
+    // oracle, folding to the harness
+    // big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        check_case(c.0, c.1, c.2,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(c.0, c.1, c.2));
+    }
+    expect(big_check == 845392819,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3652;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut improved: i64 = 0;
+    let mut unimproved: i64 = 0;
+    let mut negative: i64 = 0;
+    let mut whole: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let prices = c.0;
+        let strategy = c.1;
+        let k = c.2;
+        let n = prices.len();
+        let want = oracle(prices,
+            strategy, k);
+        let star = max_profit(prices,
+            strategy, k);
+        let base = base_profit(prices,
+            strategy);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star,
+            star);
+        if want > base {
+            improved += 1;
+        } else {
+            unimproved += 1;
+        }
+        if want < 0 {
+            negative += 1;
+        }
+        if k == n {
+            whole += 1;
+        }
+        // P1-P4: arms against the
+        // oracle and against each
+        // other. The brute arm rewrites
+        // the strategy literally, so
+        // its agreement is the
+        // modelling check.
+        expect(star == want, mut checks,
+            mut failures);
+        expect(Solution.max_profit(
+            prices, strategy, k) == want,
+            mut checks, mut failures);
+        expect(max_profit_brute(prices,
+            strategy, k) == want,
+            mut checks, mut failures);
+        expect(star == Solution.max_profit(
+            prices, strategy, k)
+            and star == max_profit_brute(
+                prices, strategy, k),
+            mut checks, mut failures);
+        // P6: no modification is always
+        // available, and no day can
+        // contribute more than its
+        // price.
+        expect(want >= base
+            and want <= sum_prices(prices),
+            mut checks, mut failures);
+        // P7: scaling every price by 3
+        // scales the answer by 3.
+        expect(max_profit(
+            scaled_prices(prices, 3),
+            strategy, k) == 3 * want,
+            mut checks, mut failures);
+        // P8: the star arm is
+        // deterministic.
+        expect(max_profit(prices,
+            strategy, k) == star,
+            mut checks, mut failures);
+        // P9: the generated case is in
+        // the valid domain.
+        expect(valid_case(prices,
+            strategy, k), mut checks,
+            mut failures);
+        // P10: appending a hold day
+        // keeps every old choice
+        // available, so the answer
+        // cannot fall.
+        let appended = appended_hold(
+            prices, strategy);
+        expect(max_profit(appended.0,
+            appended.1, k) >= want,
+            mut checks, mut failures);
+        // P11: prepending a hold day
+        // likewise.
+        let prepended = prepended_hold(
+            prices, strategy);
+        expect(max_profit(prepended.0,
+            prepended.1, k) >= want,
+            mut checks, mut failures);
+        // P12: an all-sell strategy
+        // already earns the sum of
+        // prices, and no modification
+        // can beat that.
+        expect(max_profit(prices,
+            filled_strategy(n, 1), k)
+            == sum_prices(prices),
+            mut checks, mut failures);
+        // P13: an all-hold strategy
+        // agrees with the oracle (only
+        // the window's sell half earns).
+        expect(max_profit(prices,
+            filled_strategy(n, 0), k)
+            == oracle(prices,
+                filled_strategy(n, 0), k),
+            mut checks, mut failures);
+        // P14: the k = 2 answer matches
+        // its adjacent-pair definition.
+        expect(max_profit(prices,
+            strategy, 2)
+            == k2_answer(prices,
+                strategy),
+            mut checks, mut failures);
+        // P18: raising the first price
+        // by 1 moves the answer by at
+        // most 1, since that day's
+        // coefficient is -1, 0 or 1
+        // under every choice.
+        let raised = max_profit(
+            with_first_price_raised(
+                prices),
+            strategy, k);
+        expect(raised >= want - 1
+            and raised <= want + 1,
+            mut checks, mut failures);
+        // P19: forcing the first day to
+        // sell never lowers the answer
+        // and raises it by at most
+        // twice that day's price (the
+        // day is unchanged inside a
+        // window, and gains at most
+        // (1 - (-1)) * price outside).
+        let sold = max_profit(prices,
+            with_first_strategy_sold(
+                strategy),
+            k);
+        expect(sold >= want
+            and sold <= want
+                + 2 * prices[0],
+            mut checks, mut failures);
+        // P20: modifying the first
+        // window is always available,
+        // so it bounds the answer
+        // below.
+        expect(want >= window_profit(
+            prices, strategy, k, 0),
+            mut checks, mut failures);
+        // P21: modifying the last
+        // window likewise.
+        expect(want >= window_profit(
+            prices, strategy, k, n - k),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 84997958,
+        mut checks, mut failures);
+    // P23: modification improving on
+    // the base, modification not
+    // improving, negative answers and
+    // k = n all actually occur among
+    // the random cases.
+    expect(improved == 920, mut checks,
+        mut failures);
+    expect(unimproved == 80, mut checks,
+        mut failures);
+    expect(negative == 20, mut checks,
+        mut failures);
+    expect(whole == 208, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

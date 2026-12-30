@@ -1,0 +1,218 @@
+// LeetCode #3653: XOR After Range
+// Multiplication Queries I -- the
+// Solution template's arm, by transposed
+// per-index factor accumulation instead
+// of the star arm's in-place simulation.
+// Each query [l, r, k, v] multiplies
+// nums[idx] by v modulo 1_000_000_007
+// for idx = l, l + k, ... while
+// idx <= r; answer the XOR of the final
+// array.
+//
+// Multiplication modulo a prime
+// commutes, so the order queries touch
+// an index never matters: the final
+// value at i is nums[i] times the
+// product of v over exactly the queries
+// whose progression contains i, taken
+// modulo 1_000_000_007. This arm walks
+// indices in the outer loop and queries
+// in the inner loop, testing membership
+// arithmetically -- i in [l, r] and
+// (i - l) % k == 0 -- accumulating one
+// factor per index and multiplying once
+// at the end. No array is mutated and
+// no progression is ever walked; the
+// price is O(n q) membership tests even
+// when strides are wide and the star
+// arm touches few elements. An index no
+// query touches keeps its given value
+// (tracked explicitly, so values at or
+// above the modulus pass through exactly
+// as in the simulation). Degenerate
+// inputs: an empty nums answers 0 and
+// empty queries answer the XOR of nums
+// as given.
+
+struct Solution {}
+
+impl Solution {
+    fn xor_after_queries(nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]]) -> i64 {
+        let mut ans: i64 = 0;
+        for i in 0..nums.len() {
+            let mut factor: i64 = 1;
+            let mut touched = false;
+            for [l, r, k, v] in queries {
+                if i >= l and i <= r
+                        and (i - l) % k == 0 {
+                    touched = true;
+                    factor = (factor * v)
+                        % 1000000007;
+                }
+            }
+            if touched {
+                ans = ans ^ ((nums[i] % 1000000007)
+                    * factor % 1000000007);
+            } else {
+                ans = ans ^ nums[i];
+            }
+        }
+        ans
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README (4 and 31). Then
+// extras: a single element with no
+// queries (5); a single multiplication
+// (42); multiplying by 1 changes
+// nothing (1); a step larger than the
+// range hits only l (19); a step of 2
+// over ones (3); a step of 2 starting
+// at index 1 (7); the same index hit
+// twice (30); the value and multiplier
+// ceilings wrapping modulo 1_000_000_007
+// (999300007); a product wrapping to 1
+// (1); an even pair cancelling under
+// XOR (0); an odd triple leaving one
+// copy (15); two disjoint queries
+// (162); overlapping queries cancelling
+// in pairs (0); k = n hitting only the
+// first element (20); a single middle
+// index (202); the multiplier ceiling
+// alone (100000); repeated near-ceiling
+// multiplications wrapping twice
+// (1600552); the empty array (0); two
+// single-index queries at the ends
+// (128); two interleaved strides (184);
+// a ceiling pair cancelling after
+// wrapping (0); and the same ceiling
+// multiplier three times (958000007).
+// Answers are printed space-separated
+// on the first line. Then a big case:
+// 200 deterministic cases on n = 12
+// with 15 queries each, nums[i] =
+// 1 + (37i + 11t) % 1000 and query j
+// having l = (5j + t) % 12, r = l +
+// (7j + t) % (12 - l), k = 1 +
+// (3j + t) % 5, v = 1 + (13j + 7t) %
+// 100, for t in 0..200. And 1000 random
+// cases from the LCG (seed 3653): n
+// uniform in 1..12, nums uniform in
+// 1..10^9, q uniform in 1..12, l
+// uniform in 0..n-1, r uniform in
+// l..n-1, k uniform in 1..n, v uniform
+// in 1..100000. Every checksum folds an
+// answer as check = (check * 131 + ans)
+// % 1000000007; answers are never
+// negative, so no offset is needed.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n: i64 = 12;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (i * 37 + t * 11) % 1000);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for j in 0..15 {
+        let l = (j * 5 + t) % n;
+        let r = l + (j * 7 + t) % (n - l);
+        let k = 1 + (j * 3 + t) % 5;
+        let v = 1 + (j * 13 + t * 7) % 100;
+        queries.push([l, r, k, v]);
+    }
+    (nums, queries)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 1000000000);
+    }
+    let q = 1 + next_random(mut seed) % 12;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _j in 0..q {
+        let l = next_random(mut seed) % n;
+        let r = l + next_random(mut seed) % (n - l);
+        let k = 1 + next_random(mut seed) % n;
+        let v = 1 + next_random(mut seed) % 100000;
+        queries.push([l, r, k, v]);
+    }
+    (nums, queries)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[Vec[i64]])] = [
+        ([1, 1, 1], [[0, 2, 1, 4]]),
+        ([2, 3, 1, 5, 4],
+            [[1, 4, 2, 3], [0, 2, 1, 2]]),
+        ([5], []),
+        ([7], [[0, 0, 1, 6]]),
+        ([1, 2, 3, 4, 5], [[0, 4, 1, 1]]),
+        ([2, 3, 4], [[0, 2, 5, 10]]),
+        ([1, 1, 1, 1, 1], [[0, 4, 2, 3]]),
+        ([1, 2, 3, 4, 5, 6], [[1, 5, 2, 10]]),
+        ([2], [[0, 0, 1, 3], [0, 0, 1, 5]]),
+        ([1000000000], [[0, 0, 1, 100000]]),
+        ([500000004], [[0, 0, 1, 2]]),
+        ([5, 5], [[0, 1, 1, 3]]),
+        ([5, 5, 5], [[0, 2, 1, 3]]),
+        ([1, 2, 3, 4],
+            [[0, 1, 1, 10], [2, 3, 1, 100]]),
+        ([1, 1, 1, 1],
+            [[0, 3, 1, 2], [1, 2, 1, 3]]),
+        ([3, 4, 5], [[0, 2, 3, 7]]),
+        ([1, 2, 3], [[1, 1, 1, 100]]),
+        ([1], [[0, 0, 1, 100000]]),
+        ([999999999],
+            [[0, 0, 1, 99999], [0, 0, 1, 99999]]),
+        ([], []),
+        ([10, 20, 30],
+            [[2, 2, 1, 7], [0, 0, 1, 7]]),
+        ([1, 2, 3, 4, 5, 6, 7, 8],
+            [[0, 7, 3, 9], [1, 6, 2, 4]]),
+        ([1000000000, 1000000000],
+            [[0, 1, 1, 100000]]),
+        ([6], [[0, 0, 1, 100000],
+            [0, 0, 1, 100000], [0, 0, 1, 100000]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.xor_after_queries(cases[i].0,
+            cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, Solution.xor_after_queries(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3653;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            Solution.xor_after_queries(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

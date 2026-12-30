@@ -1,0 +1,528 @@
+// LeetCode #3653: XOR After Range
+// Multiplication Queries I --
+// differential. Copies of the three arms
+// are checked against an independent
+// oracle and a battery of properties.
+// The oracle shares no mechanism with
+// any arm: it expands every query into
+// (index, sequence, multiplier) events,
+// sorts the events by index then
+// sequence, and replays them grouped by
+// index onto a clone. No stepped range
+// as in the star arm, no transposed
+// factor accumulation as in the
+// Solution arm, and no literal
+// per-query while loop as in the brute
+// arm -- the brute arm, which follows
+// the statement word for word, is what
+// validates the modelling against the
+// statement. Cases are 1000 random
+// cases from the LCG (seed 3653, the
+// same generation as the harness), the
+// 200 deterministic big cases, the
+// structured harness cases, degenerate
+// inputs, and a case at the n = q =
+// 1000 constraint ceiling. The checksum
+// folds each oracle answer as in the
+// harness.
+
+fn xor_after_queries(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]]) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut a = nums.clone();
+    for [l, r, k, v] in queries {
+        for idx in (l..=r).step_by(k) {
+            a[idx] = (a[idx] * v) % 1000000007;
+        }
+    }
+    a.iter().fold(0, |acc, x| acc ^ x)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn xor_after_queries(nums: ref Vec[i64],
+            queries: ref Vec[Vec[i64]]) -> i64 {
+        let mut ans: i64 = 0;
+        for i in 0..nums.len() {
+            let mut factor: i64 = 1;
+            let mut touched = false;
+            for [l, r, k, v] in queries {
+                if i >= l and i <= r
+                        and (i - l) % k == 0 {
+                    touched = true;
+                    factor = (factor * v)
+                        % 1000000007;
+                }
+            }
+            if touched {
+                ans = ans ^ ((nums[i] % 1000000007)
+                    * factor % 1000000007);
+            } else {
+                ans = ans ^ nums[i];
+            }
+        }
+        ans
+    }
+}
+
+fn xor_after_queries_brute(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]]) -> i64 {
+    if nums.len() == 0 {
+        return 0;
+    }
+    let mut a = nums.clone();
+    for q in queries {
+        let mut idx = q[0];
+        while idx <= q[1] {
+            a[idx] = (a[idx] * q[3]) % 1000000007;
+            idx += q[2];
+        }
+    }
+    let mut ans: i64 = 0;
+    for x in a {
+        ans = ans ^ x;
+    }
+    ans
+}
+
+fn oracle_final(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> Vec[i64] {
+    let mut a = nums.clone();
+    if nums.len() == 0 {
+        return a;
+    }
+    let mut events: Vec[(i64, i64, i64)] = [];
+    for seq in 0..queries.len() {
+        let q = ref queries[seq];
+        let mut idx = q[0];
+        while idx <= q[1] {
+            events.push((idx, seq, q[3]));
+            idx += q[2];
+        }
+    }
+    events.sort();
+    for (idx, _seq, v) in events {
+        a[idx] = (a[idx] * v) % 1000000007;
+    }
+    a
+}
+
+fn oracle(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]]) -> i64 {
+    oracle_final(nums, queries)
+        .iter().fold(0, |acc, x| acc ^ x)
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n: i64 = 12;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (i * 37 + t * 11) % 1000);
+    }
+    let mut queries: Vec[Vec[i64]] = [];
+    for j in 0..15 {
+        let l = (j * 5 + t) % n;
+        let r = l + (j * 7 + t) % (n - l);
+        let k = 1 + (j * 3 + t) % 5;
+        let v = 1 + (j * 13 + t * 7) % 100;
+        queries.push([l, r, k, v]);
+    }
+    (nums, queries)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 1000000000);
+    }
+    let q = 1 + next_random(mut seed) % 12;
+    let mut queries: Vec[Vec[i64]] = [];
+    for _j in 0..q {
+        let l = next_random(mut seed) % n;
+        let r = l + next_random(mut seed) % (n - l);
+        let k = 1 + next_random(mut seed) % n;
+        let v = 1 + next_random(mut seed) % 100000;
+        queries.push([l, r, k, v]);
+    }
+    (nums, queries)
+}
+
+fn xor_of(nums: ref Vec[i64]) -> i64 {
+    nums.iter().fold(0, |acc, x| acc ^ x)
+}
+
+fn reversed_queries(queries: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = queries.len() - 1;
+    while i >= 0 {
+        out.push(queries[i].clone());
+        i -= 1;
+    }
+    out
+}
+
+fn with_query(queries: ref Vec[Vec[i64]],
+        l: i64, r: i64, k: i64, v: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for q in queries {
+        out.push(q.clone());
+    }
+    out.push([l, r, k, v]);
+    out
+}
+
+fn doubled(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]])
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = nums.len();
+    let mut out_nums: Vec[i64] = [];
+    for x in nums {
+        out_nums.push(x);
+    }
+    for x in nums {
+        out_nums.push(x);
+    }
+    let mut out_queries: Vec[Vec[i64]] = [];
+    for q in queries {
+        out_queries.push(q.clone());
+    }
+    for q in queries {
+        out_queries.push([q[0] + n, q[1] + n,
+            q[2], q[3]]);
+    }
+    (out_nums, out_queries)
+}
+
+fn valid_case(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]]) -> bool {
+    let n = nums.len();
+    if n < 1 or n > 12 {
+        return false;
+    }
+    for x in nums {
+        if x < 1 or x > 1000000000 {
+            return false;
+        }
+    }
+    if queries.len() < 1 or queries.len() > 12 {
+        return false;
+    }
+    for q in queries {
+        if q[0] < 0 or q[0] > q[1] or q[1] >= n
+                or q[2] < 1 or q[2] > n
+                or q[3] < 1 or q[3] > 100000 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        queries: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, queries);
+    expect(xor_after_queries(nums, queries)
+        == want, mut checks, mut failures);
+    expect(Solution.xor_after_queries(nums,
+        queries) == want,
+        mut checks, mut failures);
+    expect(xor_after_queries_brute(nums,
+        queries) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(xor_after_queries([1, 1, 1],
+        [[0, 2, 1, 4]]) == 4,
+        mut checks, mut failures);
+    expect(xor_after_queries([2, 3, 1, 5, 4],
+        [[1, 4, 2, 3], [0, 2, 1, 2]]) == 31,
+        mut checks, mut failures);
+    // P15: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[i64], Vec[Vec[i64]])] = [
+        ([1, 1, 1], [[0, 2, 1, 4]]),
+        ([2, 3, 1, 5, 4],
+            [[1, 4, 2, 3], [0, 2, 1, 2]]),
+        ([5], []),
+        ([7], [[0, 0, 1, 6]]),
+        ([1, 2, 3, 4, 5], [[0, 4, 1, 1]]),
+        ([2, 3, 4], [[0, 2, 5, 10]]),
+        ([1, 1, 1, 1, 1], [[0, 4, 2, 3]]),
+        ([1, 2, 3, 4, 5, 6], [[1, 5, 2, 10]]),
+        ([2], [[0, 0, 1, 3], [0, 0, 1, 5]]),
+        ([1000000000], [[0, 0, 1, 100000]]),
+        ([500000004], [[0, 0, 1, 2]]),
+        ([5, 5], [[0, 1, 1, 3]]),
+        ([5, 5, 5], [[0, 2, 1, 3]]),
+        ([1, 2, 3, 4],
+            [[0, 1, 1, 10], [2, 3, 1, 100]]),
+        ([1, 1, 1, 1],
+            [[0, 3, 1, 2], [1, 2, 1, 3]]),
+        ([3, 4, 5], [[0, 2, 3, 7]]),
+        ([1, 2, 3], [[1, 1, 1, 100]]),
+        ([1], [[0, 0, 1, 100000]]),
+        ([999999999],
+            [[0, 0, 1, 99999], [0, 0, 1, 99999]]),
+        ([], []),
+        ([10, 20, 30],
+            [[2, 2, 1, 7], [0, 0, 1, 7]]),
+        ([1, 2, 3, 4, 5, 6, 7, 8],
+            [[0, 7, 3, 9], [1, 6, 2, 4]]),
+        ([1000000000, 1000000000],
+            [[0, 1, 1, 100000]]),
+        ([6], [[0, 0, 1, 100000],
+            [0, 0, 1, 100000], [0, 0, 1, 100000]]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P17 (degenerate part): empty array,
+    // no queries, and a multiply-by-1 pair
+    // cancelling under XOR.
+    check_case([], [], mut checks,
+        mut failures);
+    check_case([5], [], mut checks,
+        mut failures);
+    check_case([5, 5], [[0, 1, 1, 1]],
+        mut checks, mut failures);
+    // P17 (ceiling part): n = q = 1000 by
+    // formula, all arms and the oracle at
+    // the known answer.
+    let mut ceil_nums: Vec[i64] = [];
+    for i in 0..1000 {
+        ceil_nums.push(1 + (i * 37) % 1000000000);
+    }
+    let mut ceil_queries: Vec[Vec[i64]] = [];
+    for j in 0..1000 {
+        let l = (j * 37) % 1000;
+        let r = l + (j * 91) % (1000 - l);
+        let k = 1 + (j * 7) % 16;
+        let v = 1 + (j * 12345) % 100000;
+        ceil_queries.push([l, r, k, v]);
+    }
+    expect(oracle(ceil_nums, ceil_queries)
+        == 495113009, mut checks,
+        mut failures);
+    check_case(ceil_nums, ceil_queries,
+        mut checks, mut failures);
+    // P16: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        check_case(c.0, c.1, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(c.0, c.1));
+    }
+    expect(big_check == 169066463,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3653;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut changed: i64 = 0;
+    let mut with_k1: i64 = 0;
+    let mut with_kgt: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let nums = c.0;
+        let queries = c.1;
+        let n = nums.len();
+        let want = oracle(nums, queries);
+        let star = xor_after_queries(nums,
+            queries);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want != xor_of(nums) {
+            changed += 1;
+        }
+        let mut has_k1 = false;
+        let mut has_kgt = false;
+        for q in queries {
+            if q[2] == 1 {
+                has_k1 = true;
+            } else {
+                has_kgt = true;
+            }
+        }
+        if has_k1 {
+            with_k1 += 1;
+        }
+        if has_kgt {
+            with_kgt += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The brute
+        // arm follows the statement
+        // literally, so its agreement is
+        // the modelling check.
+        expect(star == want, mut checks,
+            mut failures);
+        expect(Solution.xor_after_queries(
+            nums, queries) == want,
+            mut checks, mut failures);
+        expect(xor_after_queries_brute(nums,
+            queries) == want,
+            mut checks, mut failures);
+        expect(star == Solution
+            .xor_after_queries(nums, queries)
+            and star == xor_after_queries_brute(
+                nums, queries),
+            mut checks, mut failures);
+        // P6: every final value is below
+        // 2^30, so the XOR is too, and it
+        // is never negative.
+        expect(want >= 0 and want < 1073741824,
+            mut checks, mut failures);
+        // P7: multiplication commutes, so
+        // reversing the query order changes
+        // nothing.
+        expect(xor_after_queries(nums,
+            reversed_queries(queries)) == star,
+            mut checks, mut failures);
+        // P8: appending a multiply-by-1
+        // query over the whole array
+        // changes nothing.
+        expect(xor_after_queries(nums,
+            with_query(queries, 0, n - 1, 1, 1))
+            == star, mut checks,
+            mut failures);
+        // P9: the generated case is in the
+        // valid domain.
+        expect(valid_case(nums, queries),
+            mut checks, mut failures);
+        // P10: the star arm is
+        // deterministic.
+        expect(xor_after_queries(nums, queries)
+            == star, mut checks,
+            mut failures);
+        // P11: with no queries the answer
+        // is the XOR of nums as given.
+        let no_queries: Vec[Vec[i64]] = [];
+        expect(xor_after_queries(nums,
+            no_queries) == xor_of(nums),
+            mut checks, mut failures);
+        // P12: a single element under a
+        // single query is the plain modular
+        // product.
+        expect(xor_after_queries([nums[0]],
+            [[0, 0, 1, queries[0][3]]])
+            == (nums[0] * queries[0][3])
+                % 1000000007,
+            mut checks, mut failures);
+        // P13: a step larger than the range
+        // hits only l, exactly like the
+        // single-index query.
+        let q0 = ref queries[0];
+        expect(xor_after_queries(nums,
+            with_query(queries, q0[0], q0[1],
+                n + 5, q0[3]))
+            == xor_after_queries(nums,
+                with_query(queries, q0[0], q0[0],
+                    1, q0[3])),
+            mut checks, mut failures);
+        // P14: a step-1 query over the
+        // whole array splits into its two
+        // parity strides.
+        let mut split = with_query(queries,
+            0, n - 1, 2, 7);
+        if n > 1 {
+            split = with_query(split, 1, n - 1,
+                2, 7);
+        }
+        expect(xor_after_queries(nums,
+            with_query(queries, 0, n - 1, 1, 7))
+            == xor_after_queries(nums, split),
+            mut checks, mut failures);
+        // P20: no final value is 0 or at
+        // the modulus: inputs are positive
+        // and below it, multipliers are
+        // positive and below it, and the
+        // modulus is prime.
+        let mut in_range = true;
+        for x in oracle_final(nums, queries) {
+            if x < 1 or x >= 1000000007 {
+                in_range = false;
+            }
+        }
+        expect(in_range, mut checks,
+            mut failures);
+        // P21: extending r past the last
+        // hit of a progression changes
+        // nothing.
+        let last = q0[0]
+            + ((q0[1] - q0[0]) / q0[2]) * q0[2];
+        expect(xor_after_queries(nums,
+            with_query(queries, q0[0], q0[1],
+                q0[2], q0[3]))
+            == xor_after_queries(nums,
+                with_query(queries, q0[0], last,
+                    q0[2], q0[3])),
+            mut checks, mut failures);
+        // P22: doubling the array and
+        // replaying the queries shifted by
+        // n makes every final value appear
+        // twice, so the XOR cancels to 0.
+        let d = doubled(nums, queries);
+        expect(xor_after_queries(d.0, d.1) == 0,
+            mut checks, mut failures);
+    }
+    // P18: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 411613092,
+        mut checks, mut failures);
+    // P19: the random cases actually
+    // exercise change, unit steps and
+    // wider strides.
+    expect(changed == 1000, mut checks,
+        mut failures);
+    expect(with_k1 == 617, mut checks,
+        mut failures);
+    expect(with_kgt == 889, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

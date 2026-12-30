@@ -1,0 +1,308 @@
+// LeetCode #3651: Minimum Cost Path
+// with Teleportations -- the Solution
+// template's arm, by Dijkstra over an
+// explicit state graph instead of the
+// star arm's layered sweeps. An m x n
+// grid and an integer k: start at (0,
+// 0), reach (m - 1, n - 1). Moving
+// right or down costs the value of the
+// destination cell. At most k times,
+// teleport for free from any cell to
+// any cell whose value is at most the
+// current cell's value. Answer the
+// minimum total cost.
+//
+// The state is (cell, teleports used).
+// Normal moves stay in the layer and
+// pay the destination value. A teleport
+// is routed through a chain of bucket
+// nodes, one bucket per value in the
+// grid's value range, per transition
+// between layers: a cell in layer t
+// enters the bucket of its own value
+// for free, bucket v falls through to
+// bucket v - 1 for free, and bucket v
+// exits for free into every cell of
+// value v in layer t + 1. Entering at
+// value v and falling to any lower
+// bucket is exactly teleporting to a
+// cell worth at most the source, with
+// the quadratic all-pairs teleport
+// edges replaced by a linear chain. All
+// edge costs are non-negative, so
+// Dijkstra settles labels in order from
+// a min-first priority queue, stale
+// entries are skipped, and the first
+// destination state popped -- in any
+// layer -- is the answer. No layer is
+// ever swept and no cell order is
+// assumed. An empty grid answers -1; a
+// negative k is treated as no
+// teleports.
+
+fn relax_node(dist: mut ref Vec[i64],
+        queue: mut ref
+            PriorityQueue[(i64, i64)],
+        node: i64, nd: i64) {
+    if nd < dist[node] {
+        dist[node] = nd;
+        queue.push((nd, node));
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(grid: ref Vec[Vec[i64]],
+            k: i64) -> i64 {
+        if grid.len() == 0
+                or grid[0].len() == 0 {
+            return -1;
+        }
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut teleports = k;
+        if teleports < 0 {
+            teleports = 0;
+        }
+        let mut vmin = grid[0][0];
+        let mut vmax = grid[0][0];
+        for i in 0..m {
+            for j in 0..n {
+                if grid[i][j] < vmin {
+                    vmin = grid[i][j];
+                }
+                if grid[i][j] > vmax {
+                    vmax = grid[i][j];
+                }
+            }
+        }
+        let width = vmax - vmin + 1;
+        let mut by_value: Vec[Vec[i64]] =
+            Vec.filled(width, []);
+        for i in 0..m {
+            for j in 0..n {
+                by_value[grid[i][j] - vmin]
+                    .push(i * n + j);
+            }
+        }
+        // Node ids: cell states first,
+        // (teleports + 1) layers of m * n,
+        // then one bucket chain per
+        // teleport transition.
+        let cell_states =
+            (teleports + 1) * m * n;
+        let total = cell_states
+            + teleports * width;
+        let mut dist: Vec[i64] =
+            Vec.filled(total, 4000000000);
+        dist[0] = 0;
+        let mut queue:
+                PriorityQueue[(i64, i64)] =
+            PriorityQueue.new();
+        queue.push((0, 0));
+        while let Some((d, node))
+                = queue.pop() {
+            if d != dist[node] {
+                continue;
+            }
+            if node < cell_states {
+                let t = node / (m * n);
+                let idx = node % (m * n);
+                let i = idx / n;
+                let j = idx % n;
+                if idx == m * n - 1 {
+                    return d;
+                }
+                if j + 1 < n {
+                    relax_node(mut dist,
+                        mut queue, node + 1,
+                        d + grid[i][j + 1]);
+                }
+                if i + 1 < m {
+                    relax_node(mut dist,
+                        mut queue, node + n,
+                        d + grid[i + 1][j]);
+                }
+                if t < teleports {
+                    let bucket = cell_states
+                        + t * width
+                        + grid[i][j] - vmin;
+                    relax_node(mut dist,
+                        mut queue, bucket, d);
+                }
+            } else {
+                let b = node - cell_states;
+                let t = b / width;
+                let v = b % width;
+                if v > 0 {
+                    relax_node(mut dist,
+                        mut queue, node - 1, d);
+                }
+                for idx in by_value[v] {
+                    relax_node(mut dist,
+                        mut queue,
+                        (t + 1) * m * n + idx,
+                        d);
+                }
+            }
+        }
+        -1
+    }
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README: down, right, then
+// teleport into the destination for 7,
+// and a plain walk totalling 9 because
+// no teleport helps. Then extras:
+// already at the destination (0); no
+// teleports on a 2x2 (6); a teleport
+// that cannot help there (6);
+// teleporting straight from the start
+// into an equal-valued destination (0);
+// paying 100 to climb onto a cell that
+// can teleport into the cheap
+// destination (100), against 102 with
+// no teleport; an all-zero grid (0);
+// teleporting from a zero start into a
+// zero destination (0); ten teleports
+// that still cannot beat walking (8); a
+// three-teleport stepping-stone chain
+// -- teleport to a 5, climb to a 9,
+// teleport to a 9, climb to a 20,
+// teleport into the 20 destination --
+// for 29, against 100 with only two
+// teleports (climb to 100 and teleport
+// in); equal values teleporting (0)
+// against a destination one dearer than
+// the start, forcing the 100 climb
+// (100); the value ceiling with no
+// teleport (20000) and with one (0); a
+// single row (9); a single column (5);
+// teleporting along a row straight into
+// the destination (0); climbing to 50
+// and teleporting into the destination
+// (50); the first example with ten
+// teleports, no cheaper (7); a zero
+// start that must climb to 10 before
+// teleporting in (10); and a descending
+// grid teleported across for free (0).
+// Answers are printed space-separated
+// on the first line. Then a big case:
+// 200 deterministic 6x6 grids, cell (i,
+// j) worth (7i + 11j + 5t) % 13 with k
+// = t % 5, for t in 0..200. And 1000
+// random cases from the LCG (seed
+// 3651): m and n uniform in 2..4, k
+// uniform in 0..3, cell values uniform
+// in 0..9, drawn in that order, cells
+// row by row. Every checksum folds an
+// answer as check = (check * 131 + ans)
+// % 1000000007; answers are never
+// negative on a non-empty grid, so no
+// offset is needed.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[Vec[i64]], i64) {
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..6 {
+        let mut row: Vec[i64] = [];
+        for j in 0..6 {
+            row.push((i * 7 + j * 11
+                + t * 5) % 13);
+        }
+        grid.push(row);
+    }
+    (grid, t % 5)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let m = 2 + next_random(mut seed) % 3;
+    let n = 2 + next_random(mut seed) % 3;
+    let k = next_random(mut seed) % 4;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(next_random(mut seed)
+                % 10);
+        }
+        grid.push(row);
+    }
+    (grid, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[Vec[i64]], i64)] = [
+        ([[1, 3, 3], [2, 5, 4],
+          [4, 3, 5]], 2),
+        ([[1, 2], [2, 3], [3, 4]], 1),
+        ([[5]], 0),
+        ([[1, 2], [3, 4]], 0),
+        ([[1, 2], [3, 4]], 1),
+        ([[5, 1], [1, 5]], 1),
+        ([[1, 100], [100, 2]], 1),
+        ([[1, 100], [100, 2]], 0),
+        ([[0, 0], [0, 0]], 0),
+        ([[0, 5], [5, 0]], 1),
+        ([[2, 3], [4, 5]], 10),
+        ([[5, 100, 100, 9],
+          [100, 100, 100, 20],
+          [5, 9, 100, 100],
+          [100, 100, 100, 20]], 3),
+        ([[5, 100, 100, 9],
+          [100, 100, 100, 20],
+          [5, 9, 100, 100],
+          [100, 100, 100, 20]], 2),
+        ([[3, 100], [100, 3]], 1),
+        ([[3, 100], [100, 4]], 1),
+        ([[10000, 10000],
+          [10000, 10000]], 0),
+        ([[10000, 10000],
+          [10000, 10000]], 1),
+        ([[1, 2, 3, 4]], 0),
+        ([[1], [2], [3]], 1),
+        ([[5, 100, 100, 5]], 1),
+        ([[1, 50, 2], [50, 50, 3]], 1),
+        ([[1, 3, 3], [2, 5, 4],
+          [4, 3, 5]], 10),
+        ([[0, 10], [10, 10]], 1),
+        ([[9, 8], [7, 6]], 1),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.min_cost(cases[i].0,
+            cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, Solution.min_cost(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3651;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            Solution.min_cost(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

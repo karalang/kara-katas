@@ -1,0 +1,196 @@
+// LeetCode #3654: Minimum Sum After
+// Divisible Sum Deletions -- the star
+// arm. Given nums and k, repeatedly
+// delete any contiguous subarray whose
+// sum is divisible by k, the remaining
+// elements closing the gap, and answer
+// the minimum possible sum left.
+//
+// What survives a deletion sequence is
+// a subsequence whose gaps -- before
+// the first kept element, between kept
+// elements, and after the last -- each
+// sum to a multiple of k: no deletion
+// can straddle a kept element, so each
+// gap is deleted in divisible pieces,
+// and conversely any such subsequence
+// is reachable by deleting its gaps.
+// Let f(i) be the answer for the first
+// i elements. Either nums[i - 1] is
+// kept, giving f(i - 1) + nums[i - 1],
+// or it ends a deleted gap, giving f(j)
+// for some j < i whose prefix sum
+// matches the i-th prefix sum modulo k.
+// The scan keeps only cur = f(i) and
+// dp[r], the best f(j) seen at prefix
+// remainder r. The invariant cur % k
+// equals the current prefix remainder
+// -- keeping preserves it, and dropping
+// to dp[r] lands on an earlier f(j)
+// with that remainder -- so no prefix
+// sum is ever formed: add x, reduce
+// modulo k, and let cur fall to dp[r]
+// if that is smaller. That fall is
+// exactly deleting the gap back to the
+// best matching prefix. dp[r] then
+// becomes cur, which is no larger than
+// the entry it replaces, so f values at
+// one remainder never increase and one
+// slot per remainder suffices. O(n + k)
+// time, O(k) space. The sentinel 4 *
+// 10^14 sits above the largest possible
+// total, 10^5 * 10^6 = 10^11. An empty
+// array answers 0; k < 1, outside the
+// constraints, answers -1. Idiomatic
+// probing: iterating the borrowed array
+// with `for x in nums`,
+// `cur.min(dp[r])`, and `Vec.filled(k,
+// sentinel)` were all probed with karac
+// check and runs and work as written.
+// No gaps (classification: none).
+
+fn min_array_sum(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    if k < 1 {
+        return -1;
+    }
+    let mut dp: Vec[i64] =
+        Vec.filled(k, 400000000000000);
+    dp[0] = 0;
+    let mut cur: i64 = 0;
+    for x in nums {
+        cur += x;
+        let r = cur % k;
+        cur = cur.min(dp[r]);
+        dp[r] = cur;
+    }
+    cur
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README: delete a pair of ones
+// leaving 1, and delete [1, 4, 1] then
+// [3] leaving 5. Then extras: a single
+// divisible element (0); a single
+// element that cannot go (5); k = 1
+// (0); a pair summing to k (0); a pair
+// with no divisible subarray (5); [1,
+// 2, 3] at k = 3 (0) and at k = 6,
+// where only the whole array goes (0);
+// deleting a pair of fours (4); both
+// sevens going around a one (1); four
+// ones at k = 2 (0) and five ones (1);
+// both sixes going around a one (1);
+// the whole [3, 3, 3] at k = 9 (0); no
+// divisible subarray at all (60); two
+// pairs each summing to 5 (0); deleting
+// [2, 1] twice (2); the value and k
+// ceilings together (0), and with a one
+// beside them (1); four fives at k = 10
+// (0); [1, 2, 4, 8] at k = 15, where
+// only the whole array goes (0); [8, 1]
+// and [1, 8] at k = 9 (0); both fours
+// going around three ones (3); and a
+// merge: delete [3, 1], the twos close
+// ranks and delete together, leaving 5.
+// Answers are printed space-separated
+// on the first line. Then a big case:
+// 200 deterministic arrays of length
+// 10, k = 1 + 7t % 11 and nums[i] = 1 +
+// (5i + 3t + i * t) % 17, for t in
+// 0..200. And 1000 random cases from
+// the LCG (seed 3654): length uniform
+// in 1..11, k uniform in 1..8, values
+// uniform in 1..12 -- small enough for
+// the brute arm's deletion enumeration,
+// with answers of 0 recurring. Every
+// checksum folds an answer as check =
+// (check * 131 + ans) % 1000000007;
+// answers are never negative, so no
+// offset is needed.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], i64) {
+    let k = 1 + (t * 7) % 11;
+    let mut nums: Vec[i64] = [];
+    for i in 0..10 {
+        nums.push(1 + (i * 5 + t * 3
+            + i * t) % 17);
+    }
+    (nums, k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 11;
+    let k = 1 + next_random(mut seed) % 8;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1
+            + next_random(mut seed) % 12);
+    }
+    (nums, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 1, 1], 2),
+        ([3, 1, 4, 1, 5], 3),
+        ([5], 5),
+        ([5], 3),
+        ([1], 1),
+        ([2, 2], 4),
+        ([2, 3], 4),
+        ([1, 2, 3], 3),
+        ([1, 2, 3], 6),
+        ([4, 4, 4], 8),
+        ([7, 1, 7], 7),
+        ([1, 1, 1, 1], 2),
+        ([1, 1, 1, 1, 1], 2),
+        ([6, 1, 6], 6),
+        ([3, 3, 3], 9),
+        ([10, 20, 30], 7),
+        ([1, 4, 1, 4], 5),
+        ([2, 1, 2, 1, 2], 3),
+        ([1000000], 100000),
+        ([1000000, 1], 100000),
+        ([5, 5, 5, 5], 10),
+        ([1, 2, 4, 8], 15),
+        ([8, 1, 1, 8], 9),
+        ([4, 1, 1, 1, 4], 4),
+        ([2, 3, 1, 2, 5], 4),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_array_sum(cases[i].0, cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, min_array_sum(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3654;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            min_array_sum(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

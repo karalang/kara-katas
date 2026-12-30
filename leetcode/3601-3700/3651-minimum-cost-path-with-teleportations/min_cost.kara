@@ -1,0 +1,298 @@
+// LeetCode #3651: Minimum Cost Path
+// with Teleportations -- the star arm.
+// An m x n grid and an integer k: start
+// at (0, 0), reach (m - 1, n - 1).
+// Moving right or down costs the value
+// of the destination cell. At most k
+// times, teleport for free from any
+// cell to any cell whose value is at
+// most the current cell's value. Answer
+// the minimum total cost; the start
+// cell itself is never paid for.
+//
+// Layered dynamic programming over the
+// teleport count. dp[cell] is the
+// cheapest cost of reaching the cell
+// having used a fixed number of
+// teleports, after any number of normal
+// moves. Normal moves only go right and
+// down, so one row-major sweep relaxing
+// each cell from its top and left
+// neighbours settles a layer. The
+// teleport step into the next layer is
+// the crux: landing on a cell c by
+// teleport costs the cheapest
+// dp[source] over all sources with
+// grid[source] >= grid[c], since
+// exactly those sources may teleport
+// into c. Sorting the cells by value
+// once and sweeping from the dearest
+// down while carrying the running
+// minimum of dp computes every landing
+// cost in one pass; cells of equal
+// value are folded into the running
+// minimum as a group before any of them
+// is seeded, because equal values may
+// teleport into each other. Each layer
+// then gets its row-major sweep, and
+// the answer is the cheapest
+// destination label over all layers
+// 0..k -- at most k teleports, and an
+// extra teleport into oneself never
+// hurts, so the labels only improve.
+// O(mn log mn + k mn) time, O(mn)
+// space. An empty grid answers -1; a
+// negative k is treated as no
+// teleports. Idiomatic probing:
+// cells.sort() on a Vec[(i64, i64)]
+// ordering by value then flat index,
+// the reverse group sweep over the
+// sorted cells, a relax helper taking
+// mut ref Vec[i64], and nested
+// Vec[Vec[i64]] grid literals in tuples
+// were all probed with karac check and
+// runs and work as written. No gaps
+// (classification: none).
+
+fn relax(grid: ref Vec[Vec[i64]],
+        dp: mut ref Vec[i64]) {
+    let m = grid.len();
+    let n = grid[0].len();
+    for i in 0..m {
+        for j in 0..n {
+            if i == 0 and j == 0 {
+                continue;
+            }
+            let idx = i * n + j;
+            let mut best: i64 = 4000000000;
+            if i > 0 and dp[idx - n] < best {
+                best = dp[idx - n];
+            }
+            if j > 0 and dp[idx - 1] < best {
+                best = dp[idx - 1];
+            }
+            if best < 4000000000
+                    and best + grid[i][j]
+                        < dp[idx] {
+                dp[idx] = best + grid[i][j];
+            }
+        }
+    }
+}
+
+fn min_cost(grid: ref Vec[Vec[i64]],
+        k: i64) -> i64 {
+    if grid.len() == 0
+            or grid[0].len() == 0 {
+        return -1;
+    }
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut teleports = k;
+    if teleports < 0 {
+        teleports = 0;
+    }
+    let mut cells: Vec[(i64, i64)] = [];
+    for i in 0..m {
+        for j in 0..n {
+            cells.push((grid[i][j],
+                i * n + j));
+        }
+    }
+    cells.sort();
+    // Above any real answer: a walk
+    // enters at most m + n - 2 cells by
+    // normal moves between teleports,
+    // each worth at most 10000 under the
+    // constraints.
+    let mut dp: Vec[i64] =
+        Vec.filled(m * n, 4000000000);
+    dp[0] = 0;
+    relax(grid, mut dp);
+    let mut ans = dp[m * n - 1];
+    for _t in 0..teleports {
+        let mut ndp: Vec[i64] =
+            Vec.filled(m * n, 4000000000);
+        let mut best: i64 = 4000000000;
+        let mut p = cells.len();
+        while p > 0 {
+            let mut q = p - 1;
+            while q > 0
+                    and cells[q - 1].0
+                        == cells[p - 1].0 {
+                q -= 1;
+            }
+            for r in q..p {
+                if dp[cells[r].1] < best {
+                    best = dp[cells[r].1];
+                }
+            }
+            for r in q..p {
+                ndp[cells[r].1] = best;
+            }
+            p = q;
+        }
+        relax(grid, mut ndp);
+        dp = ndp;
+        if dp[m * n - 1] < ans {
+            ans = dp[m * n - 1];
+        }
+    }
+    ans
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples
+// in the README: down, right, then
+// teleport into the destination for 7,
+// and a plain walk totalling 9 because
+// no teleport helps. Then extras:
+// already at the destination (0); no
+// teleports on a 2x2 (6); a teleport
+// that cannot help there (6);
+// teleporting straight from the start
+// into an equal-valued destination (0);
+// paying 100 to climb onto a cell that
+// can teleport into the cheap
+// destination (100), against 102 with
+// no teleport; an all-zero grid (0);
+// teleporting from a zero start into a
+// zero destination (0); ten teleports
+// that still cannot beat walking (8); a
+// three-teleport stepping-stone chain
+// -- teleport to a 5, climb to a 9,
+// teleport to a 9, climb to a 20,
+// teleport into the 20 destination --
+// for 29, against 100 with only two
+// teleports (climb to 100 and teleport
+// in); equal values teleporting (0)
+// against a destination one dearer than
+// the start, forcing the 100 climb
+// (100); the value ceiling with no
+// teleport (20000) and with one (0); a
+// single row (9); a single column (5);
+// teleporting along a row straight into
+// the destination (0); climbing to 50
+// and teleporting into the destination
+// (50); the first example with ten
+// teleports, no cheaper (7); a zero
+// start that must climb to 10 before
+// teleporting in (10); and a descending
+// grid teleported across for free (0).
+// Answers are printed space-separated
+// on the first line. Then a big case:
+// 200 deterministic 6x6 grids, cell (i,
+// j) worth (7i + 11j + 5t) % 13 with k
+// = t % 5, for t in 0..200. And 1000
+// random cases from the LCG (seed
+// 3651): m and n uniform in 2..4, k
+// uniform in 0..3, cell values uniform
+// in 0..9, drawn in that order, cells
+// row by row. Every checksum folds an
+// answer as check = (check * 131 + ans)
+// % 1000000007; answers are never
+// negative on a non-empty grid, so no
+// offset is needed.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (Vec[Vec[i64]], i64) {
+    let mut grid: Vec[Vec[i64]] = [];
+    for i in 0..6 {
+        let mut row: Vec[i64] = [];
+        for j in 0..6 {
+            row.push((i * 7 + j * 11
+                + t * 5) % 13);
+        }
+        grid.push(row);
+    }
+    (grid, t % 5)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[Vec[i64]], i64) {
+    let m = 2 + next_random(mut seed) % 3;
+    let n = 2 + next_random(mut seed) % 3;
+    let k = next_random(mut seed) % 4;
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let mut row: Vec[i64] = [];
+        for _j in 0..n {
+            row.push(next_random(mut seed)
+                % 10);
+        }
+        grid.push(row);
+    }
+    (grid, k)
+}
+
+fn main() {
+    let cases: Vec[(Vec[Vec[i64]], i64)] = [
+        ([[1, 3, 3], [2, 5, 4],
+          [4, 3, 5]], 2),
+        ([[1, 2], [2, 3], [3, 4]], 1),
+        ([[5]], 0),
+        ([[1, 2], [3, 4]], 0),
+        ([[1, 2], [3, 4]], 1),
+        ([[5, 1], [1, 5]], 1),
+        ([[1, 100], [100, 2]], 1),
+        ([[1, 100], [100, 2]], 0),
+        ([[0, 0], [0, 0]], 0),
+        ([[0, 5], [5, 0]], 1),
+        ([[2, 3], [4, 5]], 10),
+        ([[5, 100, 100, 9],
+          [100, 100, 100, 20],
+          [5, 9, 100, 100],
+          [100, 100, 100, 20]], 3),
+        ([[5, 100, 100, 9],
+          [100, 100, 100, 20],
+          [5, 9, 100, 100],
+          [100, 100, 100, 20]], 2),
+        ([[3, 100], [100, 3]], 1),
+        ([[3, 100], [100, 4]], 1),
+        ([[10000, 10000],
+          [10000, 10000]], 0),
+        ([[10000, 10000],
+          [10000, 10000]], 1),
+        ([[1, 2, 3, 4]], 0),
+        ([[1], [2], [3]], 1),
+        ([[5, 100, 100, 5]], 1),
+        ([[1, 50, 2], [50, 50, 3]], 1),
+        ([[1, 3, 3], [2, 5, 4],
+          [4, 3, 5]], 10),
+        ([[0, 10], [10, 10]], 1),
+        ([[9, 8], [7, 6]], 1),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = min_cost(cases[i].0,
+            cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        big = fold(big, min_cost(c.0, c.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3651;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            min_cost(c.0, c.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
