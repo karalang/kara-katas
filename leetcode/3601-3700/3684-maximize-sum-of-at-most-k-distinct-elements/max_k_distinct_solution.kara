@@ -1,0 +1,207 @@
+// LeetCode #3684: Maximize Sum of At Most K
+// Distinct Elements -- the Solution template's
+// arm, by bounded heap. Choose at most k
+// distinct elements of the positive array nums
+// maximizing their sum and return them in
+// strictly descending order; positivity makes
+// that the k largest distinct values, or all of
+// them when fewer than k distinct values exist.
+//
+// Instead of sorting everything, keep only the
+// current best k: a Set remembers which values
+// have been seen, so each distinct value is
+// offered once, and a PriorityQueue -- a
+// min-heap, its smallest element on top --
+// holds the best values so far. Each new
+// distinct value is pushed, and whenever the
+// heap grows past k its smallest element is
+// popped and discarded for good: k larger
+// distinct values are already in hand. Draining
+// the heap yields the survivors smallest-first,
+// so one reverse gives the required descending
+// order. That is O(n log k) time and O(n) space
+// for the seen set (O(k) for the heap); the
+// input is not mutated, and k <= 0, outside the
+// constraints, answers the empty array.
+// Idiomatic probing: Set[i64] with
+// seen.insert(x) returning whether the value
+// was new, PriorityQueue[i64] with push, pop()
+// answering an Option, and len(), all checked
+// and ran as written; popping a fresh heap
+// confirmed the min-heap order (smallest
+// first), which is exactly what the bounded
+// selection needs. No gaps (classification:
+// none in this arm).
+//
+
+struct Solution {}
+
+impl Solution {
+    fn max_k_distinct(nums: ref Vec[i64],
+            k: i64) -> Vec[i64] {
+        if k <= 0 {
+            return [];
+        }
+        let mut seen: Set[i64] = Set.new();
+        let mut heap: PriorityQueue[i64] =
+            PriorityQueue.new();
+        for x in nums.iter() {
+            if seen.insert(*x) {
+                heap.push(*x);
+                if heap.len() > k {
+                    heap.pop();
+                }
+            }
+        }
+        let mut out: Vec[i64] = [];
+        while heap.len() > 0 {
+            out.push(heap.pop().unwrap());
+        }
+        out.reverse();
+        out
+    }
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in the
+// README: [84, 93, 100, 77, 90] with k = 3
+// answering [100, 93, 90]; [84, 93, 100, 77,
+// 93] with k = 3 answering [100, 93, 84] (93
+// cannot be taken twice); and [1, 1, 1, 2, 2,
+// 2] with k = 6 answering [2, 1], every
+// distinct value there is. Then extras: the
+// empty array, outside the constraints but
+// answered anyway; a lone 7; three 5s with k =
+// 2 answering just [5]; already descending and
+// ascending runs; duplicated 10s, 9s and an 8;
+// the 10^9 bound taken once; k = 1 over
+// repeated 3s and 1s; k = 0, outside the
+// constraints, answering []; four 4s; k = 6
+// over four distinct values; a descending run
+// cut at k = 3; interleaved large and small
+// values; three duplicated pairs plus a 5 with
+// k = 4; and [2, 2, 1] with k = 3. Answers
+// print on the first line, each case
+// space-separated with cases separated by " | "
+// (an empty answer as []): 100 93 90 | 100 93
+// 84 | 2 1 | [] | 7 | 5 | 5 4 3 2 1 | 5 4 | 10
+// 9 8 | 1000000000 1 | 3 | [] | 4 | 6 3 2 1 |
+// 50 49 48 | 100 99 98 | 8 7 6 5 | 2 1. Then a
+// big case: 200 deterministic cases, case t of
+// length 1 + t % 100 (reaching the constraint
+// ceiling) with element i equal to 1 + (37 * t
+// + 53 * i) % 50, so values span 1..50 and
+// duplicates are frequent, and k = 1 + (7 * t)
+// % n. And 1000 random cases from the LCG (seed
+// 3684): length uniform in 1..20, each element
+// uniform in 1..10, so duplicates are the norm,
+// and k uniform in 1..n -- 813 cases contain a
+// duplicate, 297 ask for more elements than
+// there are distinct values, 204 have k = 1,
+// 162 have k = n, 47 are singletons and 187 are
+// all-distinct. Every checksum folds each
+// output element x in order as check = (check *
+// 131 + x) % 1000000007.
+//
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn fold_all(check: i64,
+        out: ref Vec[i64]) -> i64 {
+    let mut acc = check;
+    for x in out.iter() {
+        acc = fold(acc, *x);
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> (Vec[i64], i64) {
+    let n = 1 + t % 100;
+    let k = 1 + (7 * t) % n;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i) % 50);
+    }
+    (nums, k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 20;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 10);
+    }
+    let k = 1 + next_random(mut seed) % n;
+    (nums, k)
+}
+
+fn format_case(out: ref Vec[i64]) -> String {
+    if out.len() == 0 {
+        return "[]";
+    }
+    let mut shown: Vec[String] = [];
+    for x in out.iter() {
+        shown.push(f"{*x}");
+    }
+    shown.join(" ")
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [84, 93, 100, 77, 90],
+        [84, 93, 100, 77, 93],
+        [1, 1, 1, 2, 2, 2],
+        [],
+        [7],
+        [5, 5, 5],
+        [5, 4, 3, 2, 1],
+        [1, 2, 3, 4, 5],
+        [10, 10, 9, 9, 8],
+        [1000000000, 1, 1000000000],
+        [3, 1, 3, 1, 3],
+        [9, 8, 7, 6],
+        [4, 4, 4, 4],
+        [6, 1, 6, 2, 6, 3],
+        [50, 49, 48, 47],
+        [1, 100, 2, 99, 3, 98],
+        [8, 8, 7, 7, 6, 6, 5],
+        [2, 2, 1],
+    ];
+    let ks: Vec[i64] = [
+        3, 3, 6, 1, 1, 2, 5, 2, 3,
+        2, 1, 0, 4, 6, 3, 3, 4, 3,
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(format_case(
+            Solution.max_k_distinct(cases[i], ks[i])));
+    }
+    println(shown.join(" | "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let (nums, k) = big_case(t);
+        big = fold_all(big,
+            Solution.max_k_distinct(nums, k));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3684;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (nums, k) =
+            random_case(mut seed);
+        check = fold_all(check,
+            Solution.max_k_distinct(nums, k));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

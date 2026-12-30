@@ -1,0 +1,169 @@
+// LeetCode #3683: Earliest Time to Finish One
+// Task -- the brute arm: the statement
+// literally, as a walk along the timeline. Each
+// task [s, t] finishes at s + t; return the
+// earliest time at which at least one task is
+// finished.
+//
+// Time itself is the candidate: start at 2, the
+// smallest finish the constraints allow (s and
+// t are each at least 1), and step upward one
+// unit at a time, scanning every task at each
+// step for one that finishes exactly then. The
+// first time with a finisher is the answer by
+// definition; one always exists at or below
+// 200, since every s + t is at most 200. That
+// is O(200 * n) worst-case time and O(1) extra
+// space, which is the point of the arm: it
+// computes no minimum and sorts nothing, so the
+// differential can check the cleverer arms
+// against the timeline itself. The loop is
+// written while not found with an explicit flag
+// rather than while true. tasks is non-empty
+// under the constraints. No gaps
+// (classification: none in this arm).
+//
+
+
+fn earliest_time_brute(
+        tasks: ref Vec[Vec[i64]]) -> i64 {
+    let mut time: i64 = 2;
+    let mut found = false;
+    while not found {
+        for t in tasks.iter() {
+            if t[0] + t[1] == time {
+                found = true;
+            }
+        }
+        if not found {
+            time += 1;
+        }
+    }
+    time
+}
+
+// ---- test harness ------------------------
+// The first two cases are the examples in the
+// README: [[1, 6], [2, 3]] answering 5, since
+// the tasks finish at 7 and 5, and three copies
+// of [100, 100] answering 200 at the value
+// ceiling. Then extras: a lone [1, 1] answering
+// 2, the smallest possible finish; a lone [100,
+// 100] answering 200; [1, 100] and [100, 1]
+// tying at 101 from opposite splits; [50, 50],
+// [1, 99] and [99, 1] all tying at 100; [[2,
+// 3], [5, 1], [1, 8], [4, 2]] answering 5,
+// where the winner neither starts earliest ([1,
+// 8] finishes at 9) nor runs shortest ([5, 1]
+// finishes at 6); [[10, 1], [1, 10], [5, 5]]
+// answering 10 from the middle task; three
+// copies of [3, 3] answering 6; the winner last
+// in [[100, 1], [1, 1]] and first in [[1, 1],
+// [100, 100]], both answering 2; [[99, 100],
+// [100, 99], [98, 100]] answering 198 near the
+// ceiling; [[1, 2], [2, 2], [3, 1]] answering
+// 3; [[7, 8], [8, 7], [1, 20]] answering 15;
+// [[40, 60], [60, 40], [30, 30]] answering 60;
+// [[5, 5], [4, 4], [6, 3]] answering 8; [[90,
+// 10], [10, 90], [50, 49]] answering 99; [[1,
+// 99], [2, 98], [3, 97]] answering 100; [[20,
+// 20], [19, 20], [20, 19]] answering 39 with
+// the last two tied; and [[6, 1], [1, 6], [2,
+// 2]] answering 4. Answers print on the first
+// line, space-separated: 5 200 2 200 101 100 5
+// 10 6 2 2 198 3 15 60 8 99 100 39 4. Then a
+// big case: 200 deterministic cases, case t of
+// length 1 + t % 100 (reaching the length
+// ceiling) with task i equal to [1 + (37 * i +
+// 11 * t) % 100, 1 + (53 * i + 7 * t) % 100],
+// so starts and durations each span 1..100. And
+// 1000 random cases from the LCG (seed 3683):
+// length uniform in 1..12, each start and
+// duration uniform in 1..20 -- 90 cases are
+// singletons, 59 tie for the earliest finish
+// and 941 have a unique winner, the first task
+// wins in 268 cases and the last in 284, 494
+// answers are at most 10 and 506 are above 10,
+// and 16 answer 2, the floor. Every checksum
+// folds each answer as check = (check * 131 +
+// ans) % 1000000007.
+//
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[Vec[i64]] {
+    let n = 1 + t % 100;
+    let mut tasks: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        tasks.push([
+            1 + (37 * i + 11 * t) % 100,
+            1 + (53 * i + 7 * t) % 100,
+        ]);
+    }
+    tasks
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut tasks: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        tasks.push([
+            1 + next_random(mut seed) % 20,
+            1 + next_random(mut seed) % 20,
+        ]);
+    }
+    tasks
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1, 6], [2, 3]],
+        [[100, 100], [100, 100], [100, 100]],
+        [[1, 1]],
+        [[100, 100]],
+        [[1, 100], [100, 1]],
+        [[50, 50], [1, 99], [99, 1]],
+        [[2, 3], [5, 1], [1, 8], [4, 2]],
+        [[10, 1], [1, 10], [5, 5]],
+        [[3, 3], [3, 3], [3, 3]],
+        [[100, 1], [1, 1]],
+        [[1, 1], [100, 100]],
+        [[99, 100], [100, 99], [98, 100]],
+        [[1, 2], [2, 2], [3, 1]],
+        [[7, 8], [8, 7], [1, 20]],
+        [[40, 60], [60, 40], [30, 30]],
+        [[5, 5], [4, 4], [6, 3]],
+        [[90, 10], [10, 90], [50, 49]],
+        [[1, 99], [2, 98], [3, 97]],
+        [[20, 20], [19, 20], [20, 19]],
+        [[6, 1], [1, 6], [2, 2]],
+    ];
+    let mut shown: Vec[String] = [];
+    for tasks in cases.iter() {
+        shown.push(f"{earliest_time_brute(tasks)}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big, earliest_time_brute(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3683;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let tasks = random_case(mut seed);
+        check = fold(check, earliest_time_brute(tasks));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

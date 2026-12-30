@@ -1,0 +1,196 @@
+// LeetCode #3681: Maximum XOR of
+// Subsequences -- the star arm. Given nums,
+// select two subsequences (either may be
+// empty, and they may overlap); with X the
+// XOR of the first and Y the XOR of the
+// second, return the maximum possible value
+// of X XOR Y. The XOR of an empty
+// subsequence is 0.
+//
+// The two subsequences collapse into one
+// subset. An element in both subsequences
+// contributes nums[i] ^ nums[i] = 0 to
+// X XOR Y, an element in exactly one
+// contributes nums[i], and an element in
+// neither contributes 0, so X XOR Y is the
+// XOR of the symmetric difference of the
+// two index sets. Conversely every subset S
+// is realised by taking the first
+// subsequence to be S and the second empty.
+// So the answer is the maximum XOR of any
+// subset of nums -- the largest vector in
+// the GF(2) span of nums.
+//
+// A linear basis indexed by leading bit
+// gives that maximum. Each value is reduced
+// against the basis: while x > 0, let b be
+// its leading bit; if no basis vector has
+// leading bit b, x becomes that vector,
+// otherwise x ^= basis[b] clears bit b and
+// the reduction continues lower. Values at
+// most 10^9 < 2^30 use bits 29..0, and the
+// basis has 31 slots so bit 30 is covered
+// too. Once every value is inserted, the
+// greedy pass from bit 30 down, keeping
+// ans ^ basis[b] whenever it is larger,
+// builds the maximum: at bit b no later
+// (lower) vector can undo the decision, so
+// taking the vector exactly when it sets
+// bit b is optimal. O(n * 31) time, O(31)
+// space. The empty array, outside the
+// constraints, answers 0. Idiomatic
+// probing: Vec.filled(31, 0) for the basis,
+// x.bit_length() - 1 for the leading bit,
+// x ^= basis[b] in the reduction,
+// (0..31).rev() for the descending greedy
+// pass, and ans.max(ans ^ basis[b]) all
+// checked and ran as written. No gaps
+// (classification: none).
+
+fn max_xor_subsequences(
+        nums: ref Vec[i64]) -> i64 {
+    let mut basis: Vec[i64] =
+        Vec.filled(31, 0);
+    for v in nums.iter() {
+        let mut x = *v;
+        while x > 0 {
+            let b = x.bit_length() - 1;
+            if basis[b] == 0 {
+                basis[b] = x;
+                break;
+            }
+            x ^= basis[b];
+        }
+    }
+    let mut ans: i64 = 0;
+    for b in (0..31).rev() {
+        ans = ans.max(ans ^ basis[b]);
+    }
+    ans
+}
+
+// ---- test harness ------------------------
+// The first two cases are the examples in
+// the README: [1, 2, 3] answering 3 and
+// [5, 2] answering 7. Then extras: the empty
+// array, a lone 0 and two 0s, all answering
+// 0; a lone 7 and [7, 7], both 7, since the
+// second 7 can only cancel the first; [8, 1,
+// 2] answering 11 = 8 ^ 1 ^ 2; three 8s
+// answering 8; [1, 2, 4, 8, 16] answering
+// 31, every bit set; four 10s answering 10;
+// two copies of the 10^9 ceiling answering
+// 1000000000; [1000000000, 999999999]
+// answering 1000000000, the larger element
+// alone; [536870912, 536870911] -- 2^29 and
+// 2^29 - 1 -- answering 1073741823 = 2^30 -
+// 1, above the input ceiling; three 3s
+// answering 3; [6, 10, 15] answering 15;
+// [12, 7, 9, 14] answering 14; [0, 5, 0, 5]
+// answering 5; [255, 15, 240] answering 255
+// = 15 ^ 240; the ceiling padded with zeros
+// answering 1000000000; [1, 2, 3, 4, 5, 6, 7,
+// 8] answering 15; and five 9s answering 9.
+// Answers print on the first line, space-
+// separated: 3 7 0 0 0 7 7 11 8 31 10
+// 1000000000 1000000000 1073741823 3 15 14 5
+// 255 1000000000 15 9. Then a big case: 200
+// deterministic cases, case t of length 4 +
+// t % 5 with element i equal to ((37 * i +
+// 11 * t + 17 * i * t) * 1234567) %
+// 1000000001, so values span the full range
+// up to the ceiling -- no case answers 0 and
+// 188 answer at least 2^29. And 1000 random
+// cases from the LCG (seed 3681): length
+// uniform in 1..8, a value cap uniform over
+// 2, 16, 256 and 32768, and each element
+// uniform below the cap -- 32 cases answer
+// 0, 559 answer exactly their largest
+// element and 441 answer more, and 428
+// answer cap - 1, every bit below the cap
+// set. Lengths stay at most 8 so the brute
+// arm's pair enumeration stays feasible.
+// Every checksum folds each answer as check
+// = (check * 131 + ans) % 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 4 + t % 5;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(((37 * i + 11 * t
+            + 17 * i * t) * 1234567)
+            % 1000000001);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 8;
+    let caps: Vec[i64] = [2, 16, 256, 32768];
+    let cap = caps[next_random(mut seed)
+        % 4];
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % cap);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [5, 2],
+        [],
+        [0],
+        [0, 0],
+        [7],
+        [7, 7],
+        [8, 1, 2],
+        [8, 8, 8],
+        [1, 2, 4, 8, 16],
+        [10, 10, 10, 10],
+        [1000000000, 1000000000],
+        [1000000000, 999999999],
+        [536870912, 536870911],
+        [3, 3, 3],
+        [6, 10, 15],
+        [12, 7, 9, 14],
+        [0, 5, 0, 5],
+        [255, 15, 240],
+        [1000000000, 0, 0],
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [9, 9, 9, 9, 9],
+    ];
+    let mut shown: Vec[String] = [];
+    for nums in cases.iter() {
+        shown.push(
+            f"{max_xor_subsequences(nums)}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big,
+            max_xor_subsequences(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3681;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        check = fold(check,
+            max_xor_subsequences(
+                random_case(mut seed)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
