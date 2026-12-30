@@ -1,0 +1,186 @@
+// LeetCode #3700: Number of ZigZag Arrays II --
+// the brute arm. Given n, l and r, count arrays
+// of length n with values in [l, r], no two
+// adjacent equal and no three consecutive
+// strictly increasing or strictly decreasing,
+// modulo 1000000007. Constraints: 3 <= n <=
+// 10^9, 1 <= l < r <= 75, so m = r - l + 1 <=
+// 75 and only m matters.
+//
+// The brute arm transcribes the definition one
+// length at a time, with no exponentiation and
+// no prefix sums: up[y] and down[y] count valid
+// prefixes ending at offset y whose last step
+// went up or down, seeded at length 2 by up[y]
+// = y and down[y] = m - 1 - y, and each further
+// length recomputes every entry as an explicit
+// sum over the values that may precede it --
+// up'[y] sums down[x] over x < y, down'[y] sums
+// up[x] over x > y. That is O(n * m^2) time and
+// O(m) space, which is exactly why it cannot
+// answer n = 10^9 and why the differential only
+// runs it on feasible lengths. Out of
+// constraint, n <= 0 or an empty range answers
+// 0, n = 1 answers m, and n = 2 answers m * (m
+// - 1) from the seed. Idiomatic probing:
+// Vec.filled(m, 0) tables swapped by assignment
+// and tuple harness cases were all probed with
+// karac check and runs and work as written. No
+// gaps (classification: none).
+//
+
+fn zigzag_arrays_ii_brute(n: i64, l: i64,
+        r: i64) -> i64 {
+    let m = r - l + 1;
+    if n <= 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return m % 1000000007;
+    }
+    let mut up: Vec[i64] = Vec.filled(m, 0);
+    let mut down: Vec[i64] = Vec.filled(m, 0);
+    for y in 0..m {
+        up[y] = y;
+        down[y] = m - 1 - y;
+    }
+    let mut len: i64 = 2;
+    while len < n {
+        let mut next_up: Vec[i64] =
+            Vec.filled(m, 0);
+        let mut next_down: Vec[i64] =
+            Vec.filled(m, 0);
+        for y in 0..m {
+            let mut acc_up: i64 = 0;
+            for x in 0..y {
+                acc_up = (acc_up + down[x])
+                    % 1000000007;
+            }
+            next_up[y] = acc_up;
+            let mut acc_down: i64 = 0;
+            for x in y + 1..m {
+                acc_down = (acc_down + up[x])
+                    % 1000000007;
+            }
+            next_down[y] = acc_down;
+        }
+        up = next_up;
+        down = next_down;
+        len += 1;
+    }
+    let mut total: i64 = 0;
+    for y in 0..m {
+        total = (total + up[y] + down[y])
+            % 1000000007;
+    }
+    total
+}
+
+// ---- test harness ------------------------
+// The first two cases are the LeetCode
+// examples: (3, 4, 5) answering 2 and (3, 1, 3)
+// answering 10. Then extras: m = 2 at lengths 3
+// and 4, answering 2 both (the array must
+// alternate); m = 3 at lengths 4 and 5,
+// answering 16 and 26; (6, 1, 4) answering 314;
+// (7, 2, 6) answering 4074, showing only m = r
+// - l + 1 matters; (10, 1, 5) answering 97240;
+// the m = 75 ceiling at lengths 3 and 4,
+// answering 275650 and 12835300; (5, 10, 20)
+// answering 34034; the out-of-constraint
+// lengths 1 and 2 at m = 75, answering 75 and
+// 5550; a singleton range at length 1,
+// answering 1, and at length 3, answering 0; n
+// = 0, an empty range and a negative n,
+// answering 0; (100, 1, 10) answering
+// 725640181; (1000, 1, 2) answering 2; and (50,
+// 3, 12) answering 949492516. Answers print
+// space-separated on the first line. Then a big
+// case: 200 cases from the LCG (seed 3700), n
+// uniform in 30..200, m uniform in 4..11 and l
+// uniform in 1..20, folding to checksum
+// 813911873. And 1000 random cases from the LCG
+// (seed 3700, fresh): n uniform in 1..14, m
+// uniform in 1..9 and l uniform in 1..20 -- 77
+// cases have n = 1, 117 have m = 1, 108 answer
+// 0, 102 have m = 9 and 66 have n = 14 --
+// folding to checksum 649574039. Every checksum
+// folds each answer with fold(check, ans),
+// where fold(check, v) = (check * 131 + v) %
+// 1000000007.
+//
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let n = 30 + next_random(mut seed) % 171;
+    let m = 4 + next_random(mut seed) % 8;
+    let l = 1 + next_random(mut seed) % 20;
+    (n, l, l + m - 1)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let n = 1 + next_random(mut seed) % 14;
+    let m = 1 + next_random(mut seed) % 9;
+    let l = 1 + next_random(mut seed) % 20;
+    (n, l, l + m - 1)
+}
+
+fn main() {
+    let cases: Vec[(i64, i64, i64)] = [
+        (3, 4, 5),
+        (3, 1, 3),
+        (3, 1, 2),
+        (4, 1, 2),
+        (4, 1, 3),
+        (5, 1, 3),
+        (6, 1, 4),
+        (7, 2, 6),
+        (10, 1, 5),
+        (3, 1, 75),
+        (4, 1, 75),
+        (5, 10, 20),
+        (1, 1, 75),
+        (2, 1, 75),
+        (1, 7, 7),
+        (3, 75, 75),
+        (0, 1, 3),
+        (3, 5, 4),
+        (-2, 1, 3),
+        (100, 1, 10),
+        (1000, 1, 2),
+        (50, 3, 12),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let c = cases[i];
+        shown.push(f"{zigzag_arrays_ii_brute(c.0, c.1, c.2)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3700;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold(big, zigzag_arrays_ii_brute(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3700;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            zigzag_arrays_ii_brute(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

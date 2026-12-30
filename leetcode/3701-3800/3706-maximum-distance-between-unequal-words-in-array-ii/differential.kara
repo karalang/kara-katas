@@ -1,0 +1,523 @@
+// LeetCode #3706: Maximum Distance Between
+// Unequal Words in Array II -- differential.
+// Copies of the three arms are checked against
+// an independent oracle that shares no
+// mechanism with any arm: for each left index
+// i it scans in from the end to the farthest
+// word unequal to words[i] and takes the best
+// span over i -- no endpoint anchoring, no
+// first/last differing positions, no all-pairs
+// enumeration. Cases are the 1000 random
+// harness cases, the 20 big harness cases, the
+// structured harness cases with hardcoded
+// answers, degenerate inputs, exhaustive
+// sweeps over two- and three-word alphabets,
+// metamorphic transforms of the random cases
+// (reversal, doubling every word, relabelling,
+// dropping an end), a lone-differing-word
+// formula sweep, and large cases at n = 100000
+// where only the star and Solution arms run
+// (the brute arm and the oracle are quadratic
+// there). Premium problem: the examples are
+// illustrative and mirror-verified, and no
+// official constraints are claimed. No gaps
+// (classification: none); the idiomatic
+// surfaces probed are the ones named in the
+// arm files, plus Vec.filled(n, "aa") with
+// element assignment for the large cases and
+// else-if relabelling, both probed with karac
+// check and runs.
+//
+
+fn max_distance_unequal_words(
+        words: ref Vec[String]) -> i64 {
+    let n = words.len();
+    if n < 2 {
+        return 0;
+    }
+    if words[0] != words[n - 1] {
+        return n;
+    }
+    // First and last agree. j ends at the
+    // farthest index whose word differs from
+    // words[0], or 0 if there is none.
+    let mut j = n - 1;
+    while j > 0 and words[j] == words[0] {
+        j -= 1;
+    }
+    if j == 0 {
+        return 0;
+    }
+    // i ends at the earliest index whose word
+    // differs from words[n - 1]; it stops by j
+    // at the latest, since words[j] differs
+    // from words[0], which equals words[n - 1].
+    let mut i: i64 = 0;
+    while words[i] == words[n - 1] {
+        i += 1;
+    }
+    (j + 1).max(n - i)
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_distance_unequal_words(
+            words: ref Vec[String]) -> i64 {
+        let n = words.len();
+        if n < 2 {
+            return 0;
+        }
+        if words[0] != words[n - 1] {
+            return n;
+        }
+        let mut first_diff: i64 = -1;
+        let mut last_diff: i64 = -1;
+        for i in 1..n - 1 {
+            if words[i] != words[0] {
+                if first_diff < 0 {
+                    first_diff = i;
+                }
+                last_diff = i;
+            }
+        }
+        if last_diff < 0 {
+            return 0;
+        }
+        (last_diff + 1).max(n - first_diff)
+    }
+}
+
+fn max_distance_unequal_words_brute(
+        words: ref Vec[String]) -> i64 {
+    let n = words.len();
+    let mut best: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            if words[i] != words[j] {
+                best = best.max(j - i + 1);
+            }
+        }
+    }
+    best
+}
+
+// ---- oracle ------------------------------
+
+fn oracle(words: ref Vec[String]) -> i64 {
+    let n = words.len();
+    let mut best: i64 = 0;
+    for i in 0..n {
+        // Farthest partner for this left index:
+        // scan in from the end to the first word
+        // unequal to words[i].
+        let mut j = n - 1;
+        while j > i and words[j] == words[i] {
+            j -= 1;
+        }
+        if j > i {
+            best = best.max(j - i + 1);
+        }
+    }
+    best
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn make_words(seed: mut ref i64,
+        n: i64) -> Vec[String] {
+    let pool: Vec[String] =
+        ["aa", "bb", "cc", "dd"];
+    let mut words: Vec[String] = [];
+    for _i in 0..n {
+        words.push(
+            pool[next_random(mut seed) % 4]
+                .clone());
+    }
+    words
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(words: ref Vec[String],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(words);
+    let star = max_distance_unequal_words(words);
+    let sol =
+        Solution.max_distance_unequal_words(words);
+    let brute =
+        max_distance_unequal_words_brute(words);
+    // P1: star agrees with the oracle.
+    expect(star == want,
+        mut checks, mut failures);
+    // P2: Solution agrees with the oracle.
+    expect(sol == want,
+        mut checks, mut failures);
+    // P3: brute agrees with the oracle.
+    expect(brute == want,
+        mut checks, mut failures);
+    // P4: the arms agree with each other.
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    // P5: the answer is 0, or a span of at
+    // least 2 and at most the array length.
+    expect(star == 0
+            or (star >= 2
+                and star <= words.len()),
+        mut checks, mut failures);
+    want
+}
+
+fn check_want(words: ref Vec[String],
+        want: i64, checks: mut ref i64,
+        failures: mut ref i64) {
+    let got = check_case(words,
+        mut checks, mut failures);
+    expect(got == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P7: the structured harness cases, all
+    // arms against the oracle and the
+    // hardcoded answers.
+    check_want(["a", "b", "c"], 3,
+        mut checks, mut failures);
+    check_want(["a", "a", "a"], 0,
+        mut checks, mut failures);
+    check_want(["a", "b", "a"], 2,
+        mut checks, mut failures);
+    check_want([], 0,
+        mut checks, mut failures);
+    check_want(["a"], 0,
+        mut checks, mut failures);
+    check_want(["a", "a"], 0,
+        mut checks, mut failures);
+    check_want(["a", "b"], 2,
+        mut checks, mut failures);
+    check_want(["a", "a", "b"], 3,
+        mut checks, mut failures);
+    check_want(["a", "b", "b"], 3,
+        mut checks, mut failures);
+    check_want(["a", "a", "b", "a", "a"], 3,
+        mut checks, mut failures);
+    check_want(["a", "b", "a", "a"], 3,
+        mut checks, mut failures);
+    check_want(["a", "a", "a", "b", "a"], 4,
+        mut checks, mut failures);
+    check_want(["a", "b", "c", "a"], 3,
+        mut checks, mut failures);
+    check_want(["aa", "a", "aa"], 2,
+        mut checks, mut failures);
+    check_want(["", "a", ""], 2,
+        mut checks, mut failures);
+    check_want(["", ""], 0,
+        mut checks, mut failures);
+    check_want(["a", "b", "b", "b", "a"], 4,
+        mut checks, mut failures);
+    check_want(["a", "a", "b", "b", "a", "a"], 4,
+        mut checks, mut failures);
+    check_want(["x", "y", "x", "y"], 4,
+        mut checks, mut failures);
+    check_want(["a", "b", "a", "b", "a"], 4,
+        mut checks, mut failures);
+    // P6: the three illustrative examples on
+    // the star arm.
+    expect(max_distance_unequal_words(
+            ["a", "b", "c"]) == 3,
+        mut checks, mut failures);
+    expect(max_distance_unequal_words(
+            ["a", "a", "a"]) == 0,
+        mut checks, mut failures);
+    expect(max_distance_unequal_words(
+            ["a", "b", "a"]) == 2,
+        mut checks, mut failures);
+    // P8: degenerate inputs, all arms against
+    // the oracle and the hardcoded answers.
+    check_want([], 0, mut checks, mut failures);
+    check_want(["only"], 0,
+        mut checks, mut failures);
+    check_want(["x", "x", "x"], 0,
+        mut checks, mut failures);
+    check_want(["", ""], 0,
+        mut checks, mut failures);
+    check_want(["", "x"], 2,
+        mut checks, mut failures);
+    // P9: exhaustive sweeps -- every array of
+    // length 0..7 over {"a", "b"} and every
+    // array of length 0..5 over
+    // {"a", "b", "c"}, all arms against the
+    // oracle. The code's base-k digits pick the
+    // words.
+    let pool: Vec[String] = ["a", "b", "c"];
+    for alphabet in 2..4 {
+        let mut max_len: i64 = 5;
+        if alphabet == 2 {
+            max_len = 7;
+        }
+        for len in 0..max_len + 1 {
+            let mut total: i64 = 1;
+            for _p in 0..len {
+                total = total * alphabet;
+            }
+            for code in 0..total {
+                let mut words: Vec[String] = [];
+                let mut t = code;
+                for _i in 0..len {
+                    words.push(
+                        pool[t % alphabet]
+                            .clone());
+                    t = t / alphabet;
+                }
+                let _w = check_case(words,
+                    mut checks, mut failures);
+            }
+        }
+    }
+    // P20: a lone differing word at position k
+    // of an otherwise constant array answers
+    // max(k + 1, n - k), on the star and
+    // Solution arms.
+    for n in 2..12 {
+        for k in 0..n {
+            let mut words: Vec[String] =
+                Vec.filled(n, "aa");
+            words[k] = "bb";
+            let want = (k + 1).max(n - k);
+            expect(max_distance_unequal_words(
+                    words) == want,
+                mut checks, mut failures);
+            expect(Solution
+                    .max_distance_unequal_words(
+                        words) == want,
+                mut checks, mut failures);
+        }
+    }
+    // P19: large cases, star and Solution only:
+    // n = 100000 with a lone differing word in
+    // the middle (50001), a lone differing word
+    // at index 1 (99999), differing words at
+    // indices 25000 and 75000 (75001), every
+    // word the same (0), and alternating words
+    // (100000, the ends differing).
+    let mut large: Vec[String] =
+        Vec.filled(100000, "aa");
+    large[50000] = "bb";
+    expect(max_distance_unequal_words(large)
+            == 50001,
+        mut checks, mut failures);
+    expect(Solution.max_distance_unequal_words(
+            large) == 50001,
+        mut checks, mut failures);
+    large[50000] = "aa";
+    large[1] = "bb";
+    expect(max_distance_unequal_words(large)
+            == 99999,
+        mut checks, mut failures);
+    expect(Solution.max_distance_unequal_words(
+            large) == 99999,
+        mut checks, mut failures);
+    large[1] = "aa";
+    large[25000] = "bb";
+    large[75000] = "cc";
+    expect(max_distance_unequal_words(large)
+            == 75001,
+        mut checks, mut failures);
+    expect(Solution.max_distance_unequal_words(
+            large) == 75001,
+        mut checks, mut failures);
+    large[25000] = "aa";
+    large[75000] = "aa";
+    expect(max_distance_unequal_words(large)
+            == 0,
+        mut checks, mut failures);
+    expect(Solution.max_distance_unequal_words(
+            large) == 0,
+        mut checks, mut failures);
+    let mut alternating: Vec[String] = [];
+    for i in 0..100000 {
+        if i % 2 == 0 {
+            alternating.push("aa");
+        } else {
+            alternating.push("bb");
+        }
+    }
+    expect(max_distance_unequal_words(
+            alternating) == 100000,
+        mut checks, mut failures);
+    expect(Solution.max_distance_unequal_words(
+            alternating) == 100000,
+        mut checks, mut failures);
+    // P17: the 20 big harness cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3706;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let n = 300 + next_random(mut seed)
+            % 700;
+        let words = make_words(mut seed, n);
+        big = fold(big, check_case(words,
+            mut checks, mut failures));
+    }
+    expect(big == 27245363,
+        mut checks, mut failures);
+    // The 1000 random harness cases, with the
+    // metamorphic properties and the occurrence
+    // counts for P18.
+    seed = 3706;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut n2_cases: i64 = 0;
+    let mut n40_cases: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut full_cases: i64 = 0;
+    let mut nminus1_cases: i64 = 0;
+    let mut ends_agree_pos: i64 = 0;
+    for _t in 0..1000 {
+        let n = 2 + next_random(mut seed)
+            % 39;
+        let words = make_words(mut seed, n);
+        let want = check_case(words,
+            mut checks, mut failures);
+        let star =
+            max_distance_unequal_words(words);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+        if n == 2 {
+            n2_cases += 1;
+        }
+        if n == 40 {
+            n40_cases += 1;
+        }
+        if star == 0 {
+            zero_cases += 1;
+        }
+        if star == n {
+            full_cases += 1;
+        }
+        if star == n - 1 {
+            nminus1_cases += 1;
+        }
+        if words[0] == words[n - 1]
+                and star > 0 {
+            ends_agree_pos += 1;
+        }
+        // P10: reversing the array keeps the
+        // answer.
+        let mut reversed: Vec[String] = [];
+        let mut r = n - 1;
+        while r >= 0 {
+            reversed.push(words[r].clone());
+            r -= 1;
+        }
+        expect(max_distance_unequal_words(
+                reversed) == star,
+            mut checks, mut failures);
+        // P11: doubling every word doubles the
+        // answer (0 stays 0).
+        let mut doubled: Vec[String] = [];
+        for i in 0..n {
+            doubled.push(words[i].clone());
+            doubled.push(words[i].clone());
+        }
+        expect(max_distance_unequal_words(
+                doubled) == 2 * star,
+            mut checks, mut failures);
+        // P12: relabelling the pool words
+        // (aa <-> bb, cc <-> dd) keeps the
+        // answer.
+        let mut relabelled: Vec[String] = [];
+        for i in 0..n {
+            if words[i] == "aa" {
+                relabelled.push("bb");
+            } else if words[i] == "bb" {
+                relabelled.push("aa");
+            } else if words[i] == "cc" {
+                relabelled.push("dd");
+            } else {
+                relabelled.push("cc");
+            }
+        }
+        expect(max_distance_unequal_words(
+                relabelled) == star,
+            mut checks, mut failures);
+        // P13: the star arm is deterministic.
+        expect(max_distance_unequal_words(words)
+                == star,
+            mut checks, mut failures);
+        // P14: the answer is n exactly when the
+        // ends differ.
+        expect((star == n)
+                == (words[0] != words[n - 1]),
+            mut checks, mut failures);
+        // P15: if every word is the same, the
+        // answer is 0.
+        let mut all_same: bool = true;
+        for i in 0..n {
+            if words[i] != words[0] {
+                all_same = false;
+            }
+        }
+        expect(not all_same or star == 0,
+            mut checks, mut failures);
+        // P16: dropping the first or the last
+        // word never increases the answer.
+        let mut suffix: Vec[String] = [];
+        for i in 1..n {
+            suffix.push(words[i].clone());
+        }
+        expect(max_distance_unequal_words(
+                suffix) <= star,
+            mut checks, mut failures);
+        let mut prefix: Vec[String] = [];
+        for i in 0..n - 1 {
+            prefix.push(words[i].clone());
+        }
+        expect(max_distance_unequal_words(
+                prefix) <= star,
+            mut checks, mut failures);
+    }
+    // P18: the checksum folded from the
+    // oracle's answers is the checksum folded
+    // from the star arm's, at the harness
+    // random checksum, and every regime
+    // actually occurs among the random cases,
+    // in these counts.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 601486189,
+        mut checks, mut failures);
+    expect(n2_cases == 38,
+        mut checks, mut failures);
+    expect(n40_cases == 34,
+        mut checks, mut failures);
+    expect(zero_cases == 16,
+        mut checks, mut failures);
+    expect(full_cases == 759,
+        mut checks, mut failures);
+    expect(nminus1_cases == 213,
+        mut checks, mut failures);
+    expect(ends_agree_pos == 225,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

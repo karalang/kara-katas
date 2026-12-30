@@ -1,0 +1,209 @@
+// LeetCode #3704: Count No-Zero Pairs That Sum
+// to N -- the Solution arm. Given n, count the
+// ordered pairs (a, b) of positive integers
+// with a + b = n and neither a nor b containing
+// the digit 0. Constraints: 2 <= n <= 10^15;
+// the answer is at most n - 1, no modulus.
+//
+// This is the template shape: a recursive digit
+// DP over positions from the least significant
+// digit, memoised on (pos, carry, alive_a,
+// alive_b). A summand is alive while it may
+// still continue -- it may put a digit 1..9 and
+// stay alive, or, except at position 0 where a
+// positive number's units digit must be 1..9,
+// put 0 and terminate, forcing every higher
+// digit to 0; a dead summand puts only 0. That
+// is exactly how leading zeros above a shorter
+// summand stay legal while a zero inside the
+// representation is banned. Choosing da forces
+// db through the column sum da + db + carry = d
+// + 10 * carry_out, and the recursion ends past
+// the most significant digit of n, counting 1
+// exactly when the final carry is 0. The memo
+// is a flat array indexed ((pos * 2 + carry) *
+// 2 + alive_a) * 2 + alive_b, initialised to
+// -1, which no count can equal; at most 17 * 8
+// states are ever filled, each trying at most
+// 10 digits da and 2 carry-outs. Counts fit i64
+// as in the star arm (at most 11 digit pairs
+// per column, 11^16 overall). Out of
+// constraint, n < 2 answers 0. Idiomatic
+// probing: a struct Solution {} with impl
+// Solution, recursion carrying a ref Vec[i64]
+// of digits and a mut ref Vec[i64] memo, and
+// Vec.filled(..., -1) were all probed with
+// karac check and runs and work as written. No
+// gaps (classification: none).
+//
+
+fn sol_rec(digits: ref Vec[i64],
+        memo: mut ref Vec[i64], pos: i64,
+        carry: i64, alive_a: i64,
+        alive_b: i64) -> i64 {
+    if pos == digits.len() {
+        if carry == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let idx = ((pos * 2 + carry) * 2
+        + alive_a) * 2 + alive_b;
+    if memo[idx] >= 0 {
+        return memo[idx];
+    }
+    let d = digits[pos];
+    let mut da_lo: i64 = 0;
+    if alive_a == 1 and pos == 0 {
+        da_lo = 1;
+    }
+    let mut da_hi: i64 = 1;
+    if alive_a == 1 {
+        da_hi = 10;
+    }
+    let mut total: i64 = 0;
+    for da in da_lo..da_hi {
+        let mut next_a: i64 = 0;
+        if da > 0 {
+            next_a = 1;
+        }
+        for carry_out in 0..2 {
+            let db = d + 10 * carry_out
+                - carry - da;
+            if db < 0 or db > 9 {
+                continue;
+            }
+            if alive_b == 0 and db != 0 {
+                continue;
+            }
+            if alive_b == 1 and pos == 0
+                    and db == 0 {
+                continue;
+            }
+            let mut next_b: i64 = 0;
+            if db > 0 {
+                next_b = 1;
+            }
+            total += sol_rec(digits, mut memo,
+                pos + 1, carry_out, next_a,
+                next_b);
+        }
+    }
+    memo[idx] = total;
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_no_zero_pairs(n: i64) -> i64 {
+        if n < 2 {
+            return 0;
+        }
+        let mut digits: Vec[i64] = [];
+        let mut t = n;
+        while t > 0 {
+            digits.push(t % 10);
+            t = t / 10;
+        }
+        let mut memo: Vec[i64] = Vec.filled(
+            (digits.len() + 1) * 8, -1);
+        sol_rec(digits, mut memo, 0, 0, 1, 1)
+    }
+}
+
+// ---- test harness ------------------------
+// The first three cases are the LeetCode
+// examples: n = 2 answering 1, n = 3
+// answering 2 and n = 11 answering 8. Then
+// extras: the single digits 4, 5 and 9,
+// answering 3, 4 and 8 (every a in 1..n - 1
+// works); n = 10 answering 9 and n = 19 and
+// 20 answering 16 and 18; n = 99, 100, 101,
+// 110 and 111 answering 80, 90, 80, 81 and
+// 72, where a zero digit in either summand
+// starts to bite; n = 199, 999, 1000 and 1001
+// answering 144, 656, 738 and 656; n = 12345
+// answering 5348; n = 99999, 100000 and
+// 111111 answering 42128, 47394 and 52488;
+// and the out-of-constraint n = 1, 0 and -5,
+// answering 0. Answers print
+// space-separated on the first line. Then a
+// big case: 20 cases from the LCG (seed
+// 3704), n = 1 + draw % 200000 -- draw is at
+// most 32767, so the realised n are at most
+// 32768 and the brute arm stays feasible --
+// folding to checksum 263192070. And 1000
+// random cases from the LCG (seed 3704,
+// fresh): n = 2 + draw % 499, in 2..500 -- 3
+// cases have n = 2, 3 have n = 500, 15 have
+// n < 10, 7 have n % 100 == 0 and 489 have n
+// even -- folding to checksum 484158917.
+// Every checksum folds each answer with
+// fold(check, ans), where fold(check, v) =
+// (check * 131 + v) % 1000000007; answers
+// here are below n, so the fold is exact in
+// i64.
+//
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        2,
+        3,
+        11,
+        4,
+        5,
+        9,
+        10,
+        19,
+        20,
+        99,
+        100,
+        101,
+        110,
+        111,
+        199,
+        999,
+        1000,
+        1001,
+        12345,
+        99999,
+        100000,
+        111111,
+        1,
+        0,
+        -5,
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{Solution.count_no_zero_pairs(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3704;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let n = 1 + next_random(mut seed)
+            % 200000;
+        big = fold(big, Solution.count_no_zero_pairs(n));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3704;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let n = 2 + next_random(mut seed)
+            % 499;
+        check = fold(check, Solution.count_no_zero_pairs(n));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

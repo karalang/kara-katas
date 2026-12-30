@@ -1,0 +1,91 @@
+// Bench for LeetCode #3706: the star arm on
+// 2000 cases generated in the loop. The LCG
+// seeded 3706 -- state = (state * 1103515245 +
+// 12345) % 2147483648, draw = state / 65536 --
+// continues across cases. Each case is 2000
+// copies of one 32-character pool word with a
+// single differing pool word near the middle:
+// pos = 900 + draw % 201, then the differing
+// word is pool[1 + draw % 3]; the pool words
+// differ only in their last character, so
+// every comparison scans the full word. This
+// is the hard shape for the star arm -- the
+// ends agree and the only differing word is
+// interior, so both inward scans run about
+// half the array instead of stopping at an
+// end -- and the answer is max(pos + 1,
+// 2000 - pos). Generation is inside the timed
+// region for every implementation: each case
+// builds its []string by appending the
+// pool word 2000 times (Go shares the pool
+// entries; Kara and Rust clone them into
+// owned strings), then assigns the differing
+// word. The sink folds each
+// answer with fold(check, ans), where
+// fold(check, v) = (check * 131 + v) %
+// 1000000007 -- ans is at most 2000, so the
+// fold is exact in i64 -- and prints "2000
+// cases: checksum N".
+//
+
+package main
+
+import "fmt"
+
+func maxDistanceUnequalWords(words []string) int64 {
+	n := int64(len(words))
+	if n < 2 {
+		return 0
+	}
+	if words[0] != words[n-1] {
+		return n
+	}
+	j := n - 1
+	for j > 0 && words[j] == words[0] {
+		j--
+	}
+	if j == 0 {
+		return 0
+	}
+	var i int64
+	for words[i] == words[n-1] {
+		i++
+	}
+	left := j + 1
+	right := n - i
+	if left > right {
+		return left
+	}
+	return right
+}
+
+func fold(check, val int64) int64 {
+	return (check*131 + val) % 1000000007
+}
+
+func nextRandom(state *int64) int64 {
+	*state = (*state*1103515245 + 12345) % 2147483648
+	return *state / 65536
+}
+
+func main() {
+	pool := []string{
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad",
+	}
+	state := int64(3706)
+	var check int64
+	for c := 0; c < 2000; c++ {
+		pos := 900 + nextRandom(&state)%201
+		diff := 1 + nextRandom(&state)%3
+		words := make([]string, 0, 2000)
+		for i := 0; i < 2000; i++ {
+			words = append(words, pool[0])
+		}
+		words[pos] = pool[diff]
+		check = fold(check, maxDistanceUnequalWords(words))
+	}
+	fmt.Printf("2000 cases: checksum %d\n", check)
+}

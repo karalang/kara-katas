@@ -1,0 +1,619 @@
+// LeetCode #3699: Number of ZigZag Arrays I
+// -- differential. Copies of the three arms
+// are checked against two independent oracles
+// and a battery of properties. The answer
+// counts arrays of length n over [l, r] with
+// no two adjacent elements equal and no three
+// consecutive elements strictly increasing or
+// strictly decreasing, modulo 10^9 + 7. The
+// enumeration oracle transcribes the
+// definition literally: it builds arrays one
+// element at a time by recursion, rejecting a
+// value equal to its predecessor or
+// continuing the previous step's direction,
+// and counts the completed arrays -- no DP
+// table, no prefix or suffix sums, no
+// symmetry fold. It is only run where the
+// count is small (the random cases and the
+// small structured and degenerate ones). The
+// pair-state oracle carries the last two
+// values as its state: dp[a][b] counts arrays
+// ending in the pair (a, b), and the next
+// value must lie on the opposite side of b
+// from a, so a whole row of the next matrix
+// is one column sum of the current one. It
+// shares no state or transition shape with
+// any arm -- the arms track one value plus a
+// direction, or one value alone -- and it
+// covers the big and larger structured cases
+// the enumeration cannot reach. Cases are
+// 1000 random cases from the LCG (seed 3699,
+// the same generation as the harness), the
+// 200 big cases, the structured harness
+// cases, and degenerate and out-of-constraint
+// inputs. The checksum folds each oracle
+// answer as in the harness.
+//
+fn zig_zag_arrays(n: i64, l: i64, r: i64)
+        -> i64 {
+    let m = r - l + 1;
+    if n <= 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return m % 1000000007;
+    }
+    let mut up: Vec[i64] = Vec.filled(m, 1);
+    let mut suf: Vec[i64] =
+        Vec.filled(m + 1, 0);
+    for _round in 1..n {
+        let mut run: i64 = 0;
+        let mut i = m - 1;
+        while i >= 0 {
+            run = (run + up[i]) % 1000000007;
+            suf[i] = run;
+            i -= 1;
+        }
+        for j in 0..m {
+            up[j] = suf[m - j];
+        }
+    }
+    let mut total: i64 = 0;
+    for i in 0..m {
+        total = (total + up[i]) % 1000000007;
+    }
+    (2 * total) % 1000000007
+}
+
+struct Solution {}
+
+impl Solution {
+    fn zig_zag_arrays(n: i64, l: i64, r: i64)
+            -> i64 {
+        let m = r - l + 1;
+        if n <= 0 or m <= 0 {
+            return 0;
+        }
+        if n == 1 {
+            return m % 1000000007;
+        }
+        let mut up: Vec[i64] =
+            Vec.filled(m, 1);
+        let mut down: Vec[i64] =
+            Vec.filled(m, 1);
+        let mut pre: Vec[i64] =
+            Vec.filled(m + 1, 0);
+        let mut suf: Vec[i64] =
+            Vec.filled(m + 1, 0);
+        for _round in 1..n {
+            pre[0] = 0;
+            for i in 0..m {
+                pre[i + 1] = (pre[i] + down[i])
+                    % 1000000007;
+            }
+            suf[m] = 0;
+            let mut i = m - 1;
+            while i >= 0 {
+                suf[i] = (suf[i + 1] + up[i])
+                    % 1000000007;
+                i -= 1;
+            }
+            for j in 0..m {
+                up[j] = pre[j];
+                down[j] = suf[j + 1];
+            }
+        }
+        let mut total: i64 = 0;
+        for i in 0..m {
+            total = (total + up[i] + down[i])
+                % 1000000007;
+        }
+        total
+    }
+}
+
+fn zig_zag_arrays_brute(n: i64, l: i64,
+        r: i64) -> i64 {
+    let m = r - l + 1;
+    if n <= 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return m % 1000000007;
+    }
+    let mut up: Vec[i64] = Vec.filled(m, 1);
+    let mut down: Vec[i64] = Vec.filled(m, 1);
+    let mut new_up: Vec[i64] =
+        Vec.filled(m, 0);
+    let mut new_down: Vec[i64] =
+        Vec.filled(m, 0);
+    for _round in 1..n {
+        for i in 0..m {
+            let mut rise: i64 = 0;
+            for j in 0..i {
+                rise = (rise + down[j])
+                    % 1000000007;
+            }
+            new_up[i] = rise;
+            let mut fall: i64 = 0;
+            for j in i + 1..m {
+                fall = (fall + up[j])
+                    % 1000000007;
+            }
+            new_down[i] = fall;
+        }
+        up, new_up = new_up, up;
+        down, new_down = new_down, down;
+    }
+    let mut total: i64 = 0;
+    for i in 0..m {
+        total = (total + up[i] + down[i])
+            % 1000000007;
+    }
+    total
+}
+
+fn oracle_pair(n: i64, l: i64, r: i64)
+        -> i64 {
+    let m = r - l + 1;
+    if n <= 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return m % 1000000007;
+    }
+    let mut dp: Vec[Vec[i64]] = [];
+    for a in 0..m {
+        let mut row: Vec[i64] =
+            Vec.filled(m, 0);
+        for b in 0..m {
+            if a != b {
+                row[b] = 1;
+            }
+        }
+        dp.push(row);
+    }
+    for _len in 2..n {
+        let mut ndp: Vec[Vec[i64]] = [];
+        for _b in 0..m {
+            ndp.push(Vec.filled(m, 0));
+        }
+        for b in 0..m {
+            let mut above: i64 = 0;
+            for a in b + 1..m {
+                above = (above + dp[a][b])
+                    % 1000000007;
+            }
+            let mut below: i64 = 0;
+            for a in 0..b {
+                below = (below + dp[a][b])
+                    % 1000000007;
+            }
+            for c in 0..m {
+                if c > b {
+                    ndp[b][c] = above;
+                } else if c < b {
+                    ndp[b][c] = below;
+                }
+            }
+        }
+        dp = ndp;
+    }
+    let mut total: i64 = 0;
+    for a in 0..m {
+        for b in 0..m {
+            total = (total + dp[a][b])
+                % 1000000007;
+        }
+    }
+    total
+}
+
+fn count_from(pos: i64, prev: i64, dir: i64,
+        n: i64, l: i64, r: i64) -> i64 {
+    if pos == n {
+        return 1;
+    }
+    let mut total: i64 = 0;
+    for v in l..r + 1 {
+        if pos > 0 {
+            if v == prev {
+                continue;
+            }
+            let d = if v > prev { 1 } else { -1 };
+            if d == dir {
+                continue;
+            }
+            total += count_from(pos + 1, v, d,
+                n, l, r);
+        } else {
+            total += count_from(pos + 1, v, 0,
+                n, l, r);
+        }
+    }
+    total
+}
+
+fn oracle_enum(n: i64, l: i64, r: i64)
+        -> i64 {
+    if n <= 0 or r < l {
+        return 0;
+    }
+    count_from(0, 0, 0, n, l, r) % 1000000007
+}
+
+fn count_start(n: i64, l: i64, r: i64,
+        first: i64) -> i64 {
+    count_from(1, first, 0, n, l, r)
+}
+
+fn count_first_dir(n: i64, l: i64, r: i64,
+        dir: i64) -> i64 {
+    let mut total: i64 = 0;
+    for a in l..r + 1 {
+        for b in l..r + 1 {
+            if b != a {
+                let d = if b > a { 1 }
+                    else { -1 };
+                if d == dir {
+                    total += count_from(2, b, d,
+                        n, l, r);
+                }
+            }
+        }
+    }
+    total
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let n = 3 + next_random(mut seed) % 58;
+    let m = 2 + next_random(mut seed) % 29;
+    let l = 1 + next_random(mut seed) % 1970;
+    (n, l, l + m - 1)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let n = 3 + next_random(mut seed) % 6;
+    let m = 2 + next_random(mut seed) % 4;
+    let l = 1 + next_random(mut seed) % 20;
+    (n, l, l + m - 1)
+}
+
+fn pow_i64(base: i64, exp: i64) -> i64 {
+    let mut out: i64 = 1;
+    for _i in 0..exp {
+        out *= base;
+    }
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64, l: i64, r: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle_pair(n, l, r);
+    expect(zig_zag_arrays(n, l, r) == want,
+        mut checks, mut failures);
+    expect(Solution.zig_zag_arrays(n, l, r)
+            == want,
+        mut checks, mut failures);
+    expect(zig_zag_arrays_brute(n, l, r)
+            == want,
+        mut checks, mut failures);
+    if n >= 1 and n <= 8 and r - l + 1 >= 1
+            and r - l + 1 <= 5 {
+        expect(oracle_enum(n, l, r) == want,
+            mut checks, mut failures);
+    }
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the LeetCode examples, star arm.
+    expect(zig_zag_arrays(3, 4, 5) == 2,
+        mut checks, mut failures);
+    expect(zig_zag_arrays(3, 1, 3) == 10,
+        mut checks, mut failures);
+    // P21: the structured harness cases, all
+    // arms against the pair-state oracle, and
+    // the enumeration oracle where it reaches.
+    let cases: Vec[(i64, i64, i64)] = [
+        (3, 4, 5),
+        (3, 1, 3),
+        (3, 1, 2),
+        (4, 1, 2),
+        (5, 1, 2),
+        (3, 1, 4),
+        (4, 1, 3),
+        (5, 1, 3),
+        (6, 1, 3),
+        (3, 1, 5),
+        (4, 1, 4),
+        (5, 1, 4),
+        (10, 1, 2),
+        (3, 10, 12),
+        (4, 7, 9),
+        (1, 1, 5),
+        (2, 1, 5),
+        (2, 1, 2),
+        (6, 1, 4),
+        (7, 1, 4),
+        (8, 1, 3),
+        (3, 1, 10),
+        (4, 1, 10),
+        (5, 1, 10),
+        (10, 1, 10),
+        (20, 1, 10),
+        (100, 1, 100),
+        (2000, 1, 2),
+        (3, 1999, 2000),
+    ];
+    for i in 0..cases.len() {
+        let (n, l, r) = cases[i];
+        check_case(n, l, r,
+            mut checks, mut failures);
+    }
+    // P22: degenerate and out-of-constraint
+    // inputs, all arms against the oracles,
+    // plus literal answers at the top of the
+    // value range where the pair-state matrix
+    // would be 2000 by 2000.
+    check_case(0, 1, 3, mut checks,
+        mut failures);
+    check_case(-5, 1, 3, mut checks,
+        mut failures);
+    check_case(1, 7, 7, mut checks,
+        mut failures);
+    check_case(3, 5, 5, mut checks,
+        mut failures);
+    check_case(5, 5, 5, mut checks,
+        mut failures);
+    check_case(3, 5, 4, mut checks,
+        mut failures);
+    check_case(1, 5, 4, mut checks,
+        mut failures);
+    check_case(4, -3, -1, mut checks,
+        mut failures);
+    check_case(3, -10, -8, mut checks,
+        mut failures);
+    check_case(6, 0, 2, mut checks,
+        mut failures);
+    check_case(2, 1, 2, mut checks,
+        mut failures);
+    expect(zig_zag_arrays(1, 1, 2000) == 2000,
+        mut checks, mut failures);
+    expect(Solution.zig_zag_arrays(1, 1, 2000)
+            == 2000,
+        mut checks, mut failures);
+    expect(zig_zag_arrays_brute(1, 1, 2000)
+            == 2000,
+        mut checks, mut failures);
+    expect(zig_zag_arrays(2, 1, 2000)
+            == 3998000,
+        mut checks, mut failures);
+    expect(Solution.zig_zag_arrays(2, 1, 2000)
+            == 3998000,
+        mut checks, mut failures);
+    expect(zig_zag_arrays_brute(2, 1, 2000)
+            == 3998000,
+        mut checks, mut failures);
+    expect(zig_zag_arrays(3, 1, 2000)
+            == 329333965,
+        mut checks, mut failures);
+    expect(Solution.zig_zag_arrays(3, 1, 2000)
+            == 329333965,
+        mut checks, mut failures);
+    // P23: the 200 big cases, all arms against
+    // the pair-state oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3699;
+    let mut big_check: i64 = 0;
+    for _t in 0..200 {
+        let (n, l, r) = big_case(mut seed);
+        check_case(n, l, r,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle_pair(n, l, r));
+    }
+    expect(big_check == 859253120,
+        mut checks, mut failures);
+    // The 1000 random cases, with the property
+    // battery on each. Counts here are exact,
+    // far below the modulus, so the closed
+    // forms and monotonicity checks compare
+    // integers, not residues.
+    let mut seed2 = 3699;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut n3_cases: i64 = 0;
+    let mut n8_cases: i64 = 0;
+    let mut m2_cases: i64 = 0;
+    let mut m5_cases: i64 = 0;
+    let mut even_cases: i64 = 0;
+    for _case in 0..1000 {
+        let (n, l, r) = random_case(mut seed2);
+        let m = r - l + 1;
+        let want = oracle_enum(n, l, r);
+        let star = zig_zag_arrays(n, l, r);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+        if n == 3 {
+            n3_cases += 1;
+        }
+        if n == 8 {
+            n8_cases += 1;
+        }
+        if m == 2 {
+            m2_cases += 1;
+        }
+        if m == 5 {
+            m5_cases += 1;
+        }
+        if star % 2 == 0 {
+            even_cases += 1;
+        }
+        // P1-P4: every arm and the pair-state
+        // oracle agree with the enumeration.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.zig_zag_arrays(n, l, r)
+                == want,
+            mut checks, mut failures);
+        expect(zig_zag_arrays_brute(n, l, r)
+                == want,
+            mut checks, mut failures);
+        expect(oracle_pair(n, l, r) == want
+                and star
+                    == zig_zag_arrays_brute(
+                        n, l, r),
+            mut checks, mut failures);
+        // P6: bounds -- a positive even residue.
+        expect(star > 0 and star < 1000000007
+                and star % 2 == 0,
+            mut checks, mut failures);
+        // P7: translation invariance, shifted
+        // up and shifted down to l == 1.
+        expect(zig_zag_arrays(n, l + 100,
+                r + 100) == star,
+            mut checks, mut failures);
+        expect(zig_zag_arrays(n, 1, m) == star,
+            mut checks, mut failures);
+        // P8: reflection x -> -x changes
+        // nothing.
+        expect(zig_zag_arrays(n, -r, -l)
+                == star,
+            mut checks, mut failures);
+        // P9: width 2 always answers 2.
+        expect(zig_zag_arrays(n, l, l + 1)
+                == 2,
+            mut checks, mut failures);
+        // P10: the length-3 closed form
+        // (m - 1) * m * (2m - 1) / 3.
+        expect(zig_zag_arrays(3, l, r)
+                == (m - 1) * m * (2 * m - 1) / 3,
+            mut checks, mut failures);
+        // P11: lengths 0, 1 and 2 in closed
+        // form, one per arm.
+        expect(zig_zag_arrays(0, l, r) == 0,
+            mut checks, mut failures);
+        expect(Solution.zig_zag_arrays(1, l, r)
+                == m,
+            mut checks, mut failures);
+        expect(zig_zag_arrays_brute(2, l, r)
+                == m * (m - 1),
+            mut checks, mut failures);
+        // P12: widening the range never lowers
+        // the exact count.
+        expect(zig_zag_arrays(n, l, r + 1)
+                >= star,
+            mut checks, mut failures);
+        // P13: lengthening never lowers the
+        // exact count.
+        expect(zig_zag_arrays(n + 1, l, r)
+                >= star,
+            mut checks, mut failures);
+        // P14: adding a value at either end of
+        // the range gives the same count.
+        expect(zig_zag_arrays(n, l - 1, r)
+                == zig_zag_arrays(n, l, r + 1),
+            mut checks, mut failures);
+        // P15: the no-equal-adjacent bound
+        // m * (m - 1)^(n - 1), strict once
+        // m >= 3 because monotone triples are
+        // also excluded.
+        let bound = m * pow_i64(m - 1, n - 1);
+        expect(star <= bound
+                and (m < 3 or star < bound),
+            mut checks, mut failures);
+        // P16: lower bound -- 2 at width 2, at
+        // least 10 once width and length both
+        // reach 3.
+        expect(star >= 2
+                and (m < 3 or star >= 10),
+            mut checks, mut failures);
+        // P17: the star arm is deterministic.
+        expect(zig_zag_arrays(n, l, r) == star,
+            mut checks, mut failures);
+        // P18: arrays starting at l and at r
+        // are equally many, by complement
+        // symmetry, and neither exhausts the
+        // count.
+        let start_l = count_start(n, l, r, l);
+        let start_r = count_start(n, l, r, r);
+        expect(start_l == start_r
+                and start_l > 0
+                and 2 * start_l <= want,
+            mut checks, mut failures);
+        // P19: first step up and first step
+        // down split the count evenly.
+        let first_up = count_first_dir(n, l, r,
+            1);
+        let first_down = count_first_dir(n, l,
+            r, -1);
+        expect(first_up == first_down
+                and 2 * first_up == want,
+            mut checks, mut failures);
+        // P20: the generated case is in the
+        // valid domain.
+        expect(n >= 3 and n <= 8 and m >= 2
+                and m <= 5 and l >= 1
+                and r <= 24,
+            mut checks, mut failures);
+    }
+    // P26: the constraint ceiling, star
+    // against Solution at the literal answer,
+    // and length 2000 at width 2 through all
+    // arms and the pair-state oracle.
+    expect(zig_zag_arrays(2000, 1, 2000)
+            == 594850306,
+        mut checks, mut failures);
+    expect(Solution.zig_zag_arrays(2000, 1,
+            2000) == 594850306,
+        mut checks, mut failures);
+    check_case(2000, 1, 2, mut checks,
+        mut failures);
+    // P24: oracle and star checksums agree, at
+    // the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 390672133,
+        mut checks, mut failures);
+    // P25: length-3, length-8, width-2 and
+    // width-5 inputs all actually occur among
+    // the random cases, in these counts, and
+    // every answer is even.
+    expect(n3_cases == 165,
+        mut checks, mut failures);
+    expect(n8_cases == 161,
+        mut checks, mut failures);
+    expect(m2_cases == 232,
+        mut checks, mut failures);
+    expect(m5_cases == 263,
+        mut checks, mut failures);
+    expect(even_cases == 1000,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,187 @@
+// LeetCode #3697: Compute Decimal
+// Representation -- the star arm. Given a
+// positive integer n, express it as a sum
+// of base-10 components -- numbers with
+// exactly one non-zero digit, a digit 1..9
+// times a power of ten -- using the fewest
+// components possible, and return them in
+// descending order. Constraints:
+// 1 <= n <= 10^9. The arms also answer 0,
+// outside the constraints, with the empty
+// array (the empty sum); negative n is
+// outside the domain.
+//
+// The fewest possible is forced: a number
+// with k non-zero digits needs at least k
+// components, because carries can only
+// merge digit contributions, never make one
+// component account for two non-zero digit
+// positions of the sum, and the place-value
+// expansion itself uses exactly k. So the
+// answer is read off the digits. This arm
+// peels digits from the right with % 10 and
+// / 10, tracking the place value, pushes
+// digit * place for each non-zero digit
+// (zero digits contribute nothing and are
+// skipped -- 102 is [100, 2], never
+// [100, 0, 2]), and reverses the ascending
+// collection into the required descending
+// order. O(d) time and O(d) space for d
+// digits (at most 10 under the constraints,
+// the ceiling 1000000000 being a single
+// component); values are i64, exact far past
+// the ceiling. Idiomatic probing: the
+// while m > 0 peel, ans.push, and the
+// in-place ans.reverse() were written
+// naturally first and checked and ran as
+// written; f"{n}" formatting, s.bytes()
+// with bytes[i] - 48, s.chars(),
+// s.char_at(i).unwrap(), iter().rev() with
+// a typed collect, "5".parse() into an
+// Option[i64], and 10.pow(k as u32) were
+// also probed and work. Two diagnostics
+// steered the probing, both by design:
+// indexing a String with s[i] is error
+// E0268 (it would hide an O(n) UTF-8 scan;
+// the help names char_at and bytes()), and
+// pow wants a u32 exponent, error E0200
+// with the cast spelled out. No gaps
+// (classification: none).
+//
+fn decimal_representation(n: i64)
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    let mut m = n;
+    let mut place: i64 = 1;
+    while m > 0 {
+        let digit = m % 10;
+        if digit != 0 {
+            ans.push(digit * place);
+        }
+        m /= 10;
+        place *= 10;
+    }
+    ans.reverse();
+    ans
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in
+// the README: 537 answering [500, 30, 7],
+// 102 answering [100, 2] (the zero digit
+// contributes no component), and 6 answering
+// [6]. Then extras: 0, outside the
+// constraints but answered anyway with the
+// empty array; the single digits 1 and 9;
+// the powers of ten 10 and 100, each its own
+// single component; 101 and 110; 20 and 700;
+// 4062, answering [4000, 60, 2]; 1002003;
+// 123456789 and 999999999, nine components
+// each; 1000000000, the constraint ceiling,
+// a single component; 100000001, the two
+// ends only; 909090909, alternating digit
+// and zero; 500000000; 900000009; and
+// 111111111. Answers print on the first
+// line, each case space-separated with cases
+// separated by " | " (the empty case as
+// []): 500 30 7 | 100 2 | 6 | [] | 1 | 9 |
+// 10 | 100 | 100 1 | 100 10 | 20 | 700 |
+// 4000 60 2 | 1000000 2000 3 | 100000000
+// 20000000 3000000 400000 50000 6000 700 80
+// 9 | 900000000 90000000 9000000 900000
+// 90000 9000 900 90 9 | 1000000000 |
+// 100000000 1 | 900000000 9000000 90000 900
+// 9 | 500000000 | 900000000 9 | 100000000
+// 10000000 1000000 100000 10000 1000 100 10
+// 1. Then a big case: 200 numbers from the
+// LCG (seed 3697), each combining two draws
+// as 1 + (d1 * 32768 + d2) % 1000000000, so
+// values reach toward the 10^9 ceiling (174
+// of the 200 are nine-digit, 117 contain a
+// zero digit). And 1000 random cases from
+// the LCG (seed 3697, fresh): digit count
+// uniform in 1..9, leading digit uniform in
+// 1..9, later digits uniform in 0..9, so
+// 125 cases are single-digit, 106 are
+// nine-digit, 313 contain a zero digit, 140
+// answer a single component, 687 have no
+// zero digit at all, and 95 end in zero.
+// Every checksum folds the answer length
+// and then each component in order with
+// fold(check, v) = (check * 131 + v) %
+// 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_all(check: i64,
+        out: ref Vec[i64]) -> i64 {
+    let mut acc = fold(check, out.len());
+    for x in out.iter() {
+        acc = fold(acc, *x);
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64) -> i64 {
+    1 + (next_random(mut seed) * 32768
+        + next_random(mut seed))
+        % 1000000000
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let digits = 1 + next_random(mut seed) % 9;
+    let mut n = 1 + next_random(mut seed) % 9;
+    for _i in 1..digits {
+        n = n * 10 + next_random(mut seed) % 10;
+    }
+    n
+}
+
+fn format_case(out: ref Vec[i64]) -> String {
+    if out.len() == 0 {
+        return "[]";
+    }
+    let mut shown: Vec[String] = [];
+    for x in out.iter() {
+        shown.push(f"{*x}");
+    }
+    shown.join(" ")
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        537, 102, 6, 0, 1, 9, 10, 100, 101,
+        110, 20, 700, 4062, 1002003,
+        123456789, 999999999, 1000000000,
+        100000001, 909090909, 500000000,
+        900000009, 111111111,
+    ];
+    let mut shown: Vec[String] = [];
+    for n in cases.iter() {
+        shown.push(format_case(decimal_representation(*n)));
+    }
+    println(shown.join(" | "));
+    let mut seed = 3697;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        big = fold_all(big,
+            decimal_representation(big_case(mut seed)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3697;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        check = fold_all(check,
+            decimal_representation(random_case(mut seed2)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

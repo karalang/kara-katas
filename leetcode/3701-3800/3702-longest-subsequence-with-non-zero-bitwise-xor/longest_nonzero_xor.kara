@@ -1,0 +1,158 @@
+// LeetCode #3702: Longest Subsequence With
+// Non-Zero Bitwise XOR -- the star arm.
+// Given nums, return the length of the
+// longest subsequence whose bitwise XOR is
+// non-zero, or 0 if there is none.
+// Constraints: 1 <= n <= 10^5 and
+// 0 <= nums[i] <= 10^9; the empty array,
+// outside the constraints, answers 0.
+//
+// Only two lengths can ever win. If the XOR
+// of the whole array is non-zero, the whole
+// array is a valid subsequence and nothing
+// is longer, so the answer is n. If the
+// whole array XORs to 0, length n is ruled
+// out, but dropping any single non-zero
+// element x leaves a subsequence XORing to
+// x itself -- the rest XOR to the total
+// XOR x, which is x -- so n - 1 is achieved
+// whenever a non-zero element exists. The
+// trap is dropping a zero instead: that
+// leaves the XOR at 0. And if every element
+// is 0, every subsequence XORs to 0, so the
+// answer is 0, not n - 1. So one fold for
+// the total XOR and one any-non-zero test
+// settle it: O(n) time, O(1) extra space.
+// Idiomatic probing: nums.iter().fold with
+// a closure XORing *x, nums.iter().any with
+// a closure testing *x != 0, a Vec[Vec[i64]]
+// of harness cases and shown.join(" ") were
+// all probed with karac check and runs and
+// work as written. No gaps (classification:
+// none).
+//
+
+fn longest_subsequence(nums: ref Vec[i64])
+        -> i64 {
+    let total = nums.iter()
+        .fold(0, |acc, x| acc ^ *x);
+    let any_nonzero = nums.iter()
+        .any(|x| *x != 0);
+    if total != 0 {
+        return nums.len();
+    }
+    if any_nonzero {
+        return nums.len() - 1;
+    }
+    0
+}
+
+// ---- test harness ------------------------
+// The first two cases are the LeetCode
+// examples: [1, 2, 3] answering 2 (the whole
+// array XORs to 0, so one element must go)
+// and [2, 3, 4] answering 3 (the whole array
+// XORs to 5). Then extras: the empty array
+// (outside the constraints) answering 0; a
+// lone 0 answering 0 and a lone 1 answering
+// 1; [0, 0] answering 0; [0, 5] answering 2,
+// since a zero never spoils a non-zero XOR;
+// [5, 5] answering 1; [5, 0, 5] answering 2,
+// dropping a 5 rather than the 0; [1, 1, 1]
+// answering 3; [1, 2, 3, 4] answering 4;
+// [7, 7, 7, 7] answering 3; a lone 10^9
+// answering 1 and two copies of 10^9
+// answering 1; [0, 0, 9, 0] answering 4;
+// [8, 9, 10] answering 3; [3, 3, 3]
+// answering 3; five copies of 2 answering
+// 5; [0, 1] answering 2; and [10, 20, 30,
+// 40] answering 4. Answers print
+// space-separated on the first line. Then a
+// big case: 200 cases from the LCG (seed
+// 3702), each of length 16 with values
+// draw % 16 -- 183 answer the full 16 and
+// 17 answer 15 -- folding to checksum
+// 578780903. And 1000 random cases from the
+// LCG (seed 3702, fresh): length uniform in
+// 1..12, values uniform in 0..15 -- 72 cases
+// have length 1, 68 have length 12, 5 are
+// all zero and answer 0, 944 answer the full
+// length and 51 answer one less -- folding
+// to checksum 552074103. Every checksum
+// folds each answer with fold(check, ans),
+// where fold(check, v) = (check * 131 + v)
+// % 1000000007.
+//
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..16 {
+        nums.push(next_random(mut seed) % 16);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(next_random(mut seed) % 16);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [2, 3, 4],
+        [],
+        [0],
+        [1],
+        [0, 0],
+        [0, 5],
+        [5, 5],
+        [5, 0, 5],
+        [1, 1, 1],
+        [1, 2, 3, 4],
+        [7, 7, 7, 7],
+        [1000000000],
+        [1000000000, 1000000000],
+        [0, 0, 9, 0],
+        [8, 9, 10],
+        [3, 3, 3],
+        [2, 2, 2, 2, 2],
+        [0, 1],
+        [10, 20, 30, 40],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{longest_subsequence(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3702;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let nums = big_case(mut seed);
+        big = fold(big, longest_subsequence(nums));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3702;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold(check, longest_subsequence(nums));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

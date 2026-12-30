@@ -1,0 +1,806 @@
+// LeetCode #3698: Split Array With Minimum
+// Difference -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer is the minimum
+// absolute sum difference over splits into a
+// strictly increasing left side and a
+// strictly decreasing right side, or -1 when
+// no valid split exists. The oracle shares no
+// mechanism with any arm: it enumerates peak
+// positions -- a single index the array rises
+// to and falls from, or an equal twin pair it
+// rises to and falls from -- derives the
+// candidate splits around each peak (the peak
+// assigned to the right side, to the left
+// side, or the twins straddling the split),
+// prices each by literal side sums, sorts the
+// differences and takes the smallest, so no
+// run-bound interval as in the star arm, no
+// prefix sums or monotonicity flags as in the
+// Solution arm, and no per-split pair checking
+// as in the brute arm. (Every valid split has
+// such a peak: the boundary rises into the
+// right side's first element, falls from the
+// left side's last, or the two are equal
+// twins.) Cases are 1000 random cases from
+// the LCG (seed 3698, the same generation as
+// the harness), the 200 big mountain cases,
+// the structured harness cases, degenerate
+// and out-of-constraint inputs, and large
+// inputs at the 10^5 ceiling. The checksum
+// folds each oracle answer + 1 as in the
+// harness.
+//
+fn split_array(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 2 {
+        return -1;
+    }
+    let mut left_max = 1;
+    while left_max < n
+            and nums[left_max - 1]
+                < nums[left_max] {
+        left_max += 1;
+    }
+    let mut right_min = n - 1;
+    while right_min > 0
+            and nums[right_min - 1]
+                > nums[right_min] {
+        right_min -= 1;
+    }
+    let lo = right_min.max(1);
+    let hi = left_max.min(n - 1);
+    if lo > hi {
+        return -1;
+    }
+    let total = nums.iter().sum();
+    let mut pref = nums[0..lo].iter().sum();
+    let mut best = (total - 2 * pref).abs();
+    for len in lo + 1..=hi {
+        pref += nums[len - 1];
+        best = best.min((total - 2 * pref).abs());
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn split_array(nums: ref Vec[i64])
+            -> i64 {
+        let n = nums.len();
+        if n < 2 {
+            return -1;
+        }
+        let pref: Vec[i64] = nums.iter()
+            .scan(0, |acc, x| {
+                let s = acc + x;
+                Some((s, s))
+            })
+            .collect();
+        let mut inc: Vec[bool] =
+            Vec.filled(n, true);
+        for i in 1..n {
+            inc[i] = inc[i - 1]
+                and nums[i] > nums[i - 1];
+        }
+        let mut dec: Vec[bool] =
+            Vec.filled(n, true);
+        let mut i = n - 2;
+        while i >= 0 {
+            dec[i] = dec[i + 1]
+                and nums[i] > nums[i + 1];
+            i -= 1;
+        }
+        let total = pref[n - 1];
+        let mut best = i64.MAX;
+        for i in 0..n - 1 {
+            if inc[i] and dec[i + 1] {
+                let diff = (2 * pref[i] - total)
+                    .abs();
+                best = best.min(diff);
+            }
+        }
+        if best == i64.MAX {
+            return -1;
+        }
+        best
+    }
+}
+
+fn split_array_brute(nums: ref Vec[i64])
+        -> i64 {
+    let n = nums.len();
+    let mut found = false;
+    let mut best: i64 = 0;
+    for split in 0..n - 1 {
+        let mut valid = true;
+        for i in 0..split {
+            if nums[i] >= nums[i + 1] {
+                valid = false;
+            }
+        }
+        for i in split + 1..n - 1 {
+            if nums[i] <= nums[i + 1] {
+                valid = false;
+            }
+        }
+        if valid {
+            let mut left_sum: i64 = 0;
+            for i in 0..=split {
+                left_sum += nums[i];
+            }
+            let mut right_sum: i64 = 0;
+            for i in split + 1..n {
+                right_sum += nums[i];
+            }
+            let diff = (left_sum - right_sum)
+                .abs();
+            if not found or diff < best {
+                best = diff;
+                found = true;
+            }
+        }
+    }
+    if not found {
+        return -1;
+    }
+    best
+}
+
+fn is_peak(nums: ref Vec[i64], peak: i64)
+        -> bool {
+    let n = nums.len();
+    for i in 0..peak {
+        if nums[i] >= nums[i + 1] {
+            return false;
+        }
+    }
+    for i in peak..n - 1 {
+        if nums[i] <= nums[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn literal_diff(nums: ref Vec[i64],
+        split: i64) -> i64 {
+    let mut left_sum: i64 = 0;
+    for i in 0..=split {
+        left_sum += nums[i];
+    }
+    let mut right_sum: i64 = 0;
+    for i in split + 1..nums.len() {
+        right_sum += nums[i];
+    }
+    (left_sum - right_sum).abs()
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut diffs: Vec[i64] = [];
+    for peak in 0..n {
+        if is_peak(nums, peak) {
+            if peak >= 1 {
+                diffs.push(
+                    literal_diff(nums, peak - 1));
+            }
+            if peak < n - 1 {
+                diffs.push(
+                    literal_diff(nums, peak));
+            }
+        }
+        if peak + 1 < n
+                and nums[peak] == nums[peak + 1] {
+            // Twin peaks: rising to the first,
+            // falling from the second; check
+            // the two slopes around the pair
+            // directly.
+            let mut twin = true;
+            for i in 0..peak {
+                if nums[i] >= nums[i + 1] {
+                    twin = false;
+                }
+            }
+            for i in peak + 1..n - 1 {
+                if nums[i] <= nums[i + 1] {
+                    twin = false;
+                }
+            }
+            if twin {
+                diffs.push(
+                    literal_diff(nums, peak));
+            }
+        }
+    }
+    if diffs.len() == 0 {
+        return -1;
+    }
+    diffs.sort();
+    diffs[0]
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 200;
+    let peak = n / 3
+        + next_random(mut seed) % (n / 3);
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        let jitter = next_random(mut seed) % 2;
+        if i < peak {
+            nums.push((i + 1) * 3 + jitter);
+        } else if i > peak {
+            nums.push((n - i) * 3 + jitter);
+        } else {
+            nums.push(3 * peak.max(n - peak)
+                + 10 + jitter);
+        }
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 2 + next_random(mut seed) % 11;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 6);
+    }
+    nums
+}
+
+fn valid_split(nums: ref Vec[i64],
+        split: i64) -> bool {
+    let n = nums.len();
+    if split < 0 or split >= n - 1 {
+        return false;
+    }
+    for i in 0..split {
+        if nums[i] >= nums[i + 1] {
+            return false;
+        }
+    }
+    for i in split + 1..n - 1 {
+        if nums[i] <= nums[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn count_valid(nums: ref Vec[i64]) -> i64 {
+    let mut count: i64 = 0;
+    for split in 0..nums.len() - 1 {
+        if valid_split(nums, split) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn first_valid(nums: ref Vec[i64]) -> i64 {
+    for split in 0..nums.len() - 1 {
+        if valid_split(nums, split) {
+            return split;
+        }
+    }
+    -1
+}
+
+fn last_valid(nums: ref Vec[i64]) -> i64 {
+    let mut last: i64 = -1;
+    for split in 0..nums.len() - 1 {
+        if valid_split(nums, split) {
+            last = split;
+        }
+    }
+    last
+}
+
+fn exists_diff(nums: ref Vec[i64],
+        diff: i64) -> bool {
+    for split in 0..nums.len() - 1 {
+        if valid_split(nums, split)
+                and literal_diff(nums, split)
+                    == diff {
+            return true;
+        }
+    }
+    false
+}
+
+fn all_diffs_at_least(nums: ref Vec[i64],
+        ans: i64) -> bool {
+    for split in 0..nums.len() - 1 {
+        if valid_split(nums, split)
+                and literal_diff(nums, split)
+                    < ans {
+            return false;
+        }
+    }
+    true
+}
+
+fn bounds(nums: ref Vec[i64]) -> (i64, i64) {
+    let n = nums.len();
+    let mut left_max = 1;
+    while left_max < n
+            and nums[left_max - 1]
+                < nums[left_max] {
+        left_max += 1;
+    }
+    let mut right_min = n - 1;
+    while right_min > 0
+            and nums[right_min - 1]
+                > nums[right_min] {
+        right_min -= 1;
+    }
+    (right_min.max(1), left_max.min(n - 1))
+}
+
+fn is_increasing(nums: ref Vec[i64])
+        -> bool {
+    for i in 0..nums.len() - 1 {
+        if nums[i] >= nums[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_decreasing(nums: ref Vec[i64])
+        -> bool {
+    for i in 0..nums.len() - 1 {
+        if nums[i] <= nums[i + 1] {
+            return false;
+        }
+    }
+    true
+}
+
+fn scaled(nums: ref Vec[i64], k: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(nums[i] * k);
+    }
+    out
+}
+
+fn shifted(nums: ref Vec[i64], c: i64)
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(nums[i] + c);
+    }
+    out
+}
+
+fn reversed_nums(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn repeat_value(v: i64, n: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for _i in 0..n {
+        out.push(v);
+    }
+    out
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    let n = nums.len();
+    if n < 2 or n > 12 {
+        return false;
+    }
+    for i in 0..n {
+        if nums[i] < 1 or nums[i] > 6 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(split_array(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.split_array(nums) == want,
+        mut checks, mut failures);
+    expect(split_array_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the LeetCode examples, star arm.
+    let ex1: Vec[i64] = [1, 3, 2];
+    let ex2: Vec[i64] = [1, 2, 4, 3];
+    let ex3: Vec[i64] = [3, 1, 2];
+    expect(split_array(ex1) == 2,
+        mut checks, mut failures);
+    expect(split_array(ex2) == 4,
+        mut checks, mut failures);
+    expect(split_array(ex3) == -1,
+        mut checks, mut failures);
+    // P21: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [1, 3, 2],
+        [1, 2, 4, 3],
+        [3, 1, 2],
+        [],
+        [5],
+        [2, 1],
+        [1, 2],
+        [2, 2],
+        [1, 1, 1],
+        [3, 2, 1],
+        [1, 2, 3],
+        [1, 4, 6, 3, 1],
+        [2, 5, 1, 3],
+        [1, 3, 3, 1],
+        [1, 3, 2, 2],
+        [2, 2, 1],
+        [1, 2, 2, 1],
+        [5, 4, 3, 2, 1],
+        [1, 2, 3, 4, 5],
+        [1, 2, 3, 2, 1],
+        [10, 1, 2],
+        [2, 1, 2],
+        [100000, 1],
+        [1, 10000000000, 1],
+        [0, 0],
+        [-5, -1, -3],
+        [4, 4, 4, 4],
+        [1, 5, 4, 3, 2],
+        [2, 3, 4, 3, 2, 1],
+        [7, 7, 6, 5],
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P22: degenerate and out-of-
+    // constraint inputs, all arms
+    // against the oracle.
+    let empty: Vec[i64] = [];
+    check_case(empty, mut checks,
+        mut failures);
+    let single: Vec[i64] = [42];
+    check_case(single, mut checks,
+        mut failures);
+    let all_equal = repeat_value(7, 100);
+    check_case(all_equal, mut checks,
+        mut failures);
+    expect(split_array(all_equal) == -1,
+        mut checks, mut failures);
+    let mut inc1000: Vec[i64] = [];
+    for i in 0..1000 {
+        inc1000.push(i + 1);
+    }
+    check_case(inc1000, mut checks,
+        mut failures);
+    let mut dec1000: Vec[i64] = [];
+    for i in 0..1000 {
+        dec1000.push(1000 - i);
+    }
+    check_case(dec1000, mut checks,
+        mut failures);
+    let mut mountain: Vec[i64] = [];
+    for i in 0..999 {
+        if i < 333 {
+            mountain.push((i + 1) * 3);
+        } else if i > 333 {
+            mountain.push((999 - i) * 3);
+        } else {
+            mountain.push(3 * 666 + 10);
+        }
+    }
+    check_case(mountain, mut checks,
+        mut failures);
+    expect(count_valid(mountain) == 2,
+        mut checks, mut failures);
+    let twins = repeat_value(5, 2);
+    check_case(twins, mut checks,
+        mut failures);
+    // P26: large deterministic inputs at
+    // the 10^5 length ceiling, star
+    // against Solution (the oracle and
+    // brute are quadratic there).
+    let ones = repeat_value(1, 100000);
+    expect(split_array(ones) == -1
+        and Solution.split_array(ones) == -1,
+        mut checks, mut failures);
+    let mut inc_big: Vec[i64] = [];
+    for i in 0..100000 {
+        inc_big.push(i + 1);
+    }
+    expect(split_array(inc_big) == 4999850000
+        and Solution.split_array(inc_big)
+            == 4999850000,
+        mut checks, mut failures);
+    let mut dec_big: Vec[i64] = [];
+    for i in 0..100000 {
+        dec_big.push(100000 - i);
+    }
+    expect(split_array(dec_big) == 4999850000
+        and Solution.split_array(dec_big)
+            == 4999850000,
+        mut checks, mut failures);
+    let mut mount_big: Vec[i64] = [];
+    for i in 0..100000 {
+        if i < 40000 {
+            mount_big.push(i + 1);
+        } else if i > 40000 {
+            mount_big.push(100000 - i);
+        } else {
+            mount_big.push(60001);
+        }
+    }
+    expect(split_array(mount_big)
+            == Solution.split_array(mount_big)
+        and split_array(mount_big) >= 0,
+        mut checks, mut failures);
+    // P23: the 200 big mountain cases, all
+    // arms against the oracle, folding to
+    // the harness big checksum.
+    let mut seed = 3698;
+    let mut big_check: i64 = 0;
+    for _t in 0..200 {
+        let nums = big_case(mut seed);
+        check_case(nums, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(nums) + 1);
+    }
+    expect(big_check == 370004722,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed2 = 3698;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut invalid_cases: i64 = 0;
+    let mut one_split_cases: i64 = 0;
+    let mut two_split_cases: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut pair_cases: i64 = 0;
+    let mut equal_adj_cases: i64 = 0;
+    let mut inc_cases: i64 = 0;
+    let mut dec_cases: i64 = 0;
+    let mut len12_cases: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed2);
+        let n = nums.len();
+        let total = nums.iter().sum();
+        let count = count_valid(nums);
+        let want = oracle(nums);
+        let star = split_array(nums);
+        check_oracle = fold(check_oracle,
+            want + 1);
+        check_star = fold(check_star, star + 1);
+        if star == -1 {
+            invalid_cases += 1;
+        }
+        if count == 1 {
+            one_split_cases += 1;
+        }
+        if count == 2 {
+            two_split_cases += 1;
+        }
+        if star == 0 {
+            zero_cases += 1;
+        }
+        if n == 2 {
+            pair_cases += 1;
+        }
+        let mut has_equal = false;
+        for i in 0..n - 1 {
+            if nums[i] == nums[i + 1] {
+                has_equal = true;
+            }
+        }
+        if has_equal {
+            equal_adj_cases += 1;
+        }
+        if is_increasing(nums) {
+            inc_cases += 1;
+        }
+        if is_decreasing(nums) {
+            dec_cases += 1;
+        }
+        if n == 12 {
+            len12_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.split_array(nums)
+                == want,
+            mut checks, mut failures);
+        expect(split_array_brute(nums)
+                == want,
+            mut checks, mut failures);
+        expect(star == Solution.split_array(nums)
+            and star == split_array_brute(nums),
+            mut checks, mut failures);
+        // P6: bounds and parity -- a valid
+        // answer lies in [0, total] and has
+        // the total's parity, since it is
+        // |total - 2*pref| for some prefix.
+        expect(star == -1
+            or (star >= 0 and star <= total
+                and star % 2 == total % 2),
+            mut checks, mut failures);
+        // P7: achievability -- a valid
+        // answer is the difference of some
+        // literally valid split, and -1
+        // means no split is valid.
+        expect((star >= 0
+                and exists_diff(nums, star))
+            or (star == -1 and count == 0),
+            mut checks, mut failures);
+        // P8: optimality, literally -- no
+        // valid split beats the answer.
+        expect(star == -1
+            or all_diffs_at_least(nums, star),
+            mut checks, mut failures);
+        // P9: at most two valid splits, and
+        // two of them are adjacent (the peak
+        // assigned to either side).
+        expect(count <= 2
+            and (count < 2
+                or last_valid(nums)
+                    - first_valid(nums) == 1),
+            mut checks, mut failures);
+        // P10: a pair always splits, with
+        // the absolute difference.
+        expect(n != 2
+            or star == (nums[0] - nums[1]).abs(),
+            mut checks, mut failures);
+        // P11: a strictly monotone array has
+        // exactly its end split: increasing
+        // leaves the last element alone on
+        // the right, decreasing the first
+        // alone on the left.
+        expect((not is_increasing(nums)
+                or star == (2 * (total
+                    - nums[n - 1]) - total).abs())
+            and (not is_decreasing(nums)
+                or star == (2 * nums[0]
+                    - total).abs()),
+            mut checks, mut failures);
+        // P12: the run-bound interval
+        // characterization, recomputed --
+        // its size is the valid-split count
+        // and it is empty exactly when the
+        // answer is -1.
+        let b = bounds(nums);
+        expect((b.0 > b.1) == (star == -1)
+            and (b.0 > b.1
+                or b.1 - b.0 + 1 == count),
+            mut checks, mut failures);
+        // P13: scaling by a positive factor
+        // scales a valid answer and keeps
+        // -1 at -1.
+        let scaled_ans = split_array(
+            scaled(nums, 3));
+        expect((star == -1 and scaled_ans == -1)
+            or scaled_ans == 3 * star,
+            mut checks, mut failures);
+        // P14: reversing swaps the roles of
+        // the sides -- a decreasing right
+        // side reversed is increasing, and
+        // vice versa -- and keeps every
+        // split's difference.
+        expect(split_array(
+                reversed_nums(nums)) == star,
+            mut checks, mut failures);
+        // P15: shifting every value by a
+        // constant keeps the valid splits
+        // (comparisons are unchanged), so
+        // validity and the split count are
+        // invariant even though the sums
+        // move.
+        let shifted_nums = shifted(nums, 10);
+        expect((split_array(shifted_nums) == -1)
+                == (star == -1)
+            and count_valid(shifted_nums)
+                == count,
+            mut checks, mut failures);
+        // P16: the answer is 0 exactly when
+        // some valid split balances.
+        expect((star == 0)
+            == exists_diff(nums, 0),
+            mut checks, mut failures);
+        // P17: -1 exactly when no split is
+        // valid.
+        expect((star == -1) == (count == 0),
+            mut checks, mut failures);
+        // P18: the star arm is deterministic.
+        expect(split_array(nums) == star,
+            mut checks, mut failures);
+        // P19: the generated case is in the
+        // valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+        // P20: with two valid splits, the
+        // element between them is a strict
+        // peak over both neighbours (where
+        // they exist).
+        let first = first_valid(nums);
+        expect(count < 2
+            or (nums[first] < nums[first + 1]
+                and (first + 2 >= n
+                    or nums[first + 1]
+                        > nums[first + 2])),
+            mut checks, mut failures);
+    }
+    // P24: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 77374740,
+        mut checks, mut failures);
+    // P25: invalid, one-split, two-split,
+    // zero-answer, pair, equal-adjacent,
+    // increasing, decreasing and length-12
+    // inputs all actually occur among the
+    // random cases, in these counts.
+    expect(invalid_cases == 831,
+        mut checks, mut failures);
+    expect(one_split_cases == 126,
+        mut checks, mut failures);
+    expect(two_split_cases == 43,
+        mut checks, mut failures);
+    expect(zero_cases == 18,
+        mut checks, mut failures);
+    expect(pair_cases == 87,
+        mut checks, mut failures);
+    expect(equal_adj_cases == 595,
+        mut checks, mut failures);
+    expect(inc_cases == 40,
+        mut checks, mut failures);
+    expect(dec_cases == 58,
+        mut checks, mut failures);
+    expect(len12_cases == 94,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

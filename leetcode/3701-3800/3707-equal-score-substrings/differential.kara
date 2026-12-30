@@ -1,0 +1,463 @@
+// LeetCode #3707: Equal Score Substrings --
+// differential. Copies of the three arms
+// are checked against an independent
+// oracle that shares no mechanism with any
+// arm: it scores each character by
+// searching for it in the alphabet string
+// (no character-code arithmetic), then for
+// every split it walks the whole string
+// once adding the scores on the left and
+// subtracting the scores on the right,
+// answering true exactly when some signed
+// sum is zero -- no total, no half, no
+// two-ended claiming, and no separately
+// summed sides. Cases are the 1000 random
+// harness cases, the 200 big harness
+// cases, the structured harness cases,
+// degenerate inputs, every string over
+// 'a'..'c' of length at most 6, equal and
+// adjacent letter pairs, and
+// constraint-scale strings of length 99
+// and 100. No gaps (classification: none);
+// the idiomatic surfaces probed are the
+// ones named in the arm files, plus
+// string concatenation for the doubled
+// string and "z".repeat(100) style
+// construction for the scale cases.
+//
+fn equal_score_substrings(s: ref String)
+        -> bool {
+    let cs: Vec[char] = s.chars().collect();
+    if cs.len() < 2 {
+        return false;
+    }
+    let mut total: i64 = 0;
+    for c in cs.iter() {
+        total += *c as i64 - 96;
+    }
+    if total % 2 == 1 {
+        return false;
+    }
+    let target = total / 2;
+    let mut prefix: i64 = 0;
+    for i in 0..cs.len() - 1 {
+        prefix += cs[i] as i64 - 96;
+        if prefix == target {
+            return true;
+        }
+        if prefix > target {
+            return false;
+        }
+    }
+    false
+}
+
+struct Solution {}
+
+impl Solution {
+    fn equal_score_substrings(s: ref String)
+            -> bool {
+        let cs: Vec[char] =
+            s.chars().collect();
+        if cs.len() < 2 {
+            return false;
+        }
+        let mut i: i64 = 0;
+        let mut j: i64 = cs.len() - 1;
+        let mut left: i64 = 0;
+        let mut right: i64 = 0;
+        while i <= j {
+            if left <= right {
+                left += cs[i] as i64 - 96;
+                i += 1;
+            } else {
+                right += cs[j] as i64 - 96;
+                j -= 1;
+            }
+        }
+        left == right
+    }
+}
+
+fn equal_score_substrings_brute(s: ref String)
+        -> bool {
+    let cs: Vec[char] = s.chars().collect();
+    if cs.len() < 2 {
+        return false;
+    }
+    for split in 1..cs.len() {
+        let mut left: i64 = 0;
+        for i in 0..split {
+            left += cs[i] as i64 - 96;
+        }
+        let mut right: i64 = 0;
+        for i in split..cs.len() {
+            right += cs[i] as i64 - 96;
+        }
+        if left == right {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- oracle ------------------------------
+
+fn oracle_values(s: ref String)
+        -> Vec[i64] {
+    let alpha =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut vals: Vec[i64] = [];
+    for c in s.chars() {
+        let mut v: i64 = 0;
+        let mut pos: i64 = 1;
+        for a in alpha.chars() {
+            if a == c {
+                v = pos;
+            }
+            pos += 1;
+        }
+        vals.push(v);
+    }
+    vals
+}
+
+fn oracle(s: ref String) -> bool {
+    let vals = oracle_values(s);
+    if vals.len() < 2 {
+        return false;
+    }
+    for split in 1..vals.len() {
+        let mut diff: i64 = 0;
+        for i in 0..vals.len() {
+            if i < split {
+                diff += vals[i];
+            } else {
+                diff -= vals[i];
+            }
+        }
+        if diff == 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn bit(ans: bool) -> i64 {
+    if ans {
+        return 1;
+    }
+    0
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_string(len: i64, alpha: i64,
+        seed: mut ref i64) -> String {
+    let letters =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut s = String.new();
+    for _t in 0..len {
+        let k = next_random(mut seed) % alpha;
+        s.push(letters.char_at(k).unwrap());
+    }
+    s
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String,
+        checks: mut ref i64,
+        failures: mut ref i64) -> bool {
+    let want = oracle(s);
+    let star = equal_score_substrings(s);
+    let sol =
+        Solution.equal_score_substrings(s);
+    let brute =
+        equal_score_substrings_brute(s);
+    // P1: star agrees with the oracle.
+    expect(star == want,
+        mut checks, mut failures);
+    // P2: Solution agrees with the oracle.
+    expect(sol == want,
+        mut checks, mut failures);
+    // P3: brute agrees with the oracle.
+    expect(brute == want,
+        mut checks, mut failures);
+    // P4: the arms agree with each other.
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    // P5: an odd total score can never
+    // split into equal halves.
+    let vals = oracle_values(s);
+    let mut total: i64 = 0;
+    for i in 0..vals.len() {
+        total += vals[i];
+    }
+    expect(total % 2 == 0 or not star,
+        mut checks, mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P15: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[String] = [
+        "adcb".to_string(),
+        "bace".to_string(),
+        "aa".to_string(),
+        "ab".to_string(),
+        "ba".to_string(),
+        "zz".to_string(),
+        "az".to_string(),
+        "za".to_string(),
+        "abc".to_string(),
+        "acb".to_string(),
+        "abcd".to_string(),
+        "dcba".to_string(),
+        "aaaa".to_string(),
+        "aaa".to_string(),
+        "aaaaa".to_string(),
+        "aabbaa".to_string(),
+        "zaza".to_string(),
+        "azaz".to_string(),
+        "abcdefghijklmnopqrstuvwxyz".to_string(),
+        "zyxwvutsrqponmlkjihgfedcba".to_string(),
+        "mm".to_string(),
+        "mn".to_string(),
+        "nm".to_string(),
+        "".to_string(),
+        "a".to_string(),
+        "z".to_string(),
+        "aaabaaa".to_string(),
+        "abca".to_string(),
+        "bbaa".to_string(),
+        "cba".to_string(),
+        "bac".to_string(),
+    ];
+    for c in cases.iter() {
+        let _w = check_case(c,
+            mut checks, mut failures);
+    }
+    // P6: the two examples on the star arm.
+    expect(equal_score_substrings(
+            "adcb".to_string()),
+        mut checks, mut failures);
+    expect(not equal_score_substrings(
+            "bace".to_string()),
+        mut checks, mut failures);
+    // P7: degenerate inputs, all arms
+    // against the oracle.
+    let degenerate: Vec[String] = [
+        "".to_string(),
+        "a".to_string(),
+        "z".to_string(),
+    ];
+    for c in degenerate.iter() {
+        let _w = check_case(c,
+            mut checks, mut failures);
+    }
+    // P8: every equal pair "aa".."zz"
+    // splits between the letters.
+    // P9: every adjacent pair "ab".."yz"
+    // does not (the only split compares
+    // unequal letters).
+    let alpha =
+        "abcdefghijklmnopqrstuvwxyz";
+    for k in 0..26 {
+        let mut pair = String.new();
+        pair.push(alpha.char_at(k).unwrap());
+        pair.push(alpha.char_at(k).unwrap());
+        expect(equal_score_substrings(pair),
+            mut checks, mut failures);
+    }
+    for k in 0..25 {
+        let mut pair = String.new();
+        pair.push(alpha.char_at(k).unwrap());
+        pair.push(
+            alpha.char_at(k + 1).unwrap());
+        expect(not equal_score_substrings(
+                pair),
+            mut checks, mut failures);
+    }
+    // P10: exhaustive sweep over 'a'..'c',
+    // every length 0..6, all arms against
+    // the oracle. The counter's base-3
+    // digits pick the letters.
+    let abc = "abc";
+    for len in 0..7 {
+        let mut count: i64 = 1;
+        for _t in 0..len {
+            count *= 3;
+        }
+        for code in 0..count {
+            let mut s = String.new();
+            let mut t = code;
+            for _p in 0..len {
+                s.push(abc.char_at(t % 3)
+                    .unwrap());
+                t = t / 3;
+            }
+            let _w = check_case(s,
+                mut checks, mut failures);
+        }
+    }
+    // P16: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3707;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let s = gen_string(100, 26, mut seed);
+        let want = check_case(s,
+            mut checks, mut failures);
+        big = fold(big, bit(want));
+    }
+    expect(big == 464380139,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // per-case properties P11-P14.
+    seed = 3707;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut len2_cases: i64 = 0;
+    let mut len20_cases: i64 = 0;
+    let mut true_cases: i64 = 0;
+    let mut odd_cases: i64 = 0;
+    for _t in 0..1000 {
+        let len = 2 + next_random(mut seed)
+            % 19;
+        let s = gen_string(len, 6, mut seed);
+        let want = check_case(s,
+            mut checks, mut failures);
+        let star = equal_score_substrings(s);
+        check_oracle = fold(check_oracle,
+            bit(want));
+        check_star = fold(check_star,
+            bit(star));
+        if len == 2 { len2_cases += 1; }
+        if len == 20 { len20_cases += 1; }
+        if star { true_cases += 1; }
+        let vals = oracle_values(s);
+        let mut total: i64 = 0;
+        for i in 0..vals.len() {
+            total += vals[i];
+        }
+        if total % 2 == 1 { odd_cases += 1; }
+        // P11: reversal invariance -- a split
+        // of the reversed string is a split
+        // of the original, mirrored.
+        let cs: Vec[char] =
+            s.chars().collect();
+        let mut rev = String.new();
+        let mut i: i64 = cs.len() - 1;
+        while i >= 0 {
+            rev.push(cs[i]);
+            i -= 1;
+        }
+        expect(equal_score_substrings(rev)
+                == star,
+            mut checks, mut failures);
+        // P12: the doubled string always
+        // splits between the two copies.
+        expect(equal_score_substrings(
+                s.clone() + s.clone()),
+            mut checks, mut failures);
+        // P13: the star arm is deterministic.
+        expect(equal_score_substrings(s)
+                == star,
+            mut checks, mut failures);
+        // P14: the generated case is in the
+        // valid domain: length 2..20 over
+        // 'a'..'f'.
+        let mut in_domain = len >= 2
+            and len <= 20;
+        for c in s.chars() {
+            if c as i64 < 97
+                    or c as i64 > 102 {
+                in_domain = false;
+            }
+        }
+        expect(in_domain,
+            mut checks, mut failures);
+    }
+    // P17: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 909045896,
+        mut checks, mut failures);
+    // P18: length-2, length-20, true and
+    // odd-total inputs all actually occur
+    // among the random cases, in these
+    // counts.
+    expect(len2_cases == 46,
+        mut checks, mut failures);
+    expect(len20_cases == 60,
+        mut checks, mut failures);
+    expect(true_cases == 137,
+        mut checks, mut failures);
+    expect(odd_cases == 509,
+        mut checks, mut failures);
+    // P19: constraint scale, length 100:
+    // all 'z' (50 | 50), all 'a' (50 | 50)
+    // and "ab" repeated (25 pairs a side)
+    // all split, on the star and Solution
+    // arms.
+    expect(equal_score_substrings(
+            "z".repeat(100)),
+        mut checks, mut failures);
+    expect(Solution.equal_score_substrings(
+            "z".repeat(100)),
+        mut checks, mut failures);
+    expect(equal_score_substrings(
+            "a".repeat(100)),
+        mut checks, mut failures);
+    expect(Solution.equal_score_substrings(
+            "a".repeat(100)),
+        mut checks, mut failures);
+    expect(equal_score_substrings(
+            "ab".repeat(50)),
+        mut checks, mut failures);
+    expect(Solution.equal_score_substrings(
+            "ab".repeat(50)),
+        mut checks, mut failures);
+    // P20: constraint scale, length 99:
+    // all 'a' has odd total 99, and all 'z'
+    // has total 2574 whose half 1287 is no
+    // multiple of 26, so neither splits, on
+    // the star and Solution arms.
+    expect(not equal_score_substrings(
+            "a".repeat(99)),
+        mut checks, mut failures);
+    expect(not Solution
+            .equal_score_substrings(
+                "a".repeat(99)),
+        mut checks, mut failures);
+    expect(not equal_score_substrings(
+            "z".repeat(99)),
+        mut checks, mut failures);
+    expect(not Solution
+            .equal_score_substrings(
+                "z".repeat(99)),
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

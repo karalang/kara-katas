@@ -1,0 +1,512 @@
+// LeetCode #3697: Compute Decimal
+// Representation -- differential. Copies
+// of the three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer expresses n as a
+// sum of base-10 components (exactly one
+// non-zero digit) with the fewest
+// components possible, in descending order.
+// The oracle shares no mechanism with any
+// arm: it scans a fixed table of places
+// from 10^9 down to 10^0 and reads the
+// digit at each place as (n / place) % 10,
+// pushing digit * place when non-zero -- so
+// no right-to-left peel and reversal as in
+// the star arm, no string formatting as in
+// the Solution arm, and no greedy
+// largest-component subtraction as in the
+// brute arm. Cases are 1000 random cases
+// from the LCG (seed 3697, the same
+// generation as the harness), the 200 big
+// cases, the structured harness cases, and
+// degenerate and out-of-constraint inputs.
+// The checksum folds the answer length and
+// then each component, as in the harness.
+//
+fn decimal_representation(n: i64)
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    let mut m = n;
+    let mut place: i64 = 1;
+    while m > 0 {
+        let digit = m % 10;
+        if digit != 0 {
+            ans.push(digit * place);
+        }
+        m /= 10;
+        place *= 10;
+    }
+    ans.reverse();
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn decimal_representation(n: i64)
+            -> Vec[i64] {
+        let s = f"{n}";
+        let bytes = s.bytes();
+        let len = bytes.len();
+        let mut ans: Vec[i64] = [];
+        for i in 0..len {
+            let digit = bytes[i] - 48;
+            if digit != 0 {
+                ans.push(digit
+                    * 10.pow((len - 1 - i)
+                        as u32));
+            }
+        }
+        ans
+    }
+}
+
+fn decimal_representation_brute(n: i64)
+        -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    let mut rem = n;
+    while rem > 0 {
+        let mut best: i64 = 0;
+        let mut place: i64 = 1;
+        while place <= rem {
+            for d in 1..10 {
+                let cand = d * place;
+                if cand <= rem
+                        and cand > best {
+                    best = cand;
+                }
+            }
+            place *= 10;
+        }
+        ans.push(best);
+        rem -= best;
+    }
+    ans
+}
+
+fn oracle(n: i64) -> Vec[i64] {
+    let mut ans: Vec[i64] = [];
+    for k in 0..10 {
+        let place = 10.pow((9 - k) as u32);
+        let digit = (n / place) % 10;
+        if digit != 0 {
+            ans.push(digit * place);
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_all(check: i64,
+        out: ref Vec[i64]) -> i64 {
+    let mut acc = fold(check, out.len());
+    for x in out.iter() {
+        acc = fold(acc, *x);
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64) -> i64 {
+    1 + (next_random(mut seed) * 32768
+        + next_random(mut seed))
+        % 1000000000
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    let digits = 1 + next_random(mut seed) % 9;
+    let mut n = 1 + next_random(mut seed) % 9;
+    for _i in 1..digits {
+        n = n * 10 + next_random(mut seed) % 10;
+    }
+    n
+}
+
+fn vec_eq(a: ref Vec[i64],
+        b: ref Vec[i64]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for i in 0..a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+    }
+    true
+}
+
+fn sum_of(out: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for x in out.iter() {
+        total += *x;
+    }
+    total
+}
+
+fn is_component(x: i64) -> bool {
+    if x <= 0 {
+        return false;
+    }
+    let mut m = x;
+    while m % 10 == 0 {
+        m /= 10;
+    }
+    m >= 1 and m <= 9
+}
+
+fn place_of(x: i64) -> i64 {
+    let mut place: i64 = 1;
+    let mut m = x;
+    while m % 10 == 0 {
+        m /= 10;
+        place *= 10;
+    }
+    place
+}
+
+fn nonzero_digits(n: i64) -> i64 {
+    let mut count: i64 = 0;
+    let mut m = n;
+    while m > 0 {
+        if m % 10 != 0 {
+            count += 1;
+        }
+        m /= 10;
+    }
+    count
+}
+
+fn has_zero_digit(n: i64) -> bool {
+    let mut m = n;
+    while m >= 10 {
+        if m % 10 == 0 {
+            return true;
+        }
+        m /= 10;
+    }
+    false
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n);
+    expect(vec_eq(decimal_representation(n),
+        want), mut checks, mut failures);
+    expect(vec_eq(
+        Solution.decimal_representation(n),
+        want), mut checks, mut failures);
+    expect(vec_eq(
+        decimal_representation_brute(n), want),
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+
+    // P5: the examples.
+    expect(vec_eq(decimal_representation(537),
+        [500, 30, 7]),
+        mut checks, mut failures);
+    expect(vec_eq(decimal_representation(102),
+        [100, 2]), mut checks, mut failures);
+    expect(vec_eq(decimal_representation(6),
+        [6]), mut checks, mut failures);
+
+    // P21: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[i64] = [
+        537, 102, 6, 0, 1, 9, 10, 100, 101,
+        110, 20, 700, 4062, 1002003,
+        123456789, 999999999, 1000000000,
+        100000001, 909090909, 500000000,
+        900000009, 111111111,
+    ];
+    for n in cases.iter() {
+        check_case(*n, mut checks,
+            mut failures);
+    }
+
+    // P22: degenerate and out-of-constraint
+    // inputs, all arms against the oracle:
+    // 0 (the empty sum), every single digit,
+    // every power of ten up to the ceiling,
+    // one below each power of ten, and a
+    // number past the ceiling.
+    check_case(0, mut checks, mut failures);
+    for d in 1..10 {
+        check_case(d, mut checks,
+            mut failures);
+    }
+    let mut place: i64 = 1;
+    for _k in 0..10 {
+        check_case(place, mut checks,
+            mut failures);
+        check_case(place - 1, mut checks,
+            mut failures);
+        place *= 10;
+    }
+    check_case(1000000001, mut checks,
+        mut failures);
+    check_case(9876543210, mut checks,
+        mut failures);
+
+    // P23: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3697;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let n = big_case(mut seed);
+        check_case(n, mut checks,
+            mut failures);
+        big = fold_all(big, oracle(n));
+    }
+    expect(big == 857550841, mut checks,
+        mut failures);
+
+    // The 1000 random cases and the property
+    // battery.
+    let mut seed2 = 3697;
+    let mut oracle_check: i64 = 0;
+    let mut star_check: i64 = 0;
+    let mut single_digit: i64 = 0;
+    let mut nine_digit: i64 = 0;
+    let mut zero_digit: i64 = 0;
+    let mut single_comp: i64 = 0;
+    let mut no_zero: i64 = 0;
+    let mut trailing_zero: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed2);
+        let star = decimal_representation(n);
+        let sol =
+            Solution.decimal_representation(n);
+        let brute =
+            decimal_representation_brute(n);
+        let want = oracle(n);
+        oracle_check = fold_all(oracle_check,
+            want);
+        star_check = fold_all(star_check, star);
+        if n < 10 {
+            single_digit += 1;
+        }
+        if n >= 100000000 {
+            nine_digit += 1;
+        }
+        if has_zero_digit(n) {
+            zero_digit += 1;
+        } else {
+            no_zero += 1;
+        }
+        if star.len() == 1 {
+            single_comp += 1;
+        }
+        if n % 10 == 0 {
+            trailing_zero += 1;
+        }
+
+        // P1-P4: agreement.
+        expect(vec_eq(star, want),
+            mut checks, mut failures);
+        expect(vec_eq(sol, want),
+            mut checks, mut failures);
+        expect(vec_eq(brute, want),
+            mut checks, mut failures);
+        expect(vec_eq(star, sol)
+            and vec_eq(sol, brute),
+            mut checks, mut failures);
+
+        // P6: the components sum to n.
+        expect(sum_of(star) == n,
+            mut checks, mut failures);
+
+        // P7: every component is a base-10
+        // component.
+        let mut all_comp = true;
+        for x in star.iter() {
+            if not is_component(*x) {
+                all_comp = false;
+            }
+        }
+        expect(all_comp, mut checks,
+            mut failures);
+
+        // P8: strictly descending.
+        let mut descending = true;
+        for i in 1..star.len() {
+            if star[i] >= star[i - 1] {
+                descending = false;
+            }
+        }
+        expect(descending, mut checks,
+            mut failures);
+
+        // P9: the count is the number of
+        // non-zero digits -- the fewest
+        // possible, since each non-zero digit
+        // position needs its own component.
+        expect(star.len() == nonzero_digits(n),
+            mut checks, mut failures);
+
+        // P10: each component's digit is n's
+        // digit at that component's place.
+        let mut digits_match = true;
+        for x in star.iter() {
+            let p = place_of(*x);
+            if *x / p != (n / p) % 10 {
+                digits_match = false;
+            }
+        }
+        expect(digits_match, mut checks,
+            mut failures);
+
+        // P11: places are distinct and
+        // descending.
+        let mut places_desc = true;
+        for i in 1..star.len() {
+            if place_of(star[i])
+                    >= place_of(star[i - 1]) {
+                places_desc = false;
+            }
+        }
+        expect(places_desc, mut checks,
+            mut failures);
+
+        // P12: appending a zero digit scales
+        // every component by ten.
+        if n <= 100000000 {
+            let scaled =
+                decimal_representation(n * 10);
+            let mut ok = scaled.len()
+                == star.len();
+            if ok {
+                for i in 0..star.len() {
+                    if scaled[i] != star[i] * 10 {
+                        ok = false;
+                    }
+                }
+            }
+            expect(ok, mut checks,
+                mut failures);
+        }
+
+        // P13: a single component exactly
+        // when n itself is a component.
+        expect((star.len() == 1)
+            == is_component(n),
+            mut checks, mut failures);
+
+        // P14: removing the largest component
+        // leaves the tail as the decomposition
+        // of the remainder.
+        if star.len() >= 1 {
+            let rest =
+                decimal_representation(n - star[0]);
+            let mut ok = rest.len()
+                == star.len() - 1;
+            if ok {
+                for i in 0..rest.len() {
+                    if rest[i] != star[i + 1] {
+                        ok = false;
+                    }
+                }
+            }
+            expect(ok, mut checks,
+                mut failures);
+        }
+
+        // P15: the largest component exceeds
+        // n / 10 and none exceeds n.
+        if star.len() >= 1 {
+            expect(star[0] * 10 > n
+                and star[0] <= n,
+                mut checks, mut failures);
+        }
+
+        // P16: no component is zero and the
+        // smallest is at least 1.
+        if star.len() >= 1 {
+            expect(star[star.len() - 1] >= 1,
+                mut checks, mut failures);
+        }
+
+        // P17: determinism.
+        expect(vec_eq(
+            decimal_representation(n), star),
+            mut checks, mut failures);
+
+        // P18: the generated case is in the
+        // valid domain.
+        expect(n >= 1 and n <= 999999999,
+            mut checks, mut failures);
+
+        // P19: reversing the answer sums the
+        // same and is strictly ascending.
+        let mut ascending = true;
+        for i in 1..star.len() {
+            if star[star.len() - 1 - i]
+                    <= star[star.len() - i] {
+                ascending = false;
+            }
+        }
+        expect(ascending, mut checks,
+            mut failures);
+
+        // P20: digit count bounds the answer
+        // length, with equality exactly when
+        // no digit is zero.
+        let mut digits: i64 = 0;
+        let mut m = n;
+        while m > 0 {
+            digits += 1;
+            m /= 10;
+        }
+        expect(star.len() <= digits
+            and (star.len() == digits)
+                == (not has_zero_digit(n)),
+            mut checks, mut failures);
+    }
+
+    // P24: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(oracle_check == star_check
+        and oracle_check == 258354627,
+        mut checks, mut failures);
+
+    // P25: single-digit, nine-digit,
+    // zero-digit, single-component, no-zero
+    // and trailing-zero inputs all actually
+    // occur among the random cases.
+    expect(single_digit == 125, mut checks,
+        mut failures);
+    expect(nine_digit == 106, mut checks,
+        mut failures);
+    expect(zero_digit == 313, mut checks,
+        mut failures);
+    expect(single_comp == 140, mut checks,
+        mut failures);
+    expect(no_zero == 687, mut checks,
+        mut failures);
+    expect(trailing_zero == 95, mut checks,
+        mut failures);
+
+    println(f"1000 cases: checksum {oracle_check}, {checks} checks over 3 arms: {failures} failures");
+}

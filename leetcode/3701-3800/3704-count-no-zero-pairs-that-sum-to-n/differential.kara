@@ -1,0 +1,480 @@
+// LeetCode #3704: Count No-Zero Pairs That Sum
+// to N -- differential. Copies of the three
+// arms are checked against an independent
+// oracle that shares no mechanism with any arm:
+// it generates every no-zero number a with 1 <=
+// a < n by appending digits 1..9 recursively --
+// no column sums, no carry, no alive flags --
+// and counts those whose complement b = n - a
+// also has no zero digit, tested literally.
+// Cases are the 1000 random harness cases, the
+// 20 big harness cases, the structured harness
+// cases, degenerate and out-of-constraint
+// inputs, an exhaustive sweep of n in 0..150,
+// single-digit and power-of-ten identities, and
+// constraint-scale cases where only the star
+// and Solution arms run: n = 10^15 answering
+// 50891681057058, n = 999999999999999 answering
+// 45237049828496 and n = 123456789012345
+// answering 6447709734840 (the brute arm and
+// the oracle would enumerate about 10^15 values
+// there). No gaps (classification: none); the
+// idiomatic surfaces probed are the ones named
+// in the arm files, plus recursion appending
+// digits and pushing into a mut ref Vec[i64]
+// for the oracle.
+//
+
+fn count_no_zero_pairs(n: i64) -> i64 {
+    if n < 2 {
+        return 0;
+    }
+    let mut digits: Vec[i64] = [];
+    let mut t = n;
+    while t > 0 {
+        digits.push(t % 10);
+        t = t / 10;
+    }
+    // State index carry * 4 + alive_a * 2
+    // + alive_b; both start alive, carry 0.
+    let mut dp: Vec[i64] = Vec.filled(8, 0);
+    dp[3] = 1;
+    for pos in 0..digits.len() {
+        let d = digits[pos];
+        let mut next: Vec[i64] =
+            Vec.filled(8, 0);
+        for carry in 0..2 {
+            for alive_a in 0..2 {
+                for alive_b in 0..2 {
+                    let val = dp[carry * 4
+                        + alive_a * 2 + alive_b];
+                    if val == 0 {
+                        continue;
+                    }
+                    let mut da_lo: i64 = 0;
+                    if alive_a == 1
+                            and pos == 0 {
+                        da_lo = 1;
+                    }
+                    let mut da_hi: i64 = 1;
+                    if alive_a == 1 {
+                        da_hi = 10;
+                    }
+                    for da in da_lo..da_hi {
+                        let mut next_a: i64 = 0;
+                        if da > 0 {
+                            next_a = 1;
+                        }
+                        for carry_out in 0..2 {
+                            let db = d
+                                + 10 * carry_out
+                                - carry - da;
+                            if db < 0 or db > 9 {
+                                continue;
+                            }
+                            if alive_b == 0
+                                    and db != 0 {
+                                continue;
+                            }
+                            if alive_b == 1
+                                    and pos == 0
+                                    and db == 0 {
+                                continue;
+                            }
+                            let mut next_b: i64 = 0;
+                            if db > 0 {
+                                next_b = 1;
+                            }
+                            next[carry_out * 4
+                                + next_a * 2
+                                + next_b] += val;
+                        }
+                    }
+                }
+            }
+        }
+        dp = next;
+    }
+    dp[0] + dp[1] + dp[2] + dp[3]
+}
+
+fn sol_rec(digits: ref Vec[i64],
+        memo: mut ref Vec[i64], pos: i64,
+        carry: i64, alive_a: i64,
+        alive_b: i64) -> i64 {
+    if pos == digits.len() {
+        if carry == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let idx = ((pos * 2 + carry) * 2
+        + alive_a) * 2 + alive_b;
+    if memo[idx] >= 0 {
+        return memo[idx];
+    }
+    let d = digits[pos];
+    let mut da_lo: i64 = 0;
+    if alive_a == 1 and pos == 0 {
+        da_lo = 1;
+    }
+    let mut da_hi: i64 = 1;
+    if alive_a == 1 {
+        da_hi = 10;
+    }
+    let mut total: i64 = 0;
+    for da in da_lo..da_hi {
+        let mut next_a: i64 = 0;
+        if da > 0 {
+            next_a = 1;
+        }
+        for carry_out in 0..2 {
+            let db = d + 10 * carry_out
+                - carry - da;
+            if db < 0 or db > 9 {
+                continue;
+            }
+            if alive_b == 0 and db != 0 {
+                continue;
+            }
+            if alive_b == 1 and pos == 0
+                    and db == 0 {
+                continue;
+            }
+            let mut next_b: i64 = 0;
+            if db > 0 {
+                next_b = 1;
+            }
+            total += sol_rec(digits, mut memo,
+                pos + 1, carry_out, next_a,
+                next_b);
+        }
+    }
+    memo[idx] = total;
+    total
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_no_zero_pairs(n: i64) -> i64 {
+        if n < 2 {
+            return 0;
+        }
+        let mut digits: Vec[i64] = [];
+        let mut t = n;
+        while t > 0 {
+            digits.push(t % 10);
+            t = t / 10;
+        }
+        let mut memo: Vec[i64] = Vec.filled(
+            (digits.len() + 1) * 8, -1);
+        sol_rec(digits, mut memo, 0, 0, 1, 1)
+    }
+}
+
+fn brute_no_zero(x: i64) -> bool {
+    let mut t = x;
+    while t > 0 {
+        if t % 10 == 0 {
+            return false;
+        }
+        t = t / 10;
+    }
+    true
+}
+
+fn count_no_zero_pairs_brute(n: i64) -> i64 {
+    if n < 2 {
+        return 0;
+    }
+    let mut total: i64 = 0;
+    for a in 1..n {
+        if brute_no_zero(a)
+                and brute_no_zero(n - a) {
+            total += 1;
+        }
+    }
+    total
+}
+
+// ---- oracle ------------------------------
+
+fn oracle_no_zero(x: i64) -> bool {
+    let mut t = x;
+    while t > 0 {
+        if t % 10 == 0 {
+            return false;
+        }
+        t = t / 10;
+    }
+    true
+}
+
+fn oracle_gen(cur: i64, n: i64,
+        out: mut ref Vec[i64]) {
+    for d in 1..10 {
+        let next = cur * 10 + d;
+        if next < n {
+            out.push(next);
+            oracle_gen(next, n, mut out);
+        }
+    }
+}
+
+fn oracle(n: i64) -> i64 {
+    if n < 2 {
+        return 0;
+    }
+    let mut cand: Vec[i64] = [];
+    oracle_gen(0, n, mut cand);
+    let mut total: i64 = 0;
+    for i in 0..cand.len() {
+        if oracle_no_zero(n - cand[i]) {
+            total += 1;
+        }
+    }
+    total
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64, checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(n);
+    let star = count_no_zero_pairs(n);
+    let sol = Solution.count_no_zero_pairs(n);
+    let brute = count_no_zero_pairs_brute(n);
+    // P1: star agrees with the oracle.
+    expect(star == want,
+        mut checks, mut failures);
+    // P2: Solution agrees with the oracle.
+    expect(sol == want,
+        mut checks, mut failures);
+    // P3: brute agrees with the oracle.
+    expect(brute == want,
+        mut checks, mut failures);
+    // P4: the arms agree with each other.
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    // P5: the answer is between 0 and n - 1,
+    // and 0 when n < 2.
+    expect(star >= 0
+            and ((n >= 2 and star <= n - 1)
+                or (n < 2 and star == 0)),
+        mut checks, mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P14: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[i64] = [
+        2,
+        3,
+        11,
+        4,
+        5,
+        9,
+        10,
+        19,
+        20,
+        99,
+        100,
+        101,
+        110,
+        111,
+        199,
+        999,
+        1000,
+        1001,
+        12345,
+        99999,
+        100000,
+        111111,
+        1,
+        0,
+        -5,
+    ];
+    for i in 0..cases.len() {
+        let _w = check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P6: the three examples on the star arm.
+    expect(count_no_zero_pairs(2) == 1,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(3) == 2,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(11) == 8,
+        mut checks, mut failures);
+    // P15: degenerate and out-of-constraint
+    // inputs, all arms against the oracle.
+    let degenerate: Vec[i64] = [
+        1, 0, -1, -100,
+    ];
+    for i in 0..degenerate.len() {
+        let _w = check_case(degenerate[i],
+            mut checks, mut failures);
+    }
+    // P7: a single-digit n answers n - 1,
+    // since every a in 1..n - 1 and its
+    // complement are single nonzero digits.
+    for n in 2..10 {
+        expect(count_no_zero_pairs(n) == n - 1,
+            mut checks, mut failures);
+    }
+    // P8: powers of ten, hardcoded.
+    expect(count_no_zero_pairs(10) == 9,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(100) == 90,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(1000) == 738,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(10000) == 5922,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(100000)
+            == 47394,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(1000000)
+            == 379170,
+        mut checks, mut failures);
+    expect(Solution.count_no_zero_pairs(
+            1000000) == 379170,
+        mut checks, mut failures);
+    // P9: exhaustive sweep, all arms against
+    // the oracle.
+    for n in 0..151 {
+        let _w = check_case(n,
+            mut checks, mut failures);
+    }
+    // P16: the 20 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut seed = 3704;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let n = 1 + next_random(mut seed)
+            % 200000;
+        let want = check_case(n,
+            mut checks, mut failures);
+        big = fold(big, want);
+    }
+    expect(big == 263192070,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // per-case properties P10-P13.
+    seed = 3704;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut n2_cases: i64 = 0;
+    let mut n500_cases: i64 = 0;
+    let mut small_cases: i64 = 0;
+    let mut hundred_cases: i64 = 0;
+    let mut even_cases: i64 = 0;
+    for _t in 0..1000 {
+        let n = 2 + next_random(mut seed)
+            % 499;
+        let want = check_case(n,
+            mut checks, mut failures);
+        let star = count_no_zero_pairs(n);
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+        if n == 2 { n2_cases += 1; }
+        if n == 500 { n500_cases += 1; }
+        if n < 10 { small_cases += 1; }
+        if n % 100 == 0 {
+            hundred_cases += 1;
+        }
+        if n % 2 == 0 { even_cases += 1; }
+        // P10: symmetry -- pairs (a, b) and
+        // (b, a) come in twos, except the
+        // fixed pair a = b = n / 2 when it
+        // is itself no-zero, so the answer
+        // minus that fixed point is even.
+        let mut fixed: i64 = 0;
+        if n % 2 == 0
+                and oracle_no_zero(n / 2) {
+            fixed = 1;
+        }
+        expect((star - fixed) % 2 == 0,
+            mut checks, mut failures);
+        // P11: the star arm is deterministic.
+        expect(count_no_zero_pairs(n) == star,
+            mut checks, mut failures);
+        // P12: in the random domain the
+        // answer is always positive.
+        expect(star > 0,
+            mut checks, mut failures);
+        // P13: the generated case is in the
+        // valid domain.
+        expect(n >= 2 and n <= 500,
+            mut checks, mut failures);
+    }
+    // P17: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 484158917,
+        mut checks, mut failures);
+    // P18: n = 2, n = 500, n < 10,
+    // n % 100 == 0 and even inputs all
+    // actually occur among the random
+    // cases, in these counts.
+    expect(n2_cases == 3,
+        mut checks, mut failures);
+    expect(n500_cases == 3,
+        mut checks, mut failures);
+    expect(small_cases == 15,
+        mut checks, mut failures);
+    expect(hundred_cases == 7,
+        mut checks, mut failures);
+    expect(even_cases == 489,
+        mut checks, mut failures);
+    // P19-P22: constraint scale, star and
+    // Solution only.
+    expect(count_no_zero_pairs(
+            1000000000000000)
+            == 50891681057058,
+        mut checks, mut failures);
+    expect(Solution.count_no_zero_pairs(
+            1000000000000000)
+            == 50891681057058,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(
+            999999999999999)
+            == 45237049828496,
+        mut checks, mut failures);
+    expect(Solution.count_no_zero_pairs(
+            999999999999999)
+            == 45237049828496,
+        mut checks, mut failures);
+    expect(count_no_zero_pairs(
+            123456789012345)
+            == 6447709734840,
+        mut checks, mut failures);
+    expect(Solution.count_no_zero_pairs(
+            123456789012345)
+            == 6447709734840,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

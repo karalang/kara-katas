@@ -1,0 +1,251 @@
+// LeetCode #3709: Design Exam Scores Tracker
+// -- the star arm. record(time, score) adds
+// an exam, with record times strictly
+// increasing; total_score(start, end) (the
+// problem's totalScore) returns the sum of
+// scores with start <= time <= end, or 0 if
+// there are none. Constraints: 1 <= time,
+// score <= 10^9, 1 <= start <= end <= latest
+// recorded time, at most 10^5 calls in total,
+// and the first call is record. The answer
+// can reach 10^5 * 10^9 = 10^14, so it is an
+// i64, as the problem's long long says.
+//
+// Strictly increasing record times are the
+// whole gift: the times are already sorted,
+// so no insertion ever disturbs them. The
+// star arm keeps the times beside a prefix
+// array with a leading 0 sentinel, where
+// prefix[k] is the sum of the first k scores.
+// record appends the time and extends the
+// prefix by the new score, O(1) amortised.
+// total_score binary-searches the first index
+// with time >= start and the first index with
+// time > end -- one bound helper, with an
+// upper flag for the strict side -- and the
+// answer is the difference of the two prefix
+// entries, O(log n). The inclusive end is
+// exactly why the right bound is strict:
+// using >= end there would drop an exam taken
+// exactly at end, and using > start on the
+// left would drop one taken exactly at start.
+// Out of constraint the arm still answers: an
+// empty tracker and a range with no exams
+// give 0, a future range gives 0, and
+// start > end gives 0 by an explicit guard
+// (the prefix difference alone could go
+// negative there). Idiomatic probing: a
+// struct with Vec[i64] fields constructed by
+// struct literal (including [0] for the
+// sentinel prefix), an impl block with new(),
+// record(mut ref self, ...) pushing into
+// self fields, total_score(ref self, ...)
+// reading them, a free bound helper taking a
+// ref Vec[i64] and a bool, and shown.join(" ")
+// were all probed with karac check and runs
+// and work as written. No gaps
+// (classification: none).
+//
+
+fn star_bound(times: ref Vec[i64],
+        target: i64, upper: bool) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = times.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if times[mid] < target
+                or (upper
+                    and times[mid] == target) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+struct ExamTracker {
+    times: Vec[i64],
+    prefix: Vec[i64],
+}
+
+impl ExamTracker {
+    fn new() -> ExamTracker {
+        ExamTracker {
+            times: [],
+            prefix: [0],
+        }
+    }
+
+    fn record(mut ref self, time: i64,
+            score: i64) {
+        self.times.push(time);
+        let last = self.prefix[
+            self.prefix.len() - 1];
+        self.prefix.push(last + score);
+    }
+
+    fn total_score(ref self, start: i64,
+            end: i64) -> i64 {
+        if start > end {
+            return 0;
+        }
+        let l = star_bound(self.times,
+            start, false);
+        let r = star_bound(self.times,
+            end, true);
+        self.prefix[r] - self.prefix[l]
+    }
+}
+
+// ---- test harness ------------------------
+// The first tracker is the LeetCode example:
+// record(1, 98), total_score(1, 1) answering
+// 98, record(5, 99), then total_score over
+// [1, 3], [1, 5], [3, 4] and [2, 5] answering
+// 98, 197, 0 and 99. Then an empty tracker
+// answering 0 over [1, 10] (out of constraint:
+// the first call is guaranteed to be record),
+// record(10, 7) and queries [1, 9], [10, 10],
+// [11, 20] and [1, 100] answering 0, 7, 0 and
+// 7; records (2, 10), (4, 20), (9, 30) and
+// (10, 40) with queries [2, 10], [3, 9],
+// [4, 4], [5, 8], [1, 2] and [10, 10]
+// answering 100, 50, 20, 0, 10 and 40, hitting
+// both endpoints, a gap and single points; and
+// records (1, 1000000000) and (1000000000,
+// 1000000000) with queries [1, 1000000000],
+// [2, 999999999], [1000000000, 1000000000] and
+// the out-of-constraint [5, 1] answering
+// 2000000000, 0, 1000000000 and 0. Answers
+// print space-separated on the first line.
+// Then a big case: 20 generated cases from the
+// LCG (seed 3709), each 400 records with gaps
+// of 1..1000 and scores of 1..1000000000,
+// querying a random subrange after every
+// fifth record and finally the full range,
+// the last point and a future range, folding
+// each case's answers and then the 20 case
+// checksums to 84651610. And 1000 random cases
+// from the LCG (seed 3709, fresh), each 40
+// records with gaps of 1..20 and the same
+// score formula, folding to 505842941. Every
+// checksum folds an answer as fold(check,
+// ans), where fold(check, v) = (check * 131 +
+// v) % 1000000007; answers are at most 400 *
+// 1000000000 in the big case, so the fold is
+// exact in i64. A generated score is 1 +
+// (draw % 1000) * 1000000 + draw % 1000000
+// from two draws, in 1..1000000000 even
+// though one draw is at most 32767.
+//
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn run_generated(seed: mut ref i64,
+        records: i64, max_gap: i64) -> i64 {
+    let mut tracker = ExamTracker.new();
+    let mut time: i64 = 0;
+    let mut check: i64 = 0;
+    for i in 0..records {
+        time += 1 + next_random(mut seed)
+            % max_gap;
+        let score = 1
+            + (next_random(mut seed) % 1000)
+                * 1000000
+            + next_random(mut seed)
+                % 1000000;
+        tracker.record(time, score);
+        if i % 5 == 4 or i == records - 1 {
+            let start = 1
+                + next_random(mut seed) % time;
+            let end = start
+                + next_random(mut seed)
+                    % (time - start + 1);
+            check = fold(check,
+                tracker.total_score(start, end));
+        }
+    }
+    check = fold(check,
+        tracker.total_score(1, time));
+    check = fold(check,
+        tracker.total_score(time, time));
+    check = fold(check,
+        tracker.total_score(time + 1,
+            time + 100));
+    check
+}
+
+fn main() {
+    let mut shown: Vec[String] = [];
+    let mut tracker = ExamTracker.new();
+    tracker.record(1, 98);
+    shown.push(
+        f"{tracker.total_score(1, 1)}");
+    tracker.record(5, 99);
+    shown.push(
+        f"{tracker.total_score(1, 3)}");
+    shown.push(
+        f"{tracker.total_score(1, 5)}");
+    shown.push(
+        f"{tracker.total_score(3, 4)}");
+    shown.push(
+        f"{tracker.total_score(2, 5)}");
+    let mut single = ExamTracker.new();
+    shown.push(
+        f"{single.total_score(1, 10)}");
+    single.record(10, 7);
+    shown.push(
+        f"{single.total_score(1, 9)}");
+    shown.push(
+        f"{single.total_score(10, 10)}");
+    shown.push(
+        f"{single.total_score(11, 20)}");
+    shown.push(
+        f"{single.total_score(1, 100)}");
+    let mut gaps = ExamTracker.new();
+    gaps.record(2, 10);
+    gaps.record(4, 20);
+    gaps.record(9, 30);
+    gaps.record(10, 40);
+    shown.push(f"{gaps.total_score(2, 10)}");
+    shown.push(f"{gaps.total_score(3, 9)}");
+    shown.push(f"{gaps.total_score(4, 4)}");
+    shown.push(f"{gaps.total_score(5, 8)}");
+    shown.push(f"{gaps.total_score(1, 2)}");
+    shown.push(f"{gaps.total_score(10, 10)}");
+    let mut large = ExamTracker.new();
+    large.record(1, 1000000000);
+    large.record(1000000000, 1000000000);
+    shown.push(f"{large.total_score(
+        1, 1000000000)}");
+    shown.push(f"{large.total_score(
+        2, 999999999)}");
+    shown.push(f"{large.total_score(
+        1000000000, 1000000000)}");
+    shown.push(f"{large.total_score(5, 1)}");
+    println(shown.join(" "));
+    let mut seed = 3709;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        big = fold(big,
+            run_generated(mut seed, 400, 1000));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3709;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        check = fold(check,
+            run_generated(mut seed, 40, 20));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

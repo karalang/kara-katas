@@ -1,0 +1,245 @@
+// LeetCode #3698: Split Array With Minimum
+// Difference -- the star arm. Given an array
+// nums, split it into exactly two non-empty
+// subarrays, left strictly increasing and
+// right strictly decreasing, and return the
+// minimum possible absolute difference of
+// their sums, or -1 when no valid split
+// exists.
+//
+// The valid splits form a short interval of
+// left lengths. A left side of length len is
+// strictly increasing exactly when len does
+// not pass the first non-rise, so there is a
+// largest feasible left length, left_max,
+// found by walking the rising run from the
+// start; mirrored, a right side starting at
+// index s is strictly decreasing exactly when
+// s is not before the last non-fall, so there
+// is a smallest feasible right start,
+// right_min, found by walking the falling run
+// from the end. A split is valid exactly when
+// its left length lies in [right_min,
+// left_max] (clamped to [1, n - 1] so both
+// sides are non-empty), and that interval
+// holds at most two lengths: lengths len and
+// len + 2 would force nums[len] < nums[len+1]
+// from the longer left side and nums[len] >
+// nums[len+1] from the shorter split's right
+// side. The peak element, when there is one,
+// is simply assigned to one side or the
+// other. Each candidate is priced from the
+// total and a prefix sum as |total - 2*pref|
+// (the right sum is total - pref), so the
+// whole arm is three linear walks and O(1)
+// extra space; the input is not mutated. The
+// answer needs i64: at the constraint ceiling
+// the total reaches 10^10. The empty array
+// and a singleton answer -1, and zero or
+// negative values are answered by the same
+// comparisons and sums. Idiomatic probing:
+// nums.iter().sum(), a slice sum
+// nums[0..lo].iter().sum(), x.abs(),
+// a.min(b) / a.max(b), nums.first() /
+// nums.last(), nums.contains(v),
+// nums.iter().enumerate(), zip with skip(1),
+// take_while().count(), (0..n).position(...),
+// Vec.filled(n, true), v.sort() and
+// nums.windows(2) were all probed with karac
+// check and runs. Three gaps, documented in
+// the README: windows(2) materializes a
+// Vec[Vec[i64]] and needs .into_iter() before
+// .all(...) (error E0236 otherwise); a Range
+// has position but no rposition (E0236), so
+// the falling run is walked with a manual
+// reverse while loop; and iter().scan's
+// closure must return Option[(state, out)],
+// not a plain value (E0200). No other gaps.
+//
+fn split_array(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 2 {
+        return -1;
+    }
+    let mut left_max = 1;
+    while left_max < n
+            and nums[left_max - 1]
+                < nums[left_max] {
+        left_max += 1;
+    }
+    let mut right_min = n - 1;
+    while right_min > 0
+            and nums[right_min - 1]
+                > nums[right_min] {
+        right_min -= 1;
+    }
+    let lo = right_min.max(1);
+    let hi = left_max.min(n - 1);
+    if lo > hi {
+        return -1;
+    }
+    let total = nums.iter().sum();
+    let mut pref = nums[0..lo].iter().sum();
+    let mut best = (total - 2 * pref).abs();
+    for len in lo + 1..=hi {
+        pref += nums[len - 1];
+        best = best.min((total - 2 * pref).abs());
+    }
+    best
+}
+
+// ---- test harness ------------------------
+// The first three cases are the LeetCode
+// examples: [1, 3, 2] answering 2 (both
+// splits are valid, differences 4 and 2);
+// [1, 2, 4, 3] answering 4 (the valid splits
+// leave [1, 2] | [4, 3] and [1, 2, 4] | [3],
+// both difference 4); and [3, 1, 2] answering
+// -1 (no split is increasing on the left and
+// decreasing on the right). Then extras: the
+// empty array and a singleton, outside the
+// constraints but answered -1 anyway; pairs
+// [2, 1], [1, 2] and [2, 2], all valid -- a
+// singleton side is trivially monotone, so
+// even the equal pair splits, answering 1, 1
+// and 0; [1, 1, 1] answering -1 (the equal
+// adjacents fall inside a side either way);
+// strictly decreasing [3, 2, 1] and strictly
+// increasing [1, 2, 3], each with exactly one
+// valid split, answering 0; [1, 4, 6, 3, 1]
+// answering 5; [2, 5, 1, 3] answering -1; the
+// twin peaks [1, 3, 3, 1] answering 0 (the
+// equal peaks straddle the split, so neither
+// side contains them both); [1, 3, 2, 2]
+// answering -1; [2, 2, 1] answering 1 (split
+// after the first 2); [1, 2, 2, 1] answering
+// 0; monotone runs of five answering 5 each;
+// the symmetric mountain [1, 2, 3, 2, 1]
+// answering 3; valleys [10, 1, 2] and
+// [2, 1, 2] answering -1 (the rise at the end
+// poisons every right side and the fall at
+// the start every left side past one);
+// [100000, 1] answering 99999, at the value
+// ceiling; [1, 10000000000, 1] answering
+// 10000000000, past i32, so the answer is
+// i64; and out-of-constraint [0, 0] answering
+// 0, [-5, -1, -3] answering 1 and
+// [4, 4, 4, 4] answering -1; [1, 5, 4, 3, 2]
+// answering 3; [2, 3, 4, 3, 2, 1] answering
+// 3; and [7, 7, 6, 5] answering 11 (split
+// after the first 7). Answers print
+// space-separated on the first line. Then a
+// big case: 200 mountain arrays of length
+// 200, peak in the middle third chosen by the
+// LCG (seed 3698), rising by 3 plus a jitter
+// bit to the peak and falling the same way,
+// so exactly the two splits around the peak
+// are valid. And 1000 random cases from the
+// LCG (seed 3698, fresh): length uniform in
+// 2..12, values uniform in 1..6, so equal
+// adjacents are common -- 831 cases answer
+// -1, 169 are valid (126 with exactly one
+// valid split, 43 with two), 18 answer 0, 87
+// are pairs, 595 contain an equal adjacent
+// pair, 40 are strictly increasing, 58
+// strictly decreasing and 94 have length 12.
+// Every checksum folds each answer with
+// fold(check, ans + 1), where fold(check, v)
+// = (check * 131 + v) % 1000000007; the + 1
+// keeps the folded value non-negative when
+// the answer is -1.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 200;
+    let peak = n / 3
+        + next_random(mut seed) % (n / 3);
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        let jitter = next_random(mut seed) % 2;
+        if i < peak {
+            nums.push((i + 1) * 3 + jitter);
+        } else if i > peak {
+            nums.push((n - i) * 3 + jitter);
+        } else {
+            nums.push(3 * peak.max(n - peak)
+                + 10 + jitter);
+        }
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 2 + next_random(mut seed) % 11;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 6);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 3, 2],
+        [1, 2, 4, 3],
+        [3, 1, 2],
+        [],
+        [5],
+        [2, 1],
+        [1, 2],
+        [2, 2],
+        [1, 1, 1],
+        [3, 2, 1],
+        [1, 2, 3],
+        [1, 4, 6, 3, 1],
+        [2, 5, 1, 3],
+        [1, 3, 3, 1],
+        [1, 3, 2, 2],
+        [2, 2, 1],
+        [1, 2, 2, 1],
+        [5, 4, 3, 2, 1],
+        [1, 2, 3, 4, 5],
+        [1, 2, 3, 2, 1],
+        [10, 1, 2],
+        [2, 1, 2],
+        [100000, 1],
+        [1, 10000000000, 1],
+        [0, 0],
+        [-5, -1, -3],
+        [4, 4, 4, 4],
+        [1, 5, 4, 3, 2],
+        [2, 3, 4, 3, 2, 1],
+        [7, 7, 6, 5],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{split_array(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3698;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let nums = big_case(mut seed);
+        big = fold(big, split_array(nums) + 1);
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3698;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed2);
+        check = fold(check, split_array(nums) + 1);
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

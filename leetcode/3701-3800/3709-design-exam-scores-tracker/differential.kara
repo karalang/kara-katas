@@ -1,0 +1,666 @@
+// LeetCode #3709: Design Exam Scores Tracker
+// -- differential. Copies of the three arms
+// are checked against an independent oracle
+// that shares no mechanism with any arm: it
+// answers by recursive interval pruning over
+// the record index range -- a segment lying
+// wholly before start or wholly after end
+// contributes 0, a single in-range record
+// contributes its score, anything else splits
+// in half -- with no prefix sums, no block
+// aggregates, no binary search and no flat
+// scan. Cases are the structured harness
+// trackers, an exhaustive sweep of every
+// subset of records at times 1..6 (scores the
+// powers of two 1, 2, 4, 8, 16, 32, so each
+// answer names its subset) against every
+// query [start, end] with 0 <= start <= end
+// <= 7, the 20 big harness cases, the 1000
+// random harness cases, and constraint-scale
+// cases where only the star and Solution arms
+// run: 100000 records at times 10000,
+// 20000, ..., 1000000000, each scoring
+// 1000000000, answering 100000000000000 over
+// the full range. No gaps (classification:
+// none); the idiomatic surfaces probed are
+// the ones named in the arm files, plus a
+// Quad struct holding one tracker of each
+// kind and calling methods on its fields, and
+// recursion over ref Vec[i64] fields for the
+// oracle.
+//
+
+fn star_bound(times: ref Vec[i64],
+        target: i64, upper: bool) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = times.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if times[mid] < target
+                or (upper
+                    and times[mid] == target) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+struct ExamTracker {
+    times: Vec[i64],
+    prefix: Vec[i64],
+}
+
+impl ExamTracker {
+    fn new() -> ExamTracker {
+        ExamTracker {
+            times: [],
+            prefix: [0],
+        }
+    }
+
+    fn record(mut ref self, time: i64,
+            score: i64) {
+        self.times.push(time);
+        let last = self.prefix[
+            self.prefix.len() - 1];
+        self.prefix.push(last + score);
+    }
+
+    fn total_score(ref self, start: i64,
+            end: i64) -> i64 {
+        if start > end {
+            return 0;
+        }
+        let l = star_bound(self.times,
+            start, false);
+        let r = star_bound(self.times,
+            end, true);
+        self.prefix[r] - self.prefix[l]
+    }
+}
+
+fn sol_bound(times: ref Vec[i64],
+        target: i64, upper: bool) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = times.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if times[mid] < target
+                or (upper
+                    and times[mid] == target) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+struct ExamTrackerSolution {
+    times: Vec[i64],
+    scores: Vec[i64],
+    blocks: Vec[i64],
+}
+
+impl ExamTrackerSolution {
+    fn new() -> ExamTrackerSolution {
+        ExamTrackerSolution {
+            times: [],
+            scores: [],
+            blocks: [],
+        }
+    }
+
+    fn record(mut ref self, time: i64,
+            score: i64) {
+        let idx = self.times.len();
+        self.times.push(time);
+        self.scores.push(score);
+        if idx % 128 == 0 {
+            self.blocks.push(score);
+        } else {
+            let last = self.blocks.len() - 1;
+            self.blocks[last] += score;
+        }
+    }
+
+    fn total_score(ref self, start: i64,
+            end: i64) -> i64 {
+        if start > end {
+            return 0;
+        }
+        let l = sol_bound(self.times,
+            start, false);
+        let r = sol_bound(self.times,
+            end, true);
+        let mut total: i64 = 0;
+        let mut i = l;
+        while i < r {
+            if i % 128 == 0 and i + 128 <= r {
+                total += self.blocks[i / 128];
+                i += 128;
+            } else {
+                total += self.scores[i];
+                i += 1;
+            }
+        }
+        total
+    }
+}
+
+struct ExamTrackerBrute {
+    times: Vec[i64],
+    scores: Vec[i64],
+}
+
+impl ExamTrackerBrute {
+    fn new() -> ExamTrackerBrute {
+        ExamTrackerBrute {
+            times: [],
+            scores: [],
+        }
+    }
+
+    fn record(mut ref self, time: i64,
+            score: i64) {
+        self.times.push(time);
+        self.scores.push(score);
+    }
+
+    fn total_score(ref self, start: i64,
+            end: i64) -> i64 {
+        let mut total: i64 = 0;
+        for i in 0..self.times.len() {
+            if start <= self.times[i]
+                    and self.times[i] <= end {
+                total += self.scores[i];
+            }
+        }
+        total
+    }
+}
+
+// ---- oracle ------------------------------
+// The oracle answers by recursive interval
+// pruning over the index range: a segment
+// whose last time is before start or whose
+// first time is after end contributes 0, a
+// single in-range record contributes its
+// score, and any other segment splits in
+// half. No prefix sums, no blocks, no binary
+// search and no flat scan.
+
+fn oracle_sum(times: ref Vec[i64],
+        scores: ref Vec[i64], lo: i64,
+        hi: i64, start: i64,
+        end: i64) -> i64 {
+    if lo >= hi {
+        return 0;
+    }
+    if times[hi - 1] < start
+            or times[lo] > end {
+        return 0;
+    }
+    if hi - lo == 1 {
+        return scores[lo];
+    }
+    let mid = (lo + hi) / 2;
+    oracle_sum(times, scores, lo, mid,
+        start, end)
+        + oracle_sum(times, scores, mid, hi,
+            start, end)
+}
+
+struct ExamTrackerOracle {
+    times: Vec[i64],
+    scores: Vec[i64],
+}
+
+impl ExamTrackerOracle {
+    fn new() -> ExamTrackerOracle {
+        ExamTrackerOracle {
+            times: [],
+            scores: [],
+        }
+    }
+
+    fn record(mut ref self, time: i64,
+            score: i64) {
+        self.times.push(time);
+        self.scores.push(score);
+    }
+
+    fn total_score(ref self, start: i64,
+            end: i64) -> i64 {
+        if start > end {
+            return 0;
+        }
+        oracle_sum(self.times, self.scores,
+            0, self.times.len(), start, end)
+    }
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+// One tracker of each kind, fed the same
+// calls, plus the running total of every
+// score recorded so far.
+struct Quad {
+    star: ExamTracker,
+    sol: ExamTrackerSolution,
+    brute: ExamTrackerBrute,
+    oracle: ExamTrackerOracle,
+    total: i64,
+}
+
+impl Quad {
+    fn new() -> Quad {
+        Quad {
+            star: ExamTracker.new(),
+            sol: ExamTrackerSolution.new(),
+            brute: ExamTrackerBrute.new(),
+            oracle: ExamTrackerOracle.new(),
+            total: 0,
+        }
+    }
+
+    fn record(mut ref self, time: i64,
+            score: i64) {
+        self.star.record(time, score);
+        self.sol.record(time, score);
+        self.brute.record(time, score);
+        self.oracle.record(time, score);
+        self.total += score;
+    }
+
+    fn query(ref self, start: i64, end: i64,
+            checks: mut ref i64,
+            failures: mut ref i64) -> i64 {
+        let want = self.oracle.total_score(
+            start, end);
+        let star = self.star.total_score(
+            start, end);
+        let sol = self.sol.total_score(
+            start, end);
+        let brute = self.brute.total_score(
+            start, end);
+        // P1: star agrees with the oracle.
+        expect(star == want,
+            mut checks, mut failures);
+        // P2: Solution agrees with the oracle.
+        expect(sol == want,
+            mut checks, mut failures);
+        // P3: brute agrees with the oracle.
+        expect(brute == want,
+            mut checks, mut failures);
+        // P4: the arms agree with each other.
+        expect(star == sol and sol == brute,
+            mut checks, mut failures);
+        // P5: the answer is between 0 and the
+        // total recorded so far, and 0 when
+        // start > end.
+        expect(want >= 0
+                and want <= self.total
+                and (start <= end
+                    or want == 0),
+            mut checks, mut failures);
+        want
+    }
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the LeetCode example, all arms
+    // against the oracle at each query.
+    let mut quad = Quad.new();
+    quad.record(1, 98);
+    expect(quad.query(1, 1,
+            mut checks, mut failures) == 98,
+        mut checks, mut failures);
+    quad.record(5, 99);
+    expect(quad.query(1, 3,
+            mut checks, mut failures) == 98,
+        mut checks, mut failures);
+    expect(quad.query(1, 5,
+            mut checks, mut failures) == 197,
+        mut checks, mut failures);
+    expect(quad.query(3, 4,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    expect(quad.query(2, 5,
+            mut checks, mut failures) == 99,
+        mut checks, mut failures);
+    // P7: empty tracker, then a single
+    // record, queries before, on, after and
+    // around it.
+    let mut single = Quad.new();
+    expect(single.query(1, 10,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    single.record(10, 7);
+    expect(single.query(1, 9,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    expect(single.query(10, 10,
+            mut checks, mut failures) == 7,
+        mut checks, mut failures);
+    expect(single.query(11, 20,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    expect(single.query(1, 100,
+            mut checks, mut failures) == 7,
+        mut checks, mut failures);
+    // P8: endpoints, a gap and single
+    // points on records (2, 10), (4, 20),
+    // (9, 30), (10, 40).
+    let mut gaps = Quad.new();
+    gaps.record(2, 10);
+    gaps.record(4, 20);
+    gaps.record(9, 30);
+    gaps.record(10, 40);
+    expect(gaps.query(2, 10,
+            mut checks, mut failures) == 100,
+        mut checks, mut failures);
+    expect(gaps.query(3, 9,
+            mut checks, mut failures) == 50,
+        mut checks, mut failures);
+    expect(gaps.query(4, 4,
+            mut checks, mut failures) == 20,
+        mut checks, mut failures);
+    expect(gaps.query(5, 8,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    expect(gaps.query(1, 2,
+            mut checks, mut failures) == 10,
+        mut checks, mut failures);
+    expect(gaps.query(10, 10,
+            mut checks, mut failures) == 40,
+        mut checks, mut failures);
+    // P9: constraint-edge times and scores,
+    // and the out-of-constraint start > end.
+    let mut large = Quad.new();
+    large.record(1, 1000000000);
+    large.record(1000000000, 1000000000);
+    expect(large.query(1, 1000000000,
+            mut checks, mut failures)
+            == 2000000000,
+        mut checks, mut failures);
+    expect(large.query(2, 999999999,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    expect(large.query(1000000000,
+            1000000000,
+            mut checks, mut failures)
+            == 1000000000,
+        mut checks, mut failures);
+    expect(large.query(5, 1,
+            mut checks, mut failures) == 0,
+        mut checks, mut failures);
+    // P10: exhaustive subsets of records at
+    // times 1..6 with power-of-two scores,
+    // every query with 0 <= start <= end
+    // <= 7, all arms against the oracle.
+    for mask in 0..64 {
+        let mut sub = Quad.new();
+        let mut bit: i64 = 1;
+        for i in 0..6 {
+            if (mask / bit) % 2 == 1 {
+                sub.record(i + 1, bit);
+            }
+            bit *= 2;
+        }
+        for start in 0..8 {
+            for end in start..8 {
+                let _w = sub.query(start, end,
+                    mut checks,
+                    mut failures);
+            }
+        }
+    }
+    // P11 and P17 (big half): the 20 big
+    // harness cases, all arms against the
+    // oracle, folding to the harness big
+    // checksum; each case ends with the full
+    // range answering the recorded total, the
+    // last point answering the last score and
+    // a future range answering 0.
+    let mut seed = 3709;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let mut generated = Quad.new();
+        let mut time: i64 = 0;
+        let mut last_score: i64 = 0;
+        let mut case_check: i64 = 0;
+        for i in 0..400 {
+            time += 1
+                + next_random(mut seed) % 1000;
+            last_score = 1
+                + (next_random(mut seed)
+                    % 1000) * 1000000
+                + next_random(mut seed)
+                    % 1000000;
+            generated.record(time, last_score);
+            if i % 5 == 4 or i == 399 {
+                let start = 1
+                    + next_random(mut seed)
+                        % time;
+                let end = start
+                    + next_random(mut seed)
+                        % (time - start + 1);
+                case_check = fold(case_check,
+                    generated.query(start, end,
+                        mut checks,
+                        mut failures));
+            }
+        }
+        let full = generated.query(1, time,
+            mut checks, mut failures);
+        expect(full == generated.total,
+            mut checks, mut failures);
+        case_check = fold(case_check, full);
+        let point = generated.query(time, time,
+            mut checks, mut failures);
+        expect(point == last_score,
+            mut checks, mut failures);
+        case_check = fold(case_check, point);
+        let future = generated.query(time + 1,
+            time + 100, mut checks,
+            mut failures);
+        expect(future == 0,
+            mut checks, mut failures);
+        case_check = fold(case_check, future);
+        big = fold(big, case_check);
+    }
+    expect(big == 84651610,
+        mut checks, mut failures);
+    // The 1000 random harness cases, with
+    // the per-query properties P14-P16 and
+    // the occurrence counts of P13 over the
+    // generated queries (the three closing
+    // queries of each case are P17, not
+    // counted in P13).
+    seed = 3709;
+    let mut random_check: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut start_one_cases: i64 = 0;
+    let mut end_latest_cases: i64 = 0;
+    let mut point_cases: i64 = 0;
+    let mut big_answer_cases: i64 = 0;
+    let mut full_total_cases: i64 = 0;
+    for _t in 0..1000 {
+        let mut generated = Quad.new();
+        let mut time: i64 = 0;
+        let mut last_score: i64 = 0;
+        let mut case_check: i64 = 0;
+        for i in 0..40 {
+            time += 1
+                + next_random(mut seed) % 20;
+            last_score = 1
+                + (next_random(mut seed)
+                    % 1000) * 1000000
+                + next_random(mut seed)
+                    % 1000000;
+            generated.record(time, last_score);
+            if i % 5 == 4 or i == 39 {
+                let start = 1
+                    + next_random(mut seed)
+                        % time;
+                let end = start
+                    + next_random(mut seed)
+                        % (time - start + 1);
+                let ans = generated.query(start, end,
+                    mut checks, mut failures);
+                case_check = fold(case_check,
+                    ans);
+                if ans == 0 {
+                    zero_cases += 1;
+                }
+                if start == 1 {
+                    start_one_cases += 1;
+                }
+                if end == time {
+                    end_latest_cases += 1;
+                }
+                if start == end {
+                    point_cases += 1;
+                }
+                if ans > 2147483647 {
+                    big_answer_cases += 1;
+                }
+                if ans == generated.total {
+                    full_total_cases += 1;
+                }
+                // P14: additivity -- splitting
+                // the range at its midpoint
+                // (the right half is empty
+                // when start == end) sums to
+                // the whole.
+                let mid = (start + end) / 2;
+                expect(generated.star.total_score(
+                        start, mid)
+                        + generated.star.total_score(
+                            mid + 1, end)
+                        == ans,
+                    mut checks, mut failures);
+                // P15: widening either end
+                // never shrinks the answer.
+                expect(generated.star.total_score(
+                        1, end) >= ans
+                        and generated.star
+                            .total_score(start,
+                                time) >= ans,
+                    mut checks, mut failures);
+                // P16: the star arm is
+                // deterministic.
+                expect(generated.star.total_score(
+                        start, end) == ans,
+                    mut checks, mut failures);
+            }
+        }
+        let full = generated.query(1, time,
+            mut checks, mut failures);
+        expect(full == generated.total,
+            mut checks, mut failures);
+        case_check = fold(case_check, full);
+        let point = generated.query(time, time,
+            mut checks, mut failures);
+        expect(point == last_score,
+            mut checks, mut failures);
+        case_check = fold(case_check, point);
+        let future = generated.query(time + 1,
+            time + 100, mut checks,
+            mut failures);
+        expect(future == 0,
+            mut checks, mut failures);
+        case_check = fold(case_check, future);
+        random_check = fold(random_check,
+            case_check);
+    }
+    // P12: the random checksum is the
+    // harness checksum.
+    expect(random_check == 505842941,
+        mut checks, mut failures);
+    // P13: zero answers, start == 1, end at
+    // the latest recorded time, point
+    // queries, answers above 2^31 - 1 and
+    // answers equal to the whole recorded
+    // total all actually occur among the
+    // generated queries, in these counts.
+    expect(zero_cases == 1129,
+        mut checks, mut failures);
+    expect(start_one_cases == 61,
+        mut checks, mut failures);
+    expect(end_latest_cases == 284,
+        mut checks, mut failures);
+    expect(point_cases == 271,
+        mut checks, mut failures);
+    expect(big_answer_cases == 3355,
+        mut checks, mut failures);
+    expect(full_total_cases == 8,
+        mut checks, mut failures);
+    // P18 and P19: constraint scale, star
+    // and Solution only -- 100000 records at
+    // times 10000..1000000000 scoring
+    // 1000000000 each.
+    let mut scale_star = ExamTracker.new();
+    let mut scale_sol =
+        ExamTrackerSolution.new();
+    for i in 0..100000 {
+        scale_star.record((i + 1) * 10000,
+            1000000000);
+        scale_sol.record((i + 1) * 10000,
+            1000000000);
+    }
+    expect(scale_star.total_score(
+            1, 1000000000)
+            == 100000000000000,
+        mut checks, mut failures);
+    expect(scale_sol.total_score(
+            1, 1000000000)
+            == 100000000000000,
+        mut checks, mut failures);
+    expect(scale_star.total_score(
+            1, 500000000)
+            == 50000000000000,
+        mut checks, mut failures);
+    expect(scale_sol.total_score(
+            1, 500000000)
+            == 50000000000000,
+        mut checks, mut failures);
+    expect(scale_star.total_score(
+            1000000000, 1000000000)
+            == 1000000000,
+        mut checks, mut failures);
+    expect(scale_sol.total_score(
+            1000000000, 1000000000)
+            == 1000000000,
+        mut checks, mut failures);
+    expect(scale_star.total_score(1, 9999)
+            == 0,
+        mut checks, mut failures);
+    expect(scale_sol.total_score(1, 9999)
+            == 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum "
+        + f"{random_check}, {checks} checks "
+        + f"over 3 arms: {failures} failures");
+}

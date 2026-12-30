@@ -1,0 +1,237 @@
+// LeetCode #3700: Number of ZigZag Arrays II --
+// the star arm. Given n, l and r, count arrays
+// of length n with values in [l, r], no two
+// adjacent equal and no three consecutive
+// strictly increasing or strictly decreasing,
+// modulo 1000000007. Constraints: 3 <= n <=
+// 10^9, 1 <= l < r <= 75, so m = r - l + 1 <=
+// 75 and only m matters, never l itself.
+//
+// Direction must flip at every step. Let A[y]
+// count valid prefixes ending at offset y
+// (0-based) whose last step went up, and B[y]
+// those whose last step went down. Then A'[y] =
+// sum of B[x] over x < y and B'[y] = sum of
+// A[x] over x > y. Reversing the value range
+// swaps up and down, so B[y] = A[m - 1 - y] at
+// every length, and substituting gives a closed
+// transition on A alone: A'[y] = sum of A[z]
+// over z > m - 1 - y. That is a fixed m by m
+// matrix T with T[y][z] = 1 exactly when y + z
+// > m - 1. At length 2, A[y] = y (any smaller
+// first value); applying T^(n - 2) by binary
+// exponentiation, multiplying the matrix into
+// the vector whenever a bit of the exponent is
+// set, gives A at length n, and the answer is 2
+// * sum(A) because sum(B) = sum(A). Cost O(m^3
+// log n) modular multiplications and O(m^2)
+// space -- at the ceiling about thirty 75 by 75
+// multiplications, independent of n beyond its
+// bit length. Entries stay below the modulus; a
+// product of two is below 1.000000014 * 10^18,
+// so eight accumulate inside i64 before the row
+// is reduced again, keeping the inner loop free
+// of divisions. Out of constraint, n <= 0 or an
+// empty range answers 0, n = 1 answers m, and n
+// = 2 answers m * (m - 1) by the same formulas.
+// Idiomatic probing: Vec.filled(m, 0) rows
+// pushed into a Vec[Vec[i64]], indexed
+// assignment into the nested matrix, bit tests
+// and shifts on the exponent, tuple cases
+// Vec[(i64, i64, i64)] read as c.0 / c.1 / c.2,
+// and shown.join(" ") were all probed with
+// karac check and runs and work as written. No
+// gaps (classification: none).
+//
+
+fn mat_mul(a: ref Vec[Vec[i64]],
+        b: ref Vec[Vec[i64]], m: i64)
+        -> Vec[Vec[i64]] {
+    let mut c: Vec[Vec[i64]] = [];
+    for i in 0..m {
+        let mut row: Vec[i64] =
+            Vec.filled(m, 0);
+        let mut since: i64 = 0;
+        for k in 0..m {
+            let aik = a[i][k];
+            if aik != 0 {
+                for j in 0..m {
+                    row[j] += aik * b[k][j];
+                }
+                since += 1;
+                if since == 8 {
+                    for j in 0..m {
+                        row[j] %= 1000000007;
+                    }
+                    since = 0;
+                }
+            }
+        }
+        for j in 0..m {
+            row[j] %= 1000000007;
+        }
+        c.push(row);
+    }
+    c
+}
+
+fn zigzag_arrays_ii(n: i64, l: i64, r: i64)
+        -> i64 {
+    let m = r - l + 1;
+    if n <= 0 or m <= 0 {
+        return 0;
+    }
+    if n == 1 {
+        return m % 1000000007;
+    }
+    let mut base: Vec[Vec[i64]] = [];
+    for y in 0..m {
+        let mut row: Vec[i64] =
+            Vec.filled(m, 0);
+        for z in 0..m {
+            if y + z > m - 1 {
+                row[z] = 1;
+            }
+        }
+        base.push(row);
+    }
+    let mut vec: Vec[i64] = Vec.filled(m, 0);
+    for y in 0..m {
+        vec[y] = y;
+    }
+    let mut e = n - 2;
+    while e > 0 {
+        if e & 1 == 1 {
+            let mut next: Vec[i64] =
+                Vec.filled(m, 0);
+            for i in 0..m {
+                let mut acc: i64 = 0;
+                for k in 0..m {
+                    acc = (acc
+                        + base[i][k] * vec[k])
+                        % 1000000007;
+                }
+                next[i] = acc;
+            }
+            vec = next;
+        }
+        e = e >> 1;
+        if e > 0 {
+            base = mat_mul(base, base, m);
+        }
+    }
+    let mut total: i64 = 0;
+    for y in 0..m {
+        total = (total + vec[y]) % 1000000007;
+    }
+    (2 * total) % 1000000007
+}
+
+// ---- test harness ------------------------
+// The first two cases are the LeetCode
+// examples: (3, 4, 5) answering 2 and (3, 1, 3)
+// answering 10. Then extras: m = 2 at lengths 3
+// and 4, answering 2 both (the array must
+// alternate); m = 3 at lengths 4 and 5,
+// answering 16 and 26; (6, 1, 4) answering 314;
+// (7, 2, 6) answering 4074, showing only m = r
+// - l + 1 matters; (10, 1, 5) answering 97240;
+// the m = 75 ceiling at lengths 3 and 4,
+// answering 275650 and 12835300; (5, 10, 20)
+// answering 34034; the out-of-constraint
+// lengths 1 and 2 at m = 75, answering 75 and
+// 5550; a singleton range at length 1,
+// answering 1, and at length 3, answering 0; n
+// = 0, an empty range and a negative n,
+// answering 0; (100, 1, 10) answering
+// 725640181; (1000, 1, 2) answering 2; and (50,
+// 3, 12) answering 949492516. Answers print
+// space-separated on the first line. Then a big
+// case: 200 cases from the LCG (seed 3700), n
+// uniform in 30..200, m uniform in 4..11 and l
+// uniform in 1..20, folding to checksum
+// 813911873. And 1000 random cases from the LCG
+// (seed 3700, fresh): n uniform in 1..14, m
+// uniform in 1..9 and l uniform in 1..20 -- 77
+// cases have n = 1, 117 have m = 1, 108 answer
+// 0, 102 have m = 9 and 66 have n = 14 --
+// folding to checksum 649574039. Every checksum
+// folds each answer with fold(check, ans),
+// where fold(check, v) = (check * 131 + v) %
+// 1000000007.
+//
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let n = 30 + next_random(mut seed) % 171;
+    let m = 4 + next_random(mut seed) % 8;
+    let l = 1 + next_random(mut seed) % 20;
+    (n, l, l + m - 1)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let n = 1 + next_random(mut seed) % 14;
+    let m = 1 + next_random(mut seed) % 9;
+    let l = 1 + next_random(mut seed) % 20;
+    (n, l, l + m - 1)
+}
+
+fn main() {
+    let cases: Vec[(i64, i64, i64)] = [
+        (3, 4, 5),
+        (3, 1, 3),
+        (3, 1, 2),
+        (4, 1, 2),
+        (4, 1, 3),
+        (5, 1, 3),
+        (6, 1, 4),
+        (7, 2, 6),
+        (10, 1, 5),
+        (3, 1, 75),
+        (4, 1, 75),
+        (5, 10, 20),
+        (1, 1, 75),
+        (2, 1, 75),
+        (1, 7, 7),
+        (3, 75, 75),
+        (0, 1, 3),
+        (3, 5, 4),
+        (-2, 1, 3),
+        (100, 1, 10),
+        (1000, 1, 2),
+        (50, 3, 12),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let c = cases[i];
+        shown.push(f"{zigzag_arrays_ii(c.0, c.1, c.2)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3700;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let c = big_case(mut seed);
+        big = fold(big, zigzag_arrays_ii(c.0, c.1, c.2));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3700;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let c = random_case(mut seed);
+        check = fold(check,
+            zigzag_arrays_ii(c.0, c.1, c.2));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
