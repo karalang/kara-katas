@@ -1,0 +1,193 @@
+// LeetCode #3675: Minimum Operations to
+// Transform String -- the Solution
+// template's arm, by presence table.
+// Given a string s of lowercase English
+// letters, one operation chooses a
+// character c present in s and replaces
+// every occurrence of c with the next
+// letter, the alphabet being circular
+// so 'z' becomes 'a'; return the
+// minimum number of operations that
+// turns s into all 'a's.
+//
+// Where the star arm takes the maximum
+// distance to 'a' over the letters
+// present, this arm reads the same
+// answer off the other end: the
+// farthest letter is the smallest
+// non-'a' letter present, since
+// distance 26 - i falls as the offset i
+// grows. So one pass marks which of the
+// 26 letters occur in a fixed presence
+// table, and a scan from 'b' upward
+// returns 26 - i for the first marked
+// slot, or 0 when only 'a' (or nothing)
+// is present. The merging that makes
+// one letter's distance suffice is the
+// sweep argument in the star arm:
+// advancing the smallest non-'a' letter
+// repeatedly absorbs every other letter
+// on its way round to 'a'. O(n) time
+// and O(1) space for the 26-slot table.
+// Characters outside a..z, which the
+// constraints exclude, are not marked,
+// so the empty string also answers 0.
+// Idiomatic probing: Vec.filled(26,
+// false) for the table, indexing it by
+// c as i64 - 'a' as i64 after a range
+// check, and returning from inside the
+// 1..26 scan were probed with karac
+// check and runs and work as written.
+// No gaps (classification: none in this
+// arm).
+
+struct Solution {}
+
+impl Solution {
+    fn min_operations(s: ref String)
+            -> i64 {
+        let mut present: Vec[bool] =
+            Vec.filled(26, false);
+        for c in s.chars() {
+            let idx = c as i64 - 'a' as i64;
+            if idx >= 0 and idx < 26 {
+                present[idx] = true;
+            }
+        }
+        for i in 1..26 {
+            if present[i] {
+                return 26 - i;
+            }
+        }
+        0
+    }
+}
+
+// ---- test harness ------------------------
+// The first two cases are the examples
+// in the README: "yz" answering 2 and
+// "a" answering 0. Then extras: the
+// empty string, outside the constraints
+// but answered anyway; four a's; the
+// single letters z, b, c and m, at
+// distances 1, 25, 24 and 14; "zy" and
+// the a-and-z pairs in both orders; the
+// b pairs "ab", "ba", "bz" and "byz",
+// where b's 25 dominates whatever
+// merges into it; "xyz", "cdef" and
+// "mnop", whose smallest letters set
+// the answer; the whole alphabet and
+// its reverse, both containing b;
+// "programming", whose smallest non-a
+// letter is g; "banana" and
+// "mississippi"; "hello"; five z's
+// around a y; and "qwerty", whose e
+// dominates. Answers print on the first
+// line, space-separated: 2 0 0 0 1 25
+// 24 14 2 1 1 25 25 25 25 3 24 14 25
+// 25 20 25 18 22 2 22. Then a big case:
+// 200 strings of length 20 over a..z
+// from the LCG (seed 3675), whose
+// answers run from 18 to 25, 107 of
+// them the maximum 25. And 1000 random
+// cases from the LCG (seed 3675,
+// fresh): length uniform in 1..12,
+// letters uniform in a..z -- 89 cases
+// are singletons, 4 answer 0, 211
+// answer the maximum 25, 229 contain
+// an a, 223 contain a z, and 528
+// contain a duplicate letter. Every
+// checksum folds each answer as
+// check = (check * 131 + ans) %
+// 1000000007.
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn alphabet() -> Vec[char] {
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g',
+        'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u',
+        'v', 'w', 'x', 'y', 'z']
+}
+
+fn big_case(seed: mut ref i64) -> String {
+    let letters = alphabet();
+    let mut cs: Vec[char] = [];
+    for _i in 0..20 {
+        cs.push(letters[
+            next_random(mut seed) % 26]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn random_case(seed: mut ref i64)
+        -> String {
+    let letters = alphabet();
+    let n = 1 + next_random(mut seed) % 12;
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(letters[
+            next_random(mut seed) % 26]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn main() {
+    let cases: Vec[String] = [
+        "yz",
+        "a",
+        "",
+        "aaaa",
+        "z",
+        "b",
+        "c",
+        "m",
+        "zy",
+        "az",
+        "za",
+        "ab",
+        "ba",
+        "bz",
+        "byz",
+        "xyz",
+        "cdef",
+        "mnop",
+        "abcdefghijklmnopqrstuvwxyz",
+        "zyxwvutsrqponmlkjihgfedcba",
+        "programming",
+        "banana",
+        "mississippi",
+        "hello",
+        "zzzyzz",
+        "qwerty",
+    ];
+    let mut shown: Vec[String] = [];
+    for s in cases.iter() {
+        shown.push(f"{Solution.min_operations(s)}");
+    }
+    println(shown.join(" "));
+    let mut seed_big = 3675;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        big = fold(big,
+            Solution.min_operations(
+                big_case(mut seed_big)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3675;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        check = fold(check, Solution.min_operations(s));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,560 @@
+// LeetCode #3676: Count Bowl Subarrays --
+// differential. Copies of the three arms are
+// checked against an independent oracle and a
+// battery of properties. The oracle shares no
+// mechanism with any arm: no decreasing stack
+// as in the star arm, no peak split or running
+// maxima as in the Solution arm, and no interior
+// rescans as in the brute arm. Instead it
+// precomputes a sparse table for range-maximum
+// queries -- row k holds the maximum of every
+// length-2^k window, built from two overlapping
+// halves of the row below -- and then tests
+// every pair of ends (l, r) in O(1), reading
+// the interior maximum from two overlapping
+// table entries. Cases are 1000 random cases
+// from the LCG (seed 3676, the same generation
+// as the harness), the 200 deterministic big
+// cases, the structured harness cases, and
+// degenerate and boundary inputs. The checksum
+// folds each oracle answer as in the harness.
+// Idiomatic probing for the oracle: a
+// Vec[Vec[i64]] of table rows with rows[k - 1]
+// [i].max(rows[k - 1][i + half]) for the build,
+// 1 << k for window lengths, and logs[i / 2] + 1
+// for the floor-log table all checked and ran
+// as written. No gaps (classification: none).
+//
+
+fn bowl_subarrays(nums: ref Vec[i64]) -> i64 {
+    let mut stack: Vec[i64] = [];
+    let mut ans: i64 = 0;
+    for x in nums.iter() {
+        while stack.len() > 0
+                and stack[stack.len() - 1] < *x {
+            stack.pop();
+            if stack.len() > 0 {
+                ans += 1;
+            }
+        }
+        stack.push(*x);
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn bowl_subarrays(nums: ref Vec[i64])
+            -> i64 {
+        if nums.len() < 3 {
+            return 0;
+        }
+        let mut peak: i64 = 0;
+        for i in 1..nums.len() {
+            if nums[i] > nums[peak] {
+                peak = i;
+            }
+        }
+        let mut ans: i64 = 0;
+        let mut high: i64 = 0;
+        for i in 0..peak {
+            if nums[i] < high {
+                ans += 1;
+            }
+            high = high.max(nums[i]);
+        }
+        high = 0;
+        for i in (peak + 1..nums.len()).rev() {
+            if nums[i] < high {
+                ans += 1;
+            }
+            high = high.max(nums[i]);
+        }
+        ans
+    }
+}
+
+fn bowl_subarrays_brute(nums: ref Vec[i64])
+        -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        for r in l + 2..n {
+            let mut inside: i64 = 0;
+            for k in l + 1..r {
+                inside = inside.max(nums[k]);
+            }
+            if nums[l].min(nums[r]) > inside {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n < 3 {
+        return 0;
+    }
+    let mut logs: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 2..=n {
+        logs[i] = logs[i / 2] + 1;
+    }
+    let mut rows: Vec[Vec[i64]] = [];
+    rows.push(nums.clone());
+    for k in 1..=logs[n] {
+        let half = 1 << (k - 1);
+        let mut row: Vec[i64] = [];
+        for i in 0..n - (1 << k) + 1 {
+            row.push(rows[k - 1][i]
+                .max(rows[k - 1][i + half]));
+        }
+        rows.push(row);
+    }
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        for r in l + 2..n {
+            let k = logs[r - l - 1];
+            let inside = rows[k][l + 1]
+                .max(rows[k][r - (1 << k)]);
+            if nums[l].min(nums[r]) > inside {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 3 + t % 10;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * i + 11 * t) % 97);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 3 + next_random(mut seed) % 10;
+    let mut nums: Vec[i64] = [];
+    for v in 1..=n {
+        nums.push(v);
+    }
+    for i in (1..n).rev() {
+        let j = next_random(mut seed)
+            % (i + 1);
+        let tmp = nums[i];
+        nums[i] = nums[j];
+        nums[j] = tmp;
+    }
+    nums
+}
+
+fn reversed_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.reverse();
+    out
+}
+
+fn scaled_case(nums: ref Vec[i64], k: i64,
+        shift: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x * k + shift);
+    }
+    out
+}
+
+fn appended(nums: ref Vec[i64],
+        x: i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(nums: ref Vec[i64],
+        x: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for v in nums.iter() {
+        out.push(*v);
+    }
+    out
+}
+
+fn prefix_case(nums: ref Vec[i64],
+        count: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..count {
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn suffix_case(nums: ref Vec[i64],
+        count: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in nums.len() - count..nums.len() {
+        out.push(nums[i]);
+    }
+    out
+}
+
+// Suffix maxima other than the last element:
+// the left ends that gain a bowl when a new
+// global maximum is appended on the right.
+fn suffix_maxima(nums: ref Vec[i64]) -> i64 {
+    let mut high: i64 = 0;
+    let mut count: i64 = 0;
+    for i in (0..nums.len()).rev() {
+        if nums[i] > high {
+            if i + 1 < nums.len() {
+                count += 1;
+            }
+            high = nums[i];
+        }
+    }
+    count
+}
+
+// Prefix maxima other than the first element:
+// the right ends that gain a bowl when a new
+// global maximum is prepended on the left.
+fn prefix_maxima(nums: ref Vec[i64]) -> i64 {
+    let mut high: i64 = 0;
+    let mut count: i64 = 0;
+    for i in 0..nums.len() {
+        if nums[i] > high {
+            if i > 0 {
+                count += 1;
+            }
+            high = nums[i];
+        }
+    }
+    count
+}
+
+fn left_records(nums: ref Vec[i64]) -> i64 {
+    let mut high: i64 = 0;
+    let mut count: i64 = 0;
+    for x in nums.iter() {
+        if *x > high {
+            count += 1;
+            high = *x;
+        }
+    }
+    count
+}
+
+fn right_records(nums: ref Vec[i64]) -> i64 {
+    left_records(reversed_case(nums))
+}
+
+fn peak_index(nums: ref Vec[i64]) -> i64 {
+    let mut peak: i64 = 0;
+    for i in 1..nums.len() {
+        if nums[i] > nums[peak] {
+            peak = i;
+        }
+    }
+    peak
+}
+
+fn is_monotone(nums: ref Vec[i64]) -> bool {
+    let mut increasing = true;
+    let mut decreasing = true;
+    for i in 1..nums.len() {
+        if nums[i] < nums[i - 1] {
+            increasing = false;
+        }
+        if nums[i] > nums[i - 1] {
+            decreasing = false;
+        }
+    }
+    increasing or decreasing
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 3 or nums.len() > 12 {
+        return false;
+    }
+    for i in 0..nums.len() {
+        if nums[i] < 1
+                or nums[i] > nums.len() {
+            return false;
+        }
+        for j in i + 1..nums.len() {
+            if nums[i] == nums[j] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(bowl_subarrays(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.bowl_subarrays(nums)
+            == want,
+        mut checks, mut failures);
+    expect(bowl_subarrays_brute(nums) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(bowl_subarrays([2, 5, 3, 1, 4]) == 2,
+        mut checks, mut failures);
+    expect(bowl_subarrays([5, 1, 2, 3, 4]) == 3,
+        mut checks, mut failures);
+    expect(bowl_subarrays(
+            [1000000000, 999999999,
+                999999998]) == 0,
+        mut checks, mut failures);
+    // P20: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [2, 5, 3, 1, 4],
+        [5, 1, 2, 3, 4],
+        [1000000000, 999999999, 999999998],
+        [],
+        [7],
+        [7, 1],
+        [3, 1, 2],
+        [1, 3, 2],
+        [2, 3, 1],
+        [1, 2, 3],
+        [3, 2, 1],
+        [9, 2, 5, 1, 7],
+        [4, 1, 3, 2, 5],
+        [5, 4, 3, 2, 1],
+        [1, 2, 3, 4, 5],
+        [3, 1, 4, 2, 5],
+        [10, 1, 9, 2, 8, 3, 7],
+        [1000000000, 1, 999999999],
+    ];
+    for nums in cases.iter() {
+        check_case(nums, mut checks,
+            mut failures);
+    }
+    // P21: degenerate inputs and the value
+    // ceiling, all arms against the oracle.
+    // Lengths below 3 are outside the
+    // constraints; the arms still answer 0.
+    check_case([], mut checks,
+        mut failures);
+    check_case([1], mut checks,
+        mut failures);
+    check_case([2, 1], mut checks,
+        mut failures);
+    check_case([1, 2], mut checks,
+        mut failures);
+    check_case([1000000000, 1, 2],
+        mut checks, mut failures);
+    check_case([2, 1, 1000000000],
+        mut checks, mut failures);
+    // P22: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let nums = big_case(t);
+        check_case(nums, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(nums));
+    }
+    expect(big_check == 173514578,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3676;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut positive_cases: i64 = 0;
+    let mut peak_end_cases: i64 = 0;
+    let mut peak_inside_cases: i64 = 0;
+    let mut triple_cases: i64 = 0;
+    let mut monotone_cases: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        let star = bowl_subarrays(nums);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if star == 0 {
+            zero_cases += 1;
+        } else {
+            positive_cases += 1;
+        }
+        let peak = peak_index(nums);
+        if peak == 0
+                or peak + 1 == nums.len() {
+            peak_end_cases += 1;
+        } else {
+            peak_inside_cases += 1;
+        }
+        if nums.len() == 3 {
+            triple_cases += 1;
+        }
+        if is_monotone(nums) {
+            monotone_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.bowl_subarrays(nums)
+                == want,
+            mut checks, mut failures);
+        expect(bowl_subarrays_brute(nums)
+                == want,
+            mut checks, mut failures);
+        expect(star
+                == Solution.bowl_subarrays(
+                    nums)
+                and star
+                    == bowl_subarrays_brute(
+                        nums),
+            mut checks, mut failures);
+        // P6: at most one bowl per interior
+        // element, so the answer sits between
+        // 0 and n - 2.
+        expect(star >= 0
+                and star <= nums.len() - 2,
+            mut checks, mut failures);
+        // P7: reversing the array mirrors
+        // every bowl.
+        expect(bowl_subarrays(
+                reversed_case(nums)) == star,
+            mut checks, mut failures);
+        // P8: scaling by 3 and shifting by
+        // 100 preserves every comparison.
+        expect(bowl_subarrays(
+                scaled_case(nums, 3, 100))
+                == star,
+            mut checks, mut failures);
+        // P9-P10: a monotone array has no
+        // element with a greater element on
+        // both sides.
+        expect(bowl_subarrays(nums.sorted())
+                == 0,
+            mut checks, mut failures);
+        let mut descending = nums.sorted();
+        descending.reverse();
+        expect(bowl_subarrays(descending)
+                == 0,
+            mut checks, mut failures);
+        // P11-P12: a new global minimum at
+        // either end can be neither a bowl
+        // end nor a tallest interior element.
+        expect(bowl_subarrays(
+                appended(nums, 0)) == star,
+            mut checks, mut failures);
+        expect(bowl_subarrays(
+                prepended(nums, 0)) == star,
+            mut checks, mut failures);
+        // P13: appending a new global maximum
+        // gains one bowl per suffix maximum
+        // other than the last element, which
+        // becomes its left end.
+        expect(bowl_subarrays(
+                appended(nums, 100))
+                == star + suffix_maxima(nums),
+            mut checks, mut failures);
+        // P14: prepending a new global
+        // maximum gains one bowl per prefix
+        // maximum other than the first
+        // element, which becomes its right
+        // end.
+        expect(bowl_subarrays(
+                prepended(nums, 100))
+                == star + prefix_maxima(nums),
+            mut checks, mut failures);
+        // P15-P16: bowls inside a prefix or
+        // a suffix are bowls of the whole.
+        expect(bowl_subarrays(prefix_case(
+                nums, nums.len() / 2))
+                <= star,
+            mut checks, mut failures);
+        expect(bowl_subarrays(suffix_case(
+                nums, nums.len() / 2))
+                <= star,
+            mut checks, mut failures);
+        // P17: the records identity -- every
+        // element but the peak fails to count
+        // on exactly the side where it is a
+        // record, so the answer is n minus
+        // the left records minus the right
+        // records plus 1 for the peak, which
+        // is a record from both sides.
+        expect(star == nums.len()
+                - left_records(nums)
+                - right_records(nums) + 1,
+            mut checks, mut failures);
+        // P18: the star arm is deterministic.
+        expect(bowl_subarrays(nums) == star,
+            mut checks, mut failures);
+        // P19: the generated case is in the
+        // valid domain, a permutation of
+        // 1..n with 3 <= n <= 12.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+    }
+    // P23: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 45933083,
+        mut checks, mut failures);
+    // P24: zero and positive answers, the
+    // peak at an end and inside, triples and
+    // monotone cases all actually occur among
+    // the random cases, in these counts.
+    expect(zero_cases == 120,
+        mut checks, mut failures);
+    expect(positive_cases == 880,
+        mut checks, mut failures);
+    expect(peak_end_cases == 314,
+        mut checks, mut failures);
+    expect(peak_inside_cases == 686,
+        mut checks, mut failures);
+    expect(triple_cases == 99,
+        mut checks, mut failures);
+    expect(monotone_cases == 43,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

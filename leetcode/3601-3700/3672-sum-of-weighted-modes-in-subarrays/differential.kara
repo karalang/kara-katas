@@ -1,0 +1,618 @@
+// LeetCode #3672: Sum of Weighted Modes in
+// Subarrays -- differential. Copies of the
+// three arms are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm: no
+// lazy heap over a count array as in the star
+// arm, no frequency buckets of ordered sets as
+// in the Solution arm, and no fresh Map tally
+// per window as in the brute arm. Instead it
+// sorts a copy of each window and scans the
+// runs of equal values: run lengths are the
+// frequencies, runs arrive in ascending value
+// order, and the best run is replaced only by a
+// strictly longer one, so a tie keeps the
+// smallest value by construction. Cases are
+// 1000 random cases from the LCG (seed 3672,
+// the same generation as the harness), the 200
+// deterministic big cases, the structured
+// harness cases, and degenerate and boundary
+// inputs. The checksum folds each oracle answer
+// as in the harness. Idiomatic probing for the
+// oracle: a window copied with
+// nums[start..start + k].iter().collect() and
+// sorted in place with sort(), and
+// nums.reversed() for the reversal property,
+// both checked and ran as written. Writing
+// nums[start..start + k].sorted() is rejected
+// with error[E0236] "no method 'sorted' on type
+// 'Slice', did you mean 'sort'?" -- a guided
+// rejection, not a gap (classification: none).
+//
+
+fn mode_weight(nums: ref Vec[i64], k: i64)
+        -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let m = nums.iter().max() ?? 0;
+    let mut cnt: Vec[i64] = Vec.filled(m + 1, 0);
+    let mut heap: PriorityQueue[(i64, i64)] =
+        PriorityQueue.new();
+    let mut ans: i64 = 0;
+    for i in 0..nums.len() {
+        let x = nums[i];
+        cnt[x] += 1;
+        heap.push((-cnt[x], x));
+        if i >= k {
+            let y = nums[i - k];
+            cnt[y] -= 1;
+            heap.push((-cnt[y], y));
+        }
+        if i >= k - 1 {
+            while true {
+                let top = heap.peek().unwrap();
+                if -top.0 == cnt[top.1] {
+                    ans += -top.0 * top.1;
+                    break;
+                }
+                heap.pop();
+            }
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn bump(cnt: mut ref Map[i64, i64],
+            buckets: mut ref Vec[SortedSet[i64]],
+            max_freq: mut ref i64,
+            x: i64, delta: i64) {
+        let old = cnt.get(x) ?? 0;
+        let new = old + delta;
+        if old > 0 {
+            buckets[old].remove(x);
+        }
+        if new > 0 {
+            buckets[new].insert(x);
+        }
+        *cnt.entry(x).or_insert(0) = new;
+        if new > *max_freq {
+            *max_freq = new;
+        }
+        while *max_freq > 0
+                and buckets[*max_freq].is_empty() {
+            *max_freq -= 1;
+        }
+    }
+
+    fn mode_weight(nums: ref Vec[i64], k: i64)
+            -> i64 {
+        if k <= 0 or k > nums.len() {
+            return 0;
+        }
+        let mut cnt: Map[i64, i64] = Map.new();
+        let mut buckets: Vec[SortedSet[i64]] =
+            Vec.filled(k + 1, SortedSet.new());
+        let mut max_freq: i64 = 0;
+        let mut ans: i64 = 0;
+        for i in 0..nums.len() {
+            if i >= k {
+                Solution.bump(mut cnt, mut buckets,
+                    mut max_freq, nums[i - k], -1);
+            }
+            Solution.bump(mut cnt, mut buckets,
+                mut max_freq, nums[i], 1);
+            if i >= k - 1 {
+                let mode =
+                    buckets[max_freq].min() ?? 0;
+                ans += mode * max_freq;
+            }
+        }
+        ans
+    }
+}
+
+fn mode_weight_brute(nums: ref Vec[i64],
+        k: i64) -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for window in nums.windows(k) {
+        let mut cnt: Map[i64, i64] = Map.new();
+        for x in window.iter() {
+            *cnt.entry(*x).or_insert(0) += 1;
+        }
+        let mut best_freq: i64 = 0;
+        let mut best_val: i64 = 0;
+        for (v, c) in cnt.iter() {
+            if *c > best_freq
+                    or (*c == best_freq
+                        and *v < best_val) {
+                best_freq = *c;
+                best_val = *v;
+            }
+        }
+        ans += best_val * best_freq;
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64], k: i64) -> i64 {
+    if k <= 0 or k > nums.len() {
+        return 0;
+    }
+    let mut ans: i64 = 0;
+    for start in 0..nums.len() - k + 1 {
+        let mut window: Vec[i64] =
+            nums[start..start + k].iter()
+                .collect();
+        window.sort();
+        let mut best_freq: i64 = 0;
+        let mut best_val: i64 = 0;
+        let mut run: i64 = 1;
+        for i in 1..k {
+            if window[i] == window[i - 1] {
+                run += 1;
+            } else {
+                if run > best_freq {
+                    best_freq = run;
+                    best_val = window[i - 1];
+                }
+                run = 1;
+            }
+        }
+        if run > best_freq {
+            best_freq = run;
+            best_val = window[k - 1];
+        }
+        ans += best_val * best_freq;
+    }
+    ans
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> (Vec[i64], i64) {
+    let n = 1 + t % 40;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i
+            + 17 * t * i) % 9);
+    }
+    (nums, 1 + (7 * t) % n)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let k = 1 + next_random(mut seed) % n;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 6);
+    }
+    (nums, k)
+}
+
+fn sum_of(nums: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for x in nums.iter() {
+        total += *x;
+    }
+    total
+}
+
+fn scaled_case(nums: ref Vec[i64],
+        factor: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x * factor);
+    }
+    out
+}
+
+fn shifted_case(nums: ref Vec[i64],
+        delta: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x + delta);
+    }
+    out
+}
+
+fn appended(nums: ref Vec[i64],
+        x: i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(nums: ref Vec[i64],
+        x: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for v in nums.iter() {
+        out.push(*v);
+    }
+    out
+}
+
+fn prefix_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() - 1 {
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn suffix_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..nums.len() {
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn last_window_plus(nums: ref Vec[i64],
+        k: i64, x: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in nums.len() - k + 1..nums.len() {
+        out.push(nums[i]);
+    }
+    out.push(x);
+    out
+}
+
+fn first_window_plus(nums: ref Vec[i64],
+        k: i64, x: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for i in 0..k - 1 {
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn window_flags(nums: ref Vec[i64], k: i64)
+        -> (bool, bool, bool) {
+    let mut has_tie = false;
+    let mut has_freq_one = false;
+    let mut has_freq_three = false;
+    for start in 0..nums.len() - k + 1 {
+        let mut window: Vec[i64] =
+            nums[start..start + k].iter()
+                .collect();
+        window.sort();
+        let mut best_freq: i64 = 0;
+        let mut best_runs: i64 = 0;
+        let mut run: i64 = 1;
+        for i in 1..k {
+            if window[i] == window[i - 1] {
+                run += 1;
+            } else {
+                if run > best_freq {
+                    best_freq = run;
+                    best_runs = 1;
+                } else if run == best_freq {
+                    best_runs += 1;
+                }
+                run = 1;
+            }
+        }
+        if run > best_freq {
+            best_freq = run;
+            best_runs = 1;
+        } else if run == best_freq {
+            best_runs += 1;
+        }
+        if best_runs > 1 {
+            has_tie = true;
+        }
+        if best_freq == 1 {
+            has_freq_one = true;
+        }
+        if best_freq >= 3 {
+            has_freq_three = true;
+        }
+    }
+    (has_tie, has_freq_one, has_freq_three)
+}
+
+fn valid_case(nums: ref Vec[i64], k: i64)
+        -> bool {
+    if nums.len() < 1 or nums.len() > 12 {
+        return false;
+    }
+    if k < 1 or k > nums.len() {
+        return false;
+    }
+    for x in nums.iter() {
+        if *x < 1 or *x > 6 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64], k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, k);
+    expect(mode_weight(nums, k) == want,
+        mut checks, mut failures);
+    expect(Solution.mode_weight(nums, k)
+        == want, mut checks, mut failures);
+    expect(mode_weight_brute(nums, k) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(mode_weight([1, 2, 2, 3], 3) == 8,
+        mut checks, mut failures);
+    expect(mode_weight([1, 2, 1, 2], 2) == 3,
+        mut checks, mut failures);
+    expect(mode_weight([4, 3, 4, 3], 3) == 14,
+        mut checks, mut failures);
+    // P6: the tie rule and the all-distinct
+    // window, star arm: tied modes answer the
+    // smaller value's weight, and an
+    // all-distinct window answers its minimum.
+    expect(mode_weight([2, 2, 1, 1], 4) == 2,
+        mut checks, mut failures);
+    expect(mode_weight([1, 1, 2, 2], 4) == 2,
+        mut checks, mut failures);
+    expect(mode_weight([6, 5, 4, 3, 2, 1], 3)
+        == 10, mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 2, 3], 3),
+        ([1, 2, 1, 2], 2),
+        ([4, 3, 4, 3], 3),
+        ([], 1),
+        ([5], 1),
+        ([100000], 1),
+        ([1, 2, 3], 1),
+        ([3, 1, 2], 3),
+        ([2, 2, 2], 3),
+        ([2, 2, 2, 2], 2),
+        ([1, 1, 2, 2], 4),
+        ([1, 1, 2, 2], 2),
+        ([5, 5, 1, 1, 5], 3),
+        ([100000, 100000, 1], 2),
+        ([1, 100000, 100000], 2),
+        ([7, 7, 7, 1, 1, 1], 6),
+        ([9, 8, 7, 6, 5], 5),
+        ([3, 3, 2, 2, 1, 1], 4),
+        ([1, 2], 5),
+        ([1, 2, 3], 0),
+        ([4, 4, 4, 3, 3], 5),
+        ([6, 5, 4, 3, 2, 1], 3),
+    ];
+    for case in cases.iter() {
+        check_case(case.0, case.1,
+            mut checks, mut failures);
+    }
+    // P20: degenerate inputs and the value
+    // ceiling, all arms against the oracle.
+    // The empty array and the out-of-range k
+    // values are outside the constraints; the
+    // arms still answer them with 0.
+    check_case([], 1, mut checks,
+        mut failures);
+    check_case([1], 1, mut checks,
+        mut failures);
+    check_case([100000], 1, mut checks,
+        mut failures);
+    check_case([100000, 100000], 2,
+        mut checks, mut failures);
+    check_case([1, 2], 5, mut checks,
+        mut failures);
+    check_case([1, 2, 3], 0, mut checks,
+        mut failures);
+    check_case([2, 2, 1, 1], 4,
+        mut checks, mut failures);
+    check_case([6, 5, 4, 3, 2, 1], 3,
+        mut checks, mut failures);
+    // P21: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let case = big_case(t);
+        check_case(case.0, case.1,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(case.0, case.1));
+    }
+    expect(big_check == 795075338,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3672;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut k_one_cases: i64 = 0;
+    let mut k_full_cases: i64 = 0;
+    let mut tie_cases: i64 = 0;
+    let mut freq_one_cases: i64 = 0;
+    let mut freq_three_cases: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        let nums = case.0;
+        let k = case.1;
+        let want = oracle(nums, k);
+        let star = mode_weight(nums, k);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if k == 1 {
+            k_one_cases += 1;
+        }
+        if k == nums.len() {
+            k_full_cases += 1;
+        }
+        let flags = window_flags(nums, k);
+        if flags.0 {
+            tie_cases += 1;
+        }
+        if flags.1 {
+            freq_one_cases += 1;
+        }
+        if flags.2 {
+            freq_three_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.mode_weight(nums, k)
+            == want, mut checks,
+            mut failures);
+        expect(mode_weight_brute(nums, k)
+            == want, mut checks,
+            mut failures);
+        expect(star
+            == Solution.mode_weight(nums, k)
+            and star
+                == mode_weight_brute(nums, k),
+            mut checks, mut failures);
+        // P7: every window's weight is at
+        // least the global minimum (mode at
+        // least the minimum, frequency at
+        // least 1) and at most k times the
+        // global maximum.
+        let windows = nums.len() - k + 1;
+        let minimum = nums.iter().min() ?? 0;
+        let maximum = nums.iter().max() ?? 0;
+        expect(star >= windows * minimum
+            and star <= windows * k * maximum,
+            mut checks, mut failures);
+        // P8: with k = 1 every element is
+        // its own mode, answering the plain
+        // sum.
+        expect(mode_weight(nums, 1)
+            == sum_of(nums),
+            mut checks, mut failures);
+        // P9: a constant array answers
+        // windows * value * k, the mode
+        // being the value at frequency k in
+        // every window.
+        expect(mode_weight(
+            Vec.filled(nums.len(), nums[0]), k)
+            == windows * nums[0] * k,
+            mut checks, mut failures);
+        // P10: scaling every element by 3
+        // scales every mode by 3 and leaves
+        // frequencies and ties untouched.
+        expect(mode_weight(
+            scaled_case(nums, 3), k)
+            == 3 * star,
+            mut checks, mut failures);
+        // P11: reversing the array reverses
+        // each window, keeping the same
+        // multiset of windows.
+        expect(mode_weight(nums.reversed(), k)
+            == star, mut checks,
+            mut failures);
+        // P12: appending 7 adds exactly the
+        // weight of the one new window, the
+        // last k - 1 elements plus the 7.
+        expect(mode_weight(appended(nums, 7),
+            k) == star + oracle(
+                last_window_plus(nums, k, 7),
+                k),
+            mut checks, mut failures);
+        // P13: prepending 7 adds exactly
+        // the weight of the one new window,
+        // the 7 plus the first k - 1
+        // elements.
+        expect(mode_weight(prepended(nums, 7),
+            k) == star + oracle(
+                first_window_plus(nums, k, 7),
+                k),
+            mut checks, mut failures);
+        // P14: dropping the last element
+        // drops at most the last window, so
+        // the prefix answers no more.
+        expect(mode_weight(prefix_case(nums),
+            k) <= star,
+            mut checks, mut failures);
+        // P15: dropping the first element
+        // drops at most the first window, so
+        // the suffix answers no more.
+        expect(mode_weight(suffix_case(nums),
+            k) <= star,
+            mut checks, mut failures);
+        // P16: shifting every element up by
+        // 10 shifts every mode up by 10, so
+        // each window gains 10 times its
+        // mode frequency, between 10 and
+        // 10 * k per window.
+        let shifted = mode_weight(
+            shifted_case(nums, 10), k);
+        expect(shifted >= star + 10 * windows
+            and shifted
+                <= star + 10 * k * windows,
+            mut checks, mut failures);
+        // P17: the star arm is
+        // deterministic.
+        expect(mode_weight(nums, k) == star,
+            mut checks, mut failures);
+        // P18: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums, k),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 954176333,
+        mut checks, mut failures);
+    // P23: k = 1 cases, k = n cases,
+    // cases with a tied mode, cases with
+    // an all-distinct window, and cases
+    // with a mode frequency of at least 3
+    // all actually occur among the random
+    // cases, in these counts.
+    expect(k_one_cases == 261,
+        mut checks, mut failures);
+    expect(k_full_cases == 286,
+        mut checks, mut failures);
+    expect(tie_cases == 571,
+        mut checks, mut failures);
+    expect(freq_one_cases == 652,
+        mut checks, mut failures);
+    expect(freq_three_cases == 234,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

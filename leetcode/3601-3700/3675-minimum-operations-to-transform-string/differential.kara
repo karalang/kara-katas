@@ -1,0 +1,650 @@
+// LeetCode #3675: Minimum Operations to
+// Transform String -- differential.
+// Copies of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle
+// sorts a copy of the characters and
+// reads the answer off the first letter
+// in b..z in sorted order -- no maximum
+// over distances as in the star arm, no
+// presence table as in the Solution
+// arm, and no rewriting simulation as
+// in the brute arm. Because the oracle
+// and the two fast arms all rest on the
+// smallest-non-'a'-letter reading, a
+// second, literal check validates the
+// modelling itself: an exhaustive sweep
+// of every string over {a, b, y, z} of
+// length 1..4 against a breadth-first
+// search over the set of letters
+// present, where each step chooses a
+// present non-'a' letter and advances
+// every occurrence of it, exactly the
+// operation in the statement. (The
+// search never chooses 'a': the
+// smallest non-'a' letter at offset i
+// needs 26 - i advances of its own
+// group in any sequence, distinct
+// operations, and the sweep that never
+// touches 'a' achieves that bound, so
+// restricting the search loses no
+// optimum.) Cases are 1000 random cases
+// from the LCG (seed 3675, the same
+// generation as the harness), the 200
+// big-case strings, the structured
+// harness cases, degenerate inputs,
+// every single letter, and length-
+// 500000 strings at the constraint
+// ceiling. The checksum folds each
+// oracle answer as in the harness.
+// Probing note: the BFS visited set is
+// a Set[i64] of letter masks with
+// insert/contains, the queue is a
+// Vec[i64] walked by a head index, and
+// 1 << c builds the mask bits; all
+// probed with karac check and runs and
+// work as written (classification:
+// none).
+
+fn min_operations(s: ref String) -> i64 {
+    s.chars()
+        .filter(|c| c >= 'a' and c <= 'z')
+        .map(|c| (26 - (c as i64
+            - 'a' as i64)) % 26)
+        .max() ?? 0
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_operations(s: ref String)
+            -> i64 {
+        let mut present: Vec[bool] =
+            Vec.filled(26, false);
+        for c in s.chars() {
+            let idx = c as i64 - 'a' as i64;
+            if idx >= 0 and idx < 26 {
+                present[idx] = true;
+            }
+        }
+        for i in 1..26 {
+            if present[i] {
+                return 26 - i;
+            }
+        }
+        0
+    }
+}
+
+fn min_operations_brute(s: ref String)
+        -> i64 {
+    let mut cs: Vec[char] =
+        s.chars().collect();
+    let mut ops: i64 = 0;
+    while true {
+        let mut pick: char = 'z';
+        let mut found = false;
+        for c in cs.iter() {
+            if *c > 'a' and *c <= 'z'
+                    and (not found
+                        or *c < pick) {
+                pick = *c;
+                found = true;
+            }
+        }
+        if not found {
+            return ops;
+        }
+        let offset = pick as i64
+            - 'a' as i64;
+        let next: char = (b'a'
+            + ((offset + 1) % 26) as u8)
+            as char;
+        for i in 0..cs.len() {
+            if cs[i] == pick {
+                cs[i] = next;
+            }
+        }
+        ops += 1;
+    }
+    ops
+}
+
+fn oracle(s: ref String) -> i64 {
+    let chars: Vec[char] =
+        s.chars().collect();
+    let sorted = chars.sorted();
+    for c in sorted.iter() {
+        if *c > 'a' and *c <= 'z' {
+            return 26 - (*c as i64
+                - 'a' as i64);
+        }
+    }
+    0
+}
+
+// Breadth-first search over the set of
+// letters present, as a 26-bit mask.
+// Each step chooses a present non-'a'
+// letter and advances it (merging into
+// the next letter if present), which
+// is the statement's operation on the
+// letter set; the first time the mask
+// is exactly {a} the depth is the
+// minimum over all such sequences.
+fn bfs_oracle(s: ref String) -> i64 {
+    let mut start: i64 = 0;
+    for c in s.chars() {
+        let idx = c as i64 - 'a' as i64;
+        if idx >= 0 and idx < 26 {
+            start = start | (1 << idx);
+        }
+    }
+    if start == 0 or start == 1 {
+        return 0;
+    }
+    let mut seen: Set[i64] = Set.new();
+    seen.insert(start);
+    let mut queue: Vec[i64] = [start];
+    let mut dist: Vec[i64] = [0];
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let mask = queue[head];
+        let d = dist[head];
+        head += 1;
+        for c in 1..26 {
+            if mask & (1 << c) != 0 {
+                let cleared = mask - (1 << c);
+                let next = cleared
+                    | (1 << ((c + 1) % 26));
+                if next == 1 {
+                    return d + 1;
+                }
+                if not seen.contains(next) {
+                    seen.insert(next);
+                    queue.push(next);
+                    dist.push(d + 1);
+                }
+            }
+        }
+    }
+    -1
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn alphabet() -> Vec[char] {
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g',
+        'h', 'i', 'j', 'k', 'l', 'm', 'n',
+        'o', 'p', 'q', 'r', 's', 't', 'u',
+        'v', 'w', 'x', 'y', 'z']
+}
+
+fn big_case(seed: mut ref i64) -> String {
+    let letters = alphabet();
+    let mut cs: Vec[char] = [];
+    for _i in 0..20 {
+        cs.push(letters[
+            next_random(mut seed) % 26]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn random_case(seed: mut ref i64)
+        -> String {
+    let letters = alphabet();
+    let n = 1 + next_random(mut seed) % 12;
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(letters[
+            next_random(mut seed) % 26]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn appended(s: ref String, c: char)
+        -> String {
+    let mut out = s.clone();
+    out.push(c);
+    out
+}
+
+fn reversed_str(s: ref String) -> String {
+    s.chars().rev().collect()
+}
+
+fn doubled(s: ref String) -> String {
+    let mut out = s.clone();
+    out.push_str(s);
+    out
+}
+
+fn sorted_str(s: ref String) -> String {
+    let chars: Vec[char] =
+        s.chars().collect();
+    chars.sorted().iter()
+        .map(|c| *c).collect()
+}
+
+// Every letter advanced one step,
+// 'z' wrapping to 'a'.
+fn shifted(s: ref String) -> String {
+    let mut cs: Vec[char] = [];
+    for c in s.chars() {
+        let offset = c as i64
+            - 'a' as i64;
+        cs.push((b'a'
+            + ((offset + 1) % 26) as u8)
+            as char);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn stripped_a(s: ref String) -> String {
+    s.chars().filter(|c| c != 'a')
+        .collect()
+}
+
+fn prefix_half(s: ref String) -> String {
+    let chars: Vec[char] =
+        s.chars().collect();
+    let mut cs: Vec[char] = [];
+    for i in 0..chars.len() / 2 {
+        cs.push(chars[i]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn suffix_half(s: ref String) -> String {
+    let chars: Vec[char] =
+        s.chars().collect();
+    let mut cs: Vec[char] = [];
+    for i in chars.len() / 2..chars.len() {
+        cs.push(chars[i]);
+    }
+    cs.iter().map(|c| *c).collect()
+}
+
+fn has_a(s: ref String) -> bool {
+    for c in s.chars() {
+        if c == 'a' {
+            return true;
+        }
+    }
+    false
+}
+
+fn all_a(s: ref String) -> bool {
+    for c in s.chars() {
+        if c != 'a' {
+            return false;
+        }
+    }
+    true
+}
+
+fn has_duplicate(s: ref String) -> bool {
+    let chars: Vec[char] =
+        s.chars().collect();
+    let sorted = chars.sorted();
+    for i in 1..sorted.len() {
+        if sorted[i] == sorted[i - 1] {
+            return true;
+        }
+    }
+    false
+}
+
+// The largest answer over the
+// one-letter strings of s.
+fn max_singleton(s: ref String) -> i64 {
+    let mut best: i64 = 0;
+    for c in s.chars() {
+        let mut one = String.new();
+        one.push(c);
+        let got = min_operations(one);
+        if got > best {
+            best = got;
+        }
+    }
+    best
+}
+
+fn valid_case(s: ref String) -> bool {
+    let n = s.chars().count();
+    if n < 1 or n > 12 {
+        return false;
+    }
+    for c in s.chars() {
+        if c < 'a' or c > 'z' {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(s);
+    expect(min_operations(s) == want,
+        mut checks, mut failures);
+    expect(Solution.min_operations(s)
+        == want, mut checks, mut failures);
+    expect(min_operations_brute(s)
+        == want, mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(min_operations("yz") == 2,
+        mut checks, mut failures);
+    expect(min_operations("a") == 0,
+        mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[String] = [
+        "yz", "a", "", "aaaa", "z", "b",
+        "c", "m", "zy", "az", "za", "ab",
+        "ba", "bz", "byz", "xyz", "cdef",
+        "mnop",
+        "abcdefghijklmnopqrstuvwxyz",
+        "zyxwvutsrqponmlkjihgfedcba",
+        "programming", "banana",
+        "mississippi", "hello", "zzzyzz",
+        "qwerty",
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i],
+            mut checks, mut failures);
+    }
+    // P20 (degenerate part): the empty
+    // string, all-'a' strings, every
+    // single letter a..z at its exact
+    // distance, and characters outside
+    // a..z -- uppercase, a space and a
+    // digit -- which the arms ignore
+    // even though the constraints
+    // exclude them.
+    check_case("", mut checks,
+        mut failures);
+    check_case("a", mut checks,
+        mut failures);
+    check_case("aaaaaaaaaa", mut checks,
+        mut failures);
+    check_case("AaA", mut checks,
+        mut failures);
+    check_case("a b a", mut checks,
+        mut failures);
+    check_case("z9z", mut checks,
+        mut failures);
+    let letters = alphabet();
+    for i in 0..26 {
+        let mut one = String.new();
+        one.push(letters[i]);
+        expect(min_operations(one)
+            == (26 - i) % 26,
+            mut checks, mut failures);
+    }
+    // P20 (ceiling part): length-500000
+    // strings at the constraint ceiling
+    // -- cycling the alphabet (contains
+    // b, so 25) on the star, Solution
+    // and oracle arms, and all a's (0)
+    // on the star and Solution arms.
+    let mut cs_cycle: Vec[char] = [];
+    for i in 0..500000 {
+        cs_cycle.push(letters[i % 26]);
+    }
+    let s_cycle: String = cs_cycle.iter()
+        .map(|c| *c).collect();
+    expect(min_operations(s_cycle) == 25,
+        mut checks, mut failures);
+    expect(Solution.min_operations(
+        s_cycle) == 25,
+        mut checks, mut failures);
+    expect(oracle(s_cycle) == 25,
+        mut checks, mut failures);
+    let mut cs_a: Vec[char] = [];
+    for _i in 0..500000 {
+        cs_a.push('a');
+    }
+    let s_a: String = cs_a.iter()
+        .map(|c| *c).collect();
+    expect(min_operations(s_a) == 0,
+        mut checks, mut failures);
+    expect(Solution.min_operations(s_a)
+        == 0, mut checks, mut failures);
+    // P24: exhaustive sweep of every
+    // string over {a, b, y, z} of length
+    // 1..4 (340 strings), all arms
+    // against the breadth-first search
+    // over letter sets -- the literal
+    // operation, searched exhaustively.
+    let small: Vec[char] =
+        ['a', 'b', 'y', 'z'];
+    for len in 1..=4 {
+        let mut total: i64 = 1;
+        for _i in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut x = code;
+            let mut cs: Vec[char] = [];
+            for _i in 0..len {
+                cs.push(small[x % 4]);
+                x /= 4;
+            }
+            let s: String = cs.iter()
+                .map(|c| *c).collect();
+            let want = bfs_oracle(s);
+            expect(min_operations(s)
+                == want,
+                mut checks, mut failures);
+            expect(Solution
+                .min_operations(s) == want,
+                mut checks, mut failures);
+            expect(min_operations_brute(s)
+                == want,
+                mut checks, mut failures);
+        }
+    }
+    // P21: the 200 big-case strings, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut seed_big = 3675;
+    let mut big_check: i64 = 0;
+    for _t in 0..200 {
+        let s = big_case(mut seed_big);
+        check_case(s, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(s));
+    }
+    expect(big_check == 488572072,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3675;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut singletons: i64 = 0;
+    let mut zero_answers: i64 = 0;
+    let mut max_answers: i64 = 0;
+    let mut with_a: i64 = 0;
+    let mut with_z: i64 = 0;
+    let mut with_duplicate: i64 = 0;
+    for _case in 0..1000 {
+        let s = random_case(mut seed);
+        let want = oracle(s);
+        let star = min_operations(s);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if s.chars().count() == 1 {
+            singletons += 1;
+        }
+        if want == 0 {
+            zero_answers += 1;
+        }
+        if want == 25 {
+            max_answers += 1;
+        }
+        if has_a(s) {
+            with_a += 1;
+        }
+        let mut seen_z = false;
+        for c in s.chars() {
+            if c == 'z' {
+                seen_z = true;
+            }
+        }
+        if seen_z {
+            with_z += 1;
+        }
+        if has_duplicate(s) {
+            with_duplicate += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm rewrites the string
+        // operation by operation, so its
+        // agreement is the modelling
+        // check.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.min_operations(s)
+            == want,
+            mut checks, mut failures);
+        expect(min_operations_brute(s)
+            == want,
+            mut checks, mut failures);
+        expect(star
+            == Solution.min_operations(s)
+            and star
+                == min_operations_brute(s),
+            mut checks, mut failures);
+        // P6: the answer is a distance in
+        // 0..25, and it is 0 exactly for
+        // the all-'a' strings.
+        expect(star >= 0 and star <= 25
+            and (star == 0) == all_a(s),
+            mut checks, mut failures);
+        // P7: appending an 'a' changes
+        // nothing; a's are never touched.
+        expect(min_operations(
+            appended(s, 'a')) == star,
+            mut checks, mut failures);
+        // P8: reversing s changes nothing;
+        // only the letter set matters.
+        expect(min_operations(
+            reversed_str(s)) == star,
+            mut checks, mut failures);
+        // P9: doubling s changes nothing;
+        // duplicates merge for free.
+        expect(min_operations(doubled(s))
+            == star,
+            mut checks, mut failures);
+        // P10: appending a 'z' raises the
+        // answer to at least 1 and no
+        // further.
+        expect(min_operations(
+            appended(s, 'z'))
+            == (if star > 1 {
+                star
+            } else {
+                1
+            }), mut checks, mut failures);
+        // P11: appending a 'b' forces the
+        // maximum answer 25.
+        expect(min_operations(
+            appended(s, 'b')) == 25,
+            mut checks, mut failures);
+        // P12: sorting the letters changes
+        // nothing.
+        expect(min_operations(
+            sorted_str(s)) == star,
+            mut checks, mut failures);
+        // P13: with no 'a' present,
+        // advancing every letter one step
+        // is exactly the first sweep
+        // operation's effect on the letter
+        // set, so the answer drops by one.
+        expect(has_a(s)
+            or min_operations(shifted(s))
+                == star - 1,
+            mut checks, mut failures);
+        // P14: stripping every 'a' changes
+        // nothing.
+        expect(min_operations(
+            stripped_a(s)) == star,
+            mut checks, mut failures);
+        // P15: neither half needs more
+        // operations than the whole.
+        expect(min_operations(
+                prefix_half(s)) <= star
+            and min_operations(
+                suffix_half(s)) <= star,
+            mut checks, mut failures);
+        // P16: the answer is the largest
+        // one-letter answer over s -- the
+        // farthest letter dominates.
+        expect(max_singleton(s) == star,
+            mut checks, mut failures);
+        // P17: the star arm is
+        // deterministic.
+        expect(min_operations(s) == star,
+            mut checks, mut failures);
+        // P18: the generated case is in
+        // the valid domain.
+        expect(valid_case(s),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 501641235,
+        mut checks, mut failures);
+    // P23: singletons, zero answers,
+    // maximum answers, strings with an
+    // a, strings with a z and strings
+    // with a duplicate all actually
+    // occur among the random cases.
+    expect(singletons == 89,
+        mut checks, mut failures);
+    expect(zero_answers == 4,
+        mut checks, mut failures);
+    expect(max_answers == 211,
+        mut checks, mut failures);
+    expect(with_a == 229,
+        mut checks, mut failures);
+    expect(with_z == 223,
+        mut checks, mut failures);
+    expect(with_duplicate == 528,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
