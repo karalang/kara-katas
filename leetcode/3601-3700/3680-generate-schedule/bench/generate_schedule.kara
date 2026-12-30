@@ -1,0 +1,155 @@
+// Bench for LeetCode #3680: the star arm
+// generating the n = 50 schedule -- the size
+// ceiling, 2450 matches -- 400 times. Each
+// case runs the full star arm, the
+// circle-method rounds with the
+// disjoint-first boundary rule and the home
+// and away legs, then validates the schedule
+// (all ordered pairs once, no team on
+// consecutive days) and checksums it match by
+// match as c = (c * 131 + home * 64 + away) %
+// 1000000007. The sink folds each case's
+// validity * 10000 + length and then its
+// schedule checksum, check = (check * 131 +
+// code) % 1000000007, and prints "400 cases:
+// checksum N". Generation, validation and
+// checksumming are inside the timed region
+// for every implementation, and every mirror
+// replicates the star arm exactly, so the
+// schedule checksum pins the schedule itself,
+// not just its validity.
+//
+fn generate_schedule(n: i64)
+        -> Vec[Vec[i64]] {
+    if n <= 4 {
+        return [];
+    }
+    let mut big_n = n;
+    if n % 2 == 1 {
+        big_n = n + 1;
+    }
+    let mut rounds: Vec[Vec[Vec[i64]]] = [];
+    for r in 0..big_n - 1 {
+        let mut round: Vec[Vec[i64]] = [];
+        if r < n and big_n - 1 < n {
+            round.push([r, big_n - 1]);
+        }
+        for k in 1..big_n / 2 {
+            let a = (r + k) % (big_n - 1);
+            let b = (r - k + big_n - 1)
+                % (big_n - 1);
+            if a < n and b < n {
+                round.push([a, b]);
+            }
+        }
+        rounds.push(round);
+    }
+    let mut schedule: Vec[Vec[i64]] = [];
+    for leg in 0..2 {
+        let mut order: Vec[i64] = [];
+        if n == 5 and leg == 0 {
+            order = [0, 2, 1, 3, 4];
+        } else if n == 5 {
+            order = [1, 0, 3, 2, 4];
+        } else {
+            for r in 0..rounds.len() {
+                order.push(r);
+            }
+        }
+        for ri in order.iter() {
+            let mut matches: Vec[Vec[i64]] = [];
+            for m in rounds[*ri].iter() {
+                if leg == 0 {
+                    matches.push([m[0], m[1]]);
+                } else {
+                    matches.push([m[1], m[0]]);
+                }
+            }
+            let mut start: i64 = 0;
+            if schedule.len() > 0 {
+                let p = schedule[schedule.len()
+                    - 1][0];
+                let q = schedule[schedule.len()
+                    - 1][1];
+                while matches[start][0] == p
+                        or matches[start][0] == q
+                        or matches[start][1] == p
+                        or matches[start][1]
+                            == q {
+                    start += 1;
+                }
+            }
+            for offset in 0..matches.len() {
+                let mut idx = offset;
+                if offset == 0 {
+                    idx = start;
+                } else if offset <= start {
+                    idx = offset - 1;
+                }
+                schedule.push(
+                    matches[idx].clone());
+            }
+        }
+    }
+    schedule
+}
+
+fn valid_schedule(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> i64 {
+    if n <= 4 {
+        if schedule.len() == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if schedule.len() != n * (n - 1) {
+        return 0;
+    }
+    let mut seen: Vec[i64] = Vec.filled(n * n, 0);
+    for i in 0..schedule.len() {
+        if schedule[i].len() != 2 {
+            return 0;
+        }
+        let a = schedule[i][0];
+        let b = schedule[i][1];
+        if a < 0 or a >= n or b < 0 or b >= n
+                or a == b or seen[a * n + b] == 1 {
+            return 0;
+        }
+        seen[a * n + b] = 1;
+        if i > 0 {
+            let p = schedule[i - 1][0];
+            let q = schedule[i - 1][1];
+            if a == p or a == q or b == p
+                    or b == q {
+                return 0;
+            }
+        }
+    }
+    1
+}
+
+fn schedule_checksum(
+        schedule: ref Vec[Vec[i64]]) -> i64 {
+    let mut c: i64 = 0;
+    for m in schedule.iter() {
+        c = (c * 131 + m[0] * 64 + m[1])
+            % 1000000007;
+    }
+    c
+}
+
+fn main() {
+    let mut check: i64 = 0;
+    for _case in 0..400 {
+        let schedule = generate_schedule(50);
+        let code = valid_schedule(50, schedule)
+            * 10000 + schedule.len();
+        check = (check * 131 + code)
+            % 1000000007;
+        check = (check * 131
+            + schedule_checksum(schedule))
+            % 1000000007;
+    }
+    println(f"400 cases: checksum {check}");
+}

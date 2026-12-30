@@ -1,0 +1,148 @@
+// LeetCode #3677: Count Binary Palindromic
+// Numbers -- the Solution template's arm, by
+// enumerating halves length by length. Count
+// the integers k with 0 <= k <= n whose binary
+// representation, without leading zeros, is a
+// palindrome; zero counts.
+//
+// Where the star arm jumps straight to n's own
+// prefix, this arm walks the lengths. Lengths
+// shorter than n's bit length contribute all
+// of their halves, 2^(half - 1) per length,
+// added length by length. At n's own length it
+// enumerates the halves upward from
+// 2^(half - 1), constructing each palindrome
+// by mirroring the half -- reverse_bits,
+// shifted down and masked to the low bits --
+// and counts them until one exceeds n; halves
+// in increasing order mirror to palindromes in
+// increasing order, since the half is the top
+// bits, so the first excess ends the walk.
+// That is O(len) lengths plus one construction
+// per palindrome of n's length not exceeding
+// n: trivial in the harness, and at the
+// ceiling n = 10^15 it constructs 13025107
+// palindromes of length 50, which is exactly
+// the enumeration the star arm's closed form
+// avoids. Idiomatic probing: n.bit_length(),
+// prefix.reverse_bits() with a mask for the
+// mirrored low bits (the shift is guarded,
+// since shifting by 64 traps at length 1), and
+// a while-true walk with break all checked and
+// ran as written. No gaps (classification:
+// none in this arm).
+//
+struct Solution {}
+
+impl Solution {
+    fn count_binary_palindromes(n: i64)
+            -> i64 {
+        if n == 0 {
+            return 1;
+        }
+        let len = n.bit_length();
+        let mut ans: i64 = 1;
+        for l in 1..len {
+            ans += 1 << ((l + 1) / 2 - 1);
+        }
+        let half = (len + 1) / 2;
+        let shift = len - half;
+        let mask = (1 << shift) - 1;
+        let mut prefix = 1 << (half - 1);
+        while true {
+            let x = if len % 2 == 0 {
+                prefix
+            } else {
+                prefix / 2
+            };
+            let rev = if shift == 0 {
+                0
+            } else {
+                (x.reverse_bits()
+                    >> (64 - shift)) & mask
+            };
+            let pal = (prefix << shift) | rev;
+            if pal > n {
+                break;
+            }
+            ans += 1;
+            prefix += 1;
+        }
+        ans
+    }
+}
+
+// ---- test harness ------------------------ The
+// first two cases are the examples in the
+// README: n = 9 answering 6 (0, 1, 3, 5, 7 and
+// 9) and n = 0 answering 1. Then extras: 1
+// through 8, crossing the first palindromes 1,
+// 3, 5 and 7; 10, just past the example; the
+// all-ones 15, 31, 63, 127, 255 and 511, each
+// followed by the next power of two 16, 32, 64,
+// 128, 256 and 512, which adds nothing; 17 and
+// 21 (10001 and 10101), palindromes just above
+// a power of two; 100; and 1000. Answers print
+// on the first line, space-separated: 6 1 2 2 3
+// 3 4 4 5 5 6 7 7 8 9 11 11 15 15 20 23 23 31
+// 31 47 47 62. The harness n stay small because
+// the brute arm runs the same harness literally
+// over 0..n; correctness at the 10^15 ceiling
+// is the differential's job. Then a big case:
+// 200 deterministic cases, case t with n =
+// (37 * t + 11) % 2001, 200 distinct values
+// between 2 and 1972. And 1000 random cases
+// from the LCG (seed 3677), n = next % 5000 --
+// 510 even and 490 odd, 35 of them palindromes
+// themselves, 136 at least 4096 (bit length
+// 13), and 23 below 100. Every checksum folds
+// each answer as check = (check * 131 + ans) %
+// 1000000007.
+//
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> i64 {
+    (37 * t + 11) % 2001
+}
+
+fn random_case(seed: mut ref i64) -> i64 {
+    next_random(mut seed) % 5000
+}
+
+fn main() {
+    let cases: Vec[i64] = [
+        9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 15,
+        16, 17, 21, 31, 32, 63, 64, 100, 127,
+        128, 255, 256, 511, 512, 1000,
+    ];
+    let mut shown: Vec[String] = [];
+    for n in cases.iter() {
+        shown.push(f"{Solution
+            .count_binary_palindromes(*n)}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big, Solution
+            .count_binary_palindromes(
+                big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3677;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = random_case(mut seed);
+        check = fold(check, Solution
+            .count_binary_palindromes(n));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

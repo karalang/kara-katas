@@ -1,0 +1,672 @@
+// LeetCode #3680: Generate Schedule --
+// differential. Copies of the three arms are
+// checked against an independent validator
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm: no
+// circle-method rounds as in the star arm, no
+// difference classes as in the Solution arm,
+// and no backtracking search as in the brute
+// arm. It simply checks the statement -- the
+// schedule is empty exactly when n <= 4, and
+// otherwise it has n * (n - 1) matches, every
+// ordered pair of distinct teams in range
+// occurs exactly once (a seen table), and
+// consecutive matches share no team. The
+// star and Solution arms are validated for
+// every n in 2..50, the brute arm for n in
+// 2..10, plus the structured harness cases,
+// degenerate and boundary inputs, the 200 big
+// cases, and the 1000 random cases (n in
+// 2..10, the harness generation). Checksums
+// fold validity * 10000 + length as in the
+// harness, never schedule identity, since the
+// arms return different valid schedules.
+// Idiomatic probing: schedule.clone() with
+// element assignment schedule[0] = [0, 0] for
+// the corrupted variants, schedule.reverse()
+// on a clone, and Vec[Vec[i64]] equality for
+// the determinism and arms-differ properties
+// all checked and ran as written. No gaps
+// (classification: none).
+//
+
+fn generate_schedule(n: i64)
+        -> Vec[Vec[i64]] {
+    if n <= 4 {
+        return [];
+    }
+    let mut big_n = n;
+    if n % 2 == 1 {
+        big_n = n + 1;
+    }
+    let mut rounds: Vec[Vec[Vec[i64]]] = [];
+    for r in 0..big_n - 1 {
+        let mut round: Vec[Vec[i64]] = [];
+        if r < n and big_n - 1 < n {
+            round.push([r, big_n - 1]);
+        }
+        for k in 1..big_n / 2 {
+            let a = (r + k) % (big_n - 1);
+            let b = (r - k + big_n - 1)
+                % (big_n - 1);
+            if a < n and b < n {
+                round.push([a, b]);
+            }
+        }
+        rounds.push(round);
+    }
+    let mut schedule: Vec[Vec[i64]] = [];
+    for leg in 0..2 {
+        let mut order: Vec[i64] = [];
+        if n == 5 and leg == 0 {
+            order = [0, 2, 1, 3, 4];
+        } else if n == 5 {
+            order = [1, 0, 3, 2, 4];
+        } else {
+            for r in 0..rounds.len() {
+                order.push(r);
+            }
+        }
+        for ri in order.iter() {
+            let mut matches: Vec[Vec[i64]] = [];
+            for m in rounds[*ri].iter() {
+                if leg == 0 {
+                    matches.push([m[0], m[1]]);
+                } else {
+                    matches.push([m[1], m[0]]);
+                }
+            }
+            let mut start: i64 = 0;
+            if schedule.len() > 0 {
+                let p = schedule[schedule.len()
+                    - 1][0];
+                let q = schedule[schedule.len()
+                    - 1][1];
+                while matches[start][0] == p
+                        or matches[start][0] == q
+                        or matches[start][1] == p
+                        or matches[start][1]
+                            == q {
+                    start += 1;
+                }
+            }
+            for offset in 0..matches.len() {
+                let mut idx = offset;
+                if offset == 0 {
+                    idx = start;
+                } else if offset <= start {
+                    idx = offset - 1;
+                }
+                schedule.push(
+                    matches[idx].clone());
+            }
+        }
+    }
+    schedule
+}
+
+struct Solution {}
+
+impl Solution {
+    fn generate_schedule(n: i64)
+            -> Vec[Vec[i64]] {
+        if n <= 4 {
+            return [];
+        }
+        let mut schedule: Vec[Vec[i64]] = [];
+        for d in 1..n {
+            let mut base: Vec[i64] = [];
+            if d == 1 or d == n - 1 {
+                for a in 0..n {
+                    if a % 2 == 0 {
+                        base.push(a);
+                    }
+                }
+                for a in 0..n {
+                    if a % 2 == 1 {
+                        base.push(a);
+                    }
+                }
+            } else {
+                for a in 0..n {
+                    base.push(a);
+                }
+            }
+            let mut offset: i64 = 0;
+            if schedule.len() > 0 {
+                let p = schedule[schedule.len()
+                    - 1][0];
+                let q = schedule[schedule.len()
+                    - 1][1];
+                let mut a = (base[0] + offset) % n;
+                while a == p or a == q
+                        or (a + d) % n == p
+                        or (a + d) % n == q {
+                    offset += 1;
+                    a = (base[0] + offset) % n;
+                }
+            }
+            for x in base.iter() {
+                let a = (*x + offset) % n;
+                schedule.push([a, (a + d) % n]);
+            }
+        }
+        schedule
+    }
+}
+
+fn search(pairs: ref Vec[Vec[i64]],
+        used: mut ref Vec[i64],
+        schedule: mut ref Vec[Vec[i64]]) -> bool {
+    if schedule.len() == pairs.len() {
+        return true;
+    }
+    for i in 0..pairs.len() {
+        if used[i] == 1 {
+            continue;
+        }
+        if schedule.len() > 0 {
+            let p = schedule[schedule.len()
+                - 1][0];
+            let q = schedule[schedule.len()
+                - 1][1];
+            if pairs[i][0] == p or pairs[i][0] == q
+                    or pairs[i][1] == p
+                    or pairs[i][1] == q {
+                continue;
+            }
+        }
+        used[i] = 1;
+        schedule.push(pairs[i].clone());
+        if search(pairs, mut used,
+                mut schedule) {
+            return true;
+        }
+        schedule.pop();
+        used[i] = 0;
+    }
+    false
+}
+
+fn generate_schedule_brute(n: i64)
+        -> Vec[Vec[i64]] {
+    let mut pairs: Vec[Vec[i64]] = [];
+    for d in 1..n {
+        for a in 0..n {
+            pairs.push([a, (a + d) % n]);
+        }
+    }
+    let mut used: Vec[i64] = Vec.filled(
+        pairs.len(), 0);
+    let mut schedule: Vec[Vec[i64]] = [];
+    if search(pairs, mut used, mut schedule) {
+        return schedule;
+    }
+    []
+}
+
+fn oracle_valid(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> i64 {
+    if n <= 4 {
+        if schedule.len() == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if schedule.len() != n * (n - 1) {
+        return 0;
+    }
+    let mut seen: Vec[i64] = Vec.filled(n * n, 0);
+    for i in 0..schedule.len() {
+        if schedule[i].len() != 2 {
+            return 0;
+        }
+        let a = schedule[i][0];
+        let b = schedule[i][1];
+        if a < 0 or a >= n or b < 0 or b >= n
+                or a == b or seen[a * n + b] == 1 {
+            return 0;
+        }
+        seen[a * n + b] = 1;
+        if i > 0 {
+            let p = schedule[i - 1][0];
+            let q = schedule[i - 1][1];
+            if a == p or a == q or b == p
+                    or b == q {
+                return 0;
+            }
+        }
+    }
+    1
+}
+
+// Component check: every ordered pair of
+// distinct teams occurs exactly once (the
+// empty schedule counts only for n <= 4).
+fn pairs_exact(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> bool {
+    if n <= 4 {
+        return schedule.len() == 0;
+    }
+    if schedule.len() != n * (n - 1) {
+        return false;
+    }
+    let mut seen: Vec[i64] = Vec.filled(n * n, 0);
+    for i in 0..schedule.len() {
+        if schedule[i].len() != 2 {
+            return false;
+        }
+        let a = schedule[i][0];
+        let b = schedule[i][1];
+        if a < 0 or a >= n or b < 0 or b >= n
+                or a == b or seen[a * n + b] == 1 {
+            return false;
+        }
+        seen[a * n + b] = 1;
+    }
+    true
+}
+
+// Component check: no team plays on two
+// consecutive days.
+fn no_consecutive(schedule: ref Vec[Vec[i64]])
+        -> bool {
+    for i in 1..schedule.len() {
+        let a = schedule[i][0];
+        let b = schedule[i][1];
+        let p = schedule[i - 1][0];
+        let q = schedule[i - 1][1];
+        if a == p or a == q or b == p or b == q {
+            return false;
+        }
+    }
+    true
+}
+
+// Component check: every team is home
+// exactly n - 1 times and away exactly
+// n - 1 times (zero times for n <= 4).
+fn home_away_counts(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> bool {
+    let mut home: Vec[i64] = Vec.filled(n, 0);
+    let mut away: Vec[i64] = Vec.filled(n, 0);
+    for i in 0..schedule.len() {
+        home[schedule[i][0]] += 1;
+        away[schedule[i][1]] += 1;
+    }
+    let mut want: i64 = 0;
+    if n > 4 {
+        want = n - 1;
+    }
+    for t in 0..n {
+        if home[t] != want or away[t] != want {
+            return false;
+        }
+    }
+    true
+}
+
+// Component check: every unordered pair of
+// teams meets exactly twice (never for
+// n <= 4).
+fn unordered_twice(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> bool {
+    if n <= 4 {
+        return schedule.len() == 0;
+    }
+    let mut count: Vec[i64] = Vec.filled(n * n, 0);
+    for i in 0..schedule.len() {
+        let a = schedule[i][0];
+        let b = schedule[i][1];
+        count[a * n + b] += 1;
+        count[b * n + a] += 1;
+    }
+    for a in 0..n {
+        for b in 0..n {
+            if a != b and count[a * n + b] != 2 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn reversed_schedule(
+        schedule: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out = schedule.clone();
+    out.reverse();
+    out
+}
+
+fn swapped_schedule(schedule: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for m in schedule.iter() {
+        out.push([m[1], m[0]]);
+    }
+    out
+}
+
+fn relabeled_schedule(n: i64,
+        schedule: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for m in schedule.iter() {
+        out.push([n - 1 - m[0], n - 1 - m[1]]);
+    }
+    out
+}
+
+fn encode(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> i64 {
+    oracle_valid(n, schedule) * 10000
+        + schedule.len()
+}
+
+fn fold(check: i64, code: i64) -> i64 {
+    (check * 131 + code) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples -- n = 3 empty and
+    // n = 5 a valid 20-match schedule, all
+    // three arms.
+    expect(generate_schedule(3).len() == 0,
+        mut checks, mut failures);
+    expect(Solution.generate_schedule(3).len()
+            == 0,
+        mut checks, mut failures);
+    expect(generate_schedule_brute(3).len() == 0,
+        mut checks, mut failures);
+    expect(oracle_valid(5, generate_schedule(5))
+            == 1
+            and generate_schedule(5).len() == 20,
+        mut checks, mut failures);
+    expect(oracle_valid(5,
+            Solution.generate_schedule(5)) == 1
+            and Solution.generate_schedule(5)
+                .len() == 20,
+        mut checks, mut failures);
+    expect(oracle_valid(5,
+            generate_schedule_brute(5)) == 1
+            and generate_schedule_brute(5).len()
+                == 20,
+        mut checks, mut failures);
+    // P16: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[i64] = [3, 5, 2, 4, 6, 7, 8,
+        9, 10];
+    for n in cases.iter() {
+        expect(oracle_valid(*n,
+                generate_schedule(*n)) == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(*n,
+                Solution.generate_schedule(*n))
+                == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(*n,
+                generate_schedule_brute(*n)) == 1,
+            mut checks, mut failures);
+    }
+    // P17: degenerate inputs below the
+    // constraints answer empty on every arm,
+    // and the boundary sizes are exact.
+    expect(generate_schedule(0).len() == 0
+            and Solution.generate_schedule(0)
+                .len() == 0
+            and generate_schedule_brute(0).len()
+                == 0,
+        mut checks, mut failures);
+    expect(generate_schedule(1).len() == 0
+            and Solution.generate_schedule(1)
+                .len() == 0
+            and generate_schedule_brute(1).len()
+                == 0,
+        mut checks, mut failures);
+    expect(generate_schedule(4).len() == 0
+            and Solution.generate_schedule(4)
+                .len() == 0
+            and generate_schedule_brute(4).len()
+                == 0,
+        mut checks, mut failures);
+    expect(generate_schedule(49).len() == 2352
+            and Solution.generate_schedule(49)
+                .len() == 2352,
+        mut checks, mut failures);
+    expect(generate_schedule(50).len() == 2450
+            and Solution.generate_schedule(50)
+                .len() == 2450,
+        mut checks, mut failures);
+    // Every n in 2..50 for the constructive
+    // arms, 2..10 for the brute arm.
+    for n in 2..=50 {
+        let star = generate_schedule(n);
+        let sol = Solution.generate_schedule(n);
+        // P1-P2: both arms valid against the
+        // oracle, for every n in range.
+        expect(oracle_valid(n, star) == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(n, sol) == 1,
+            mut checks, mut failures);
+        // P4: the arms agree on length and
+        // emptiness (not on identity).
+        expect(star.len() == sol.len(),
+            mut checks, mut failures);
+        // P6: the length formula.
+        let mut want_len: i64 = 0;
+        if n > 4 {
+            want_len = n * (n - 1);
+        }
+        expect(star.len() == want_len
+                and sol.len() == want_len,
+            mut checks, mut failures);
+        // P7: empty exactly when n <= 4.
+        expect((star.len() == 0) == (n <= 4)
+                and (sol.len() == 0) == (n <= 4),
+            mut checks, mut failures);
+        // P8: every ordered pair exactly once.
+        expect(pairs_exact(n, star)
+                and pairs_exact(n, sol),
+            mut checks, mut failures);
+        // P9: no team on consecutive days.
+        expect(no_consecutive(star)
+                and no_consecutive(sol),
+            mut checks, mut failures);
+        // P10: home and away counts per team.
+        expect(home_away_counts(n, star)
+                and home_away_counts(n, sol),
+            mut checks, mut failures);
+        // P11: every unordered pair twice.
+        expect(unordered_twice(n, star)
+                and unordered_twice(n, sol),
+            mut checks, mut failures);
+        // P12: determinism within each arm.
+        expect(generate_schedule(n) == star
+                and Solution.generate_schedule(n)
+                    == sol,
+            mut checks, mut failures);
+        // P13: reversing the schedule keeps it
+        // valid -- consecutive disjointness is
+        // symmetric.
+        expect(oracle_valid(n,
+                reversed_schedule(star)) == 1
+                and oracle_valid(n,
+                    reversed_schedule(sol)) == 1,
+            mut checks, mut failures);
+        // P14: swapping home and away in every
+        // match keeps it valid.
+        expect(oracle_valid(n,
+                swapped_schedule(star)) == 1
+                and oracle_valid(n,
+                    swapped_schedule(sol)) == 1,
+            mut checks, mut failures);
+        // P15: relabeling team i as n - 1 - i
+        // keeps it valid.
+        expect(oracle_valid(n,
+                relabeled_schedule(n, star)) == 1
+                and oracle_valid(n,
+                    relabeled_schedule(n, sol))
+                    == 1,
+            mut checks, mut failures);
+        // P21: for n >= 5 the two constructive
+        // arms return different schedules with
+        // the same encoding, which is why the
+        // harness folds validity and length.
+        if n >= 5 {
+            expect(star != sol
+                    and encode(n, star)
+                        == encode(n, sol),
+                mut checks, mut failures);
+        }
+        // P22: the oracle agrees with its
+        // components on both arms.
+        expect((oracle_valid(n, star) == 1)
+                == (pairs_exact(n, star)
+                    and no_consecutive(star))
+                and (oracle_valid(n, sol) == 1)
+                    == (pairs_exact(n, sol)
+                        and no_consecutive(sol)),
+            mut checks, mut failures);
+        if n <= 10 {
+            let brute = generate_schedule_brute(n);
+            // P3: the brute arm valid against
+            // the oracle, n in 2..10.
+            expect(oracle_valid(n, brute) == 1,
+                mut checks, mut failures);
+            // P4/P6/P7 for the brute arm: same
+            // length and emptiness as the star.
+            expect(brute.len() == star.len()
+                    and (brute.len() == 0)
+                        == (n <= 4),
+                mut checks, mut failures);
+            // P8/P9 for the brute arm.
+            expect(pairs_exact(n, brute)
+                    and no_consecutive(brute),
+                mut checks, mut failures);
+            // P12 for the brute arm.
+            expect(generate_schedule_brute(n)
+                    == brute,
+                mut checks, mut failures);
+            // P21 for the brute arm: a different
+            // schedule from the star arm.
+            if n >= 5 {
+                expect(brute != star
+                        and encode(n, brute)
+                            == encode(n, star),
+                    mut checks, mut failures);
+            }
+        }
+    }
+    // P18: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let n = 2 + t % 9;
+        expect(oracle_valid(n,
+                generate_schedule(n)) == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(n,
+                Solution.generate_schedule(n))
+                == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(n,
+                generate_schedule_brute(n)) == 1,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            encode(n, generate_schedule(n)));
+    }
+    expect(big_check == 479889098,
+        mut checks, mut failures);
+    // P19: the 1000 random cases, all arms
+    // against the oracle, folding to the
+    // harness random checksum, with empty and
+    // full answers both occurring.
+    let mut seed = 3680;
+    let mut check: i64 = 0;
+    let mut empty_cases: i64 = 0;
+    let mut full_cases: i64 = 0;
+    for _case in 0..1000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let star = generate_schedule(n);
+        expect(oracle_valid(n, star) == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(n,
+                Solution.generate_schedule(n))
+                == 1,
+            mut checks, mut failures);
+        expect(oracle_valid(n,
+                generate_schedule_brute(n)) == 1,
+            mut checks, mut failures);
+        if star.len() == 0 {
+            empty_cases += 1;
+        } else {
+            full_cases += 1;
+        }
+        check = fold(check, encode(n, star));
+    }
+    expect(check == 912114178,
+        mut checks, mut failures);
+    expect(empty_cases == 325,
+        mut checks, mut failures);
+    expect(full_cases == 675,
+        mut checks, mut failures);
+    // P20: the oracle rejects corrupted
+    // schedules -- truncated, duplicated,
+    // self-match, out of range, empty when a
+    // schedule exists, nonempty when none
+    // does, and a consecutive-days clash with
+    // the pair multiset unchanged.
+    let good = generate_schedule(6);
+    let mut truncated = good.clone();
+    truncated.pop();
+    expect(oracle_valid(6, truncated) == 0,
+        mut checks, mut failures);
+    let mut duplicated = good.clone();
+    duplicated[duplicated.len() - 1] = [0, 5];
+    expect(oracle_valid(6, duplicated) == 0,
+        mut checks, mut failures);
+    let mut self_match = good.clone();
+    self_match[0] = [0, 0];
+    expect(oracle_valid(6, self_match) == 0,
+        mut checks, mut failures);
+    let mut out_of_range = good.clone();
+    out_of_range[0] = [0, 6];
+    expect(oracle_valid(6, out_of_range) == 0,
+        mut checks, mut failures);
+    let empty: Vec[Vec[i64]] = [];
+    expect(oracle_valid(6, empty) == 0,
+        mut checks, mut failures);
+    let nonempty: Vec[Vec[i64]] = [[0, 1]];
+    expect(oracle_valid(4, nonempty) == 0,
+        mut checks, mut failures);
+    let mut clash = good.clone();
+    let tmp = clash[1].clone();
+    clash[1] = clash[3].clone();
+    clash[3] = tmp;
+    expect(pairs_exact(6, clash)
+            and not no_consecutive(clash)
+            and oracle_valid(6, clash) == 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

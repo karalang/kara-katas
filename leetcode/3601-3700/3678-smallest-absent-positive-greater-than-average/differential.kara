@@ -1,0 +1,548 @@
+// LeetCode #3678: Smallest Absent Positive
+// Greater Than Average -- differential. Copies
+// of the three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no starting-
+// point machinery with the star or Solution
+// arms and no literal scan with the brute arm:
+// it sorts the values, keeps the unique ones,
+// then walks the candidate upward from 1,
+// testing greater-than-average as a fraction
+// comparison candidate * n > sum (no division,
+// floored or otherwise) and absence by binary
+// search in the sorted unique list. Cases are
+// 1000 random cases from the LCG (seed 3678,
+// the same generation as the harness), the 200
+// deterministic big cases, the structured
+// harness cases, and degenerate and boundary
+// inputs. The checksum folds each oracle answer
+// as in the harness. Idiomatic probing for the
+// oracle: nums.sorted() with a distinct-
+// collecting pass, and a hand-written binary
+// search over the unique list, both checked and
+// ran as written. No gaps (classification:
+// none).
+//
+
+
+fn smallest_absent_positive(nums: ref Vec[i64])
+        -> i64 {
+    let mut seen: Set[i64] = Set.new();
+    let mut sum: i64 = 0;
+    for x in nums.iter() {
+        seen.insert(*x);
+        sum += *x;
+    }
+    let mut candidate = 1.max(
+        sum.div_euclid(nums.len()) + 1);
+    while seen.contains(candidate) {
+        candidate += 1;
+    }
+    candidate
+}
+
+struct Solution {}
+
+impl Solution {
+    fn smallest_absent_positive(
+            nums: ref Vec[i64]) -> i64 {
+        let sorted = nums.sorted();
+        let mut distinct: Vec[i64] = [];
+        let mut sum: i64 = 0;
+        for x in sorted.iter() {
+            sum += *x;
+            if distinct.len() == 0
+                    or distinct[
+                        distinct.len() - 1] != *x {
+                distinct.push(*x);
+            }
+        }
+        let mut candidate = 1.max(
+            sum.div_euclid(nums.len()) + 1);
+        let mut lo: i64 = 0;
+        let mut hi = distinct.len();
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if distinct[mid] < candidate {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let mut idx = lo;
+        while idx < distinct.len()
+                and distinct[idx] == candidate {
+            candidate += 1;
+            idx += 1;
+        }
+        candidate
+    }
+}
+
+fn smallest_absent_positive_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let mut sum: i64 = 0;
+    for x in nums.iter() {
+        sum += *x;
+    }
+    let mut candidate: i64 = 1;
+    let mut found = false;
+    while not found {
+        if candidate * nums.len() > sum {
+            let mut present = false;
+            for x in nums.iter() {
+                if *x == candidate {
+                    present = true;
+                }
+            }
+            if not present {
+                found = true;
+            } else {
+                candidate += 1;
+            }
+        } else {
+            candidate += 1;
+        }
+    }
+    candidate
+}
+
+fn contains_unique(unique: ref Vec[i64],
+        candidate: i64) -> bool {
+    let mut lo: i64 = 0;
+    let mut hi = unique.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if unique[mid] < candidate {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo < unique.len() and unique[lo] == candidate
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let sorted = nums.sorted();
+    let mut unique: Vec[i64] = [];
+    let mut sum: i64 = 0;
+    for x in sorted.iter() {
+        sum += *x;
+        if unique.len() == 0
+                or unique[unique.len() - 1] != *x {
+            unique.push(*x);
+        }
+    }
+    let mut candidate: i64 = 1;
+    let mut found = false;
+    while not found {
+        if candidate * nums.len() > sum
+                and not contains_unique(
+                    unique, candidate) {
+            found = true;
+        } else {
+            candidate += 1;
+        }
+    }
+    candidate
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 1 + t % 100;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(-50 + (37 * i + 11 * t) % 151);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(-5 + next_random(mut seed) % 18);
+    }
+    nums
+}
+
+fn sum_of(nums: ref Vec[i64]) -> i64 {
+    let mut sum: i64 = 0;
+    for x in nums.iter() {
+        sum += *x;
+    }
+    sum
+}
+
+fn start_of(nums: ref Vec[i64]) -> i64 {
+    1.max(sum_of(nums).div_euclid(nums.len()) + 1)
+}
+
+fn contains_value(nums: ref Vec[i64],
+        candidate: i64) -> bool {
+    for x in nums.iter() {
+        if *x == candidate {
+            return true;
+        }
+    }
+    false
+}
+
+// Every smaller positive candidate either
+// occurs in nums or fails to beat the
+// average, by the fraction comparison.
+fn is_minimal(nums: ref Vec[i64],
+        ans: i64) -> bool {
+    let sum = sum_of(nums);
+    for candidate in 1..ans {
+        if candidate * nums.len() > sum
+                and not contains_value(
+                    nums, candidate) {
+            return false;
+        }
+    }
+    true
+}
+
+fn all_nonpositive(nums: ref Vec[i64]) -> bool {
+    for x in nums.iter() {
+        if *x > 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn reversed_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    out.reverse();
+    out
+}
+
+fn rotated_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..nums.len() {
+        out.push(nums[i]);
+    }
+    out.push(nums[0]);
+    out
+}
+
+fn duplicated_each(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x);
+        out.push(*x);
+    }
+    out
+}
+
+fn concatenated_self(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out = nums.clone();
+    for x in nums.iter() {
+        out.push(*x);
+    }
+    out
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 1 or nums.len() > 12 {
+        return false;
+    }
+    for x in nums.iter() {
+        if *x < -5 or *x > 12 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(smallest_absent_positive(nums) == want,
+        mut checks, mut failures);
+    expect(Solution.smallest_absent_positive(nums)
+            == want,
+        mut checks, mut failures);
+    expect(smallest_absent_positive_brute(nums)
+            == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, star arm.
+    expect(smallest_absent_positive([3, 5]) == 6,
+        mut checks, mut failures);
+    expect(smallest_absent_positive(
+            [-1, 1, 2]) == 3,
+        mut checks, mut failures);
+    expect(smallest_absent_positive([4, -1]) == 2,
+        mut checks, mut failures);
+    // P20: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [3, 5],
+        [-1, 1, 2],
+        [4, -1],
+        [1],
+        [2],
+        [0],
+        [-100],
+        [100],
+        [1, 2],
+        [1, 2, 3],
+        [2, 3],
+        [5, 5, 5],
+        [1, 1, 1],
+        [10, -10],
+        [6, 1, 2, 3, 4, 5],
+        [100, 100],
+        [-100, 100],
+        [1, 3],
+        [1, 2, 4],
+        [-3, 0],
+    ];
+    for nums in cases.iter() {
+        check_case(nums, mut checks,
+            mut failures);
+    }
+    // P21: degenerate and boundary inputs,
+    // all arms against the oracle: the value
+    // bounds alone and repeated, a zero
+    // average at the bounds, and the strict
+    // equality trap [1, 3] beside [2, 2].
+    check_case([-100], mut checks,
+        mut failures);
+    check_case([100], mut checks,
+        mut failures);
+    check_case([-100, -100], mut checks,
+        mut failures);
+    check_case([100, 100], mut checks,
+        mut failures);
+    check_case([-100, 100], mut checks,
+        mut failures);
+    check_case([0], mut checks,
+        mut failures);
+    check_case([1], mut checks,
+        mut failures);
+    check_case([-1], mut checks,
+        mut failures);
+    check_case([1, 3], mut checks,
+        mut failures);
+    check_case([2, 2], mut checks,
+        mut failures);
+    // P22: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let nums = big_case(t);
+        check_case(nums, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(nums));
+    }
+    expect(big_check == 318957440,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3678;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut one_cases: i64 = 0;
+    let mut greater_cases: i64 = 0;
+    let mut negative_average_cases: i64 = 0;
+    let mut nonnegative_average_cases: i64 = 0;
+    let mut singleton_cases: i64 = 0;
+    let mut has_negative_cases: i64 = 0;
+    let mut all_nonpositive_cases: i64 = 0;
+    let mut blocked_start_cases: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        let star = smallest_absent_positive(nums);
+        let sum = sum_of(nums);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if star == 1 {
+            one_cases += 1;
+        } else {
+            greater_cases += 1;
+        }
+        if sum < 0 {
+            negative_average_cases += 1;
+        } else {
+            nonnegative_average_cases += 1;
+        }
+        if nums.len() == 1 {
+            singleton_cases += 1;
+        }
+        if contains_value(nums, -1)
+                or contains_value(nums, -2)
+                or contains_value(nums, -3)
+                or contains_value(nums, -4)
+                or contains_value(nums, -5) {
+            has_negative_cases += 1;
+        }
+        if all_nonpositive(nums) {
+            all_nonpositive_cases += 1;
+        }
+        if star > start_of(nums) {
+            blocked_start_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution
+                .smallest_absent_positive(nums)
+                == want,
+            mut checks, mut failures);
+        expect(smallest_absent_positive_brute(
+                nums) == want,
+            mut checks, mut failures);
+        expect(star
+                == Solution
+                    .smallest_absent_positive(
+                        nums)
+                and star
+                    == smallest_absent_positive_brute(
+                        nums),
+            mut checks, mut failures);
+        // P6: the answer is positive and
+        // strictly greater than the average,
+        // by the fraction comparison.
+        expect(star >= 1
+                and star * nums.len() > sum,
+            mut checks, mut failures);
+        // P7: the answer is absent.
+        expect(not contains_value(nums, star),
+            mut checks, mut failures);
+        // P8: minimality -- every smaller
+        // positive candidate is present or
+        // does not beat the average.
+        expect(is_minimal(nums, star),
+            mut checks, mut failures);
+        // P9: the answer sits at or above
+        // the floored starting candidate,
+        // and at most n steps above it,
+        // one per distinct present value.
+        expect(star >= start_of(nums)
+                and star <= start_of(nums)
+                    + nums.len(),
+            mut checks, mut failures);
+        // P10-P12: the answer depends only
+        // on the multiset, so reversing,
+        // sorting and rotating all leave
+        // it unchanged.
+        expect(smallest_absent_positive(
+                reversed_case(nums)) == star,
+            mut checks, mut failures);
+        expect(smallest_absent_positive(
+                nums.sorted()) == star,
+            mut checks, mut failures);
+        expect(smallest_absent_positive(
+                rotated_case(nums)) == star,
+            mut checks, mut failures);
+        // P13-P14: duplicating every element,
+        // or concatenating the array with
+        // itself, keeps both the average
+        // and the set of present values, so
+        // the answer is unchanged.
+        expect(smallest_absent_positive(
+                duplicated_each(nums)) == star,
+            mut checks, mut failures);
+        expect(smallest_absent_positive(
+                concatenated_self(nums)) == star,
+            mut checks, mut failures);
+        // P15: an all-non-positive array
+        // answers 1, absent and above a
+        // non-positive average.
+        expect(not all_nonpositive(nums)
+                or star == 1,
+            mut checks, mut failures);
+        // P16: when 1 is absent and the
+        // average is below 1, the answer
+        // is 1 itself.
+        expect(contains_value(nums, 1)
+                or sum >= nums.len()
+                or star == 1,
+            mut checks, mut failures);
+        // P17: in the random domain the
+        // average is at most 12 and 13 is
+        // absent, so the answer is at
+        // most 13.
+        expect(star <= 13,
+            mut checks, mut failures);
+        // P18: the star arm is deterministic.
+        expect(smallest_absent_positive(nums)
+                == star,
+            mut checks, mut failures);
+        // P19: the generated case is in the
+        // valid domain, 1 <= n <= 12 with
+        // every value in -5..12.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+    }
+    // P23: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 969706750,
+        mut checks, mut failures);
+    // P24: answers of 1 and above 1,
+    // negative and non-negative averages,
+    // singletons, cases containing a
+    // negative value, all-non-positive
+    // cases and blocked starts all
+    // actually occur among the random
+    // cases, in these counts.
+    expect(one_cases == 110,
+        mut checks, mut failures);
+    expect(greater_cases == 890,
+        mut checks, mut failures);
+    expect(negative_average_cases == 82,
+        mut checks, mut failures);
+    expect(nonnegative_average_cases == 918,
+        mut checks, mut failures);
+    expect(singleton_cases == 95,
+        mut checks, mut failures);
+    expect(has_negative_cases == 795,
+        mut checks, mut failures);
+    expect(all_nonpositive_cases == 40,
+        mut checks, mut failures);
+    expect(blocked_start_cases == 341,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

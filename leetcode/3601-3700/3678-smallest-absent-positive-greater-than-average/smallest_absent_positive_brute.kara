@@ -1,0 +1,169 @@
+// LeetCode #3678: Smallest Absent Positive
+// Greater Than Average -- the brute arm: the
+// statement literally, with no starting-point
+// machinery. Return the smallest positive
+// integer that does not occur in nums and is
+// strictly greater than the average of nums.
+//
+// Every positive candidate from 1 upward is
+// tried in order. A candidate qualifies exactly
+// when it is strictly greater than the average,
+// tested without any division as candidate * n
+// > sum (multiplying through by the positive n
+// preserves the strict inequality, so equality
+// with the average is rejected, as [1, 3]
+// answering 4 requires), and when a linear scan
+// of nums finds it absent. The first qualifying
+// candidate is the answer; one always exists at
+// or below 101 under the constraints, since the
+// average is at most 100 and 101 itself is
+// absent. That is O(n) work per candidate and
+// O(1) extra space, which is the point of the
+// arm: it assumes no Set, no sort and no floor-
+// division starting point, so the differential
+// can check the cleverer arms against it. The
+// loop is written while not found with an
+// explicit flag rather than while true. nums is
+// non-empty under the constraints. No gaps
+// (classification: none in this arm).
+//
+
+
+fn smallest_absent_positive_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let mut sum: i64 = 0;
+    for x in nums.iter() {
+        sum += *x;
+    }
+    let mut candidate: i64 = 1;
+    let mut found = false;
+    while not found {
+        if candidate * nums.len() > sum {
+            let mut present = false;
+            for x in nums.iter() {
+                if *x == candidate {
+                    present = true;
+                }
+            }
+            if not present {
+                found = true;
+            } else {
+                candidate += 1;
+            }
+        } else {
+            candidate += 1;
+        }
+    }
+    candidate
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in the
+// README: [3, 5] answering 6, [-1, 1, 2]
+// answering 3, and [4, -1] answering 2. Then
+// extras: a lone 1 answering 2; a lone 2
+// answering 3, since 1 is absent but not
+// greater than the average 2; a lone 0 and a
+// lone -100, both answering 1; a lone 100
+// answering 101, past the value ceiling; [1, 2]
+// and [1, 2, 3], answering 3 and 4; [2, 3]
+// answering 4; [5, 5, 5] answering 6 and [1, 1,
+// 1] answering 2, duplicates changing nothing
+// about absence; [10, -10] answering 1 at
+// average 0; [6, 1, 2, 3, 4, 5] answering 7,
+// every positive up to 6 present; [100, 100]
+// answering 101 and [-100, 100] answering 1 at
+// the value bounds; [1, 3] answering 4, since 2
+// is absent but only equal to the average, not
+// greater; [1, 2, 4] answering 3; and [-3, 0]
+// answering 1 below a negative average. Answers
+// print on the first line, space-separated: 6 3
+// 2 2 3 1 1 101 3 4 4 6 2 1 7 101 1 4 3 1. Then
+// a big case: 200 deterministic cases, case t
+// of length 1 + t % 100 (reaching the length
+// ceiling) with element i equal to -50 + (37 *
+// i + 11 * t) % 151, so values span -50..100.
+// And 1000 random cases from the LCG (seed
+// 3678): length uniform in 1..12, each value
+// uniform in -5..12 -- 110 cases answer 1, 890
+// answer more, 82 have a negative average and
+// 918 do not, 95 are singletons, 795 contain a
+// negative value, 40 are all non-positive, and
+// in 341 the starting candidate itself is
+// present and must be stepped over. Every
+// checksum folds each answer as check = (check
+// * 131 + ans) % 1000000007.
+//
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 1 + t % 100;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(-50 + (37 * i + 11 * t) % 151);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(-5 + next_random(mut seed) % 18);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [3, 5],
+        [-1, 1, 2],
+        [4, -1],
+        [1],
+        [2],
+        [0],
+        [-100],
+        [100],
+        [1, 2],
+        [1, 2, 3],
+        [2, 3],
+        [5, 5, 5],
+        [1, 1, 1],
+        [10, -10],
+        [6, 1, 2, 3, 4, 5],
+        [100, 100],
+        [-100, 100],
+        [1, 3],
+        [1, 2, 4],
+        [-3, 0],
+    ];
+    let mut shown: Vec[String] = [];
+    for nums in cases.iter() {
+        shown.push(f"{smallest_absent_positive_brute(nums)}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big, smallest_absent_positive_brute(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3678;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold(check, smallest_absent_positive_brute(nums));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

@@ -1,0 +1,204 @@
+// LeetCode #3680: Generate Schedule -- the
+// Solution template's arm, by difference
+// classes. There are n teams, numbered
+// 0..n - 1. Return a schedule with one match
+// per day such that every ordered pair
+// (home, away) with home != away occurs
+// exactly once and no team plays on two
+// consecutive days, or an empty schedule when
+// that is impossible.
+//
+// Group the ordered pairs by their difference
+// d = (away - home) mod n, for d = 1..n - 1.
+// A class holds the n matches (a, a + d), and
+// two of them, at a and a', share a team
+// exactly when a' - a is 0, d or -d modulo n.
+// So a class can be ordered by stepping a
+// through a sequence whose consecutive
+// differences avoid 0 and +-d. For d other
+// than 1 and n - 1 the plain order a = 0, 1,
+// 2, ... works, since its step 1 is neither d
+// nor -d. For d = 1 and d = n - 1 the order
+// evens then odds (0, 2, 4, ..., 1, 3, 5, ...)
+// works for n >= 5: its steps are 2, except
+// the single even-to-odd step, which is 3 - n
+// for even n and 2 - n for odd n, and none of
+// those is 1 or -1 modulo n once n >= 5.
+// Adding a constant offset to every a in a
+// class changes no step, so the class can be
+// rotated to start with any of its matches;
+// at most four starting matches share a team
+// with the previous class's last match (the
+// previous home and away each forbid two
+// values of a), and n >= 5 leaves a fifth, so
+// the arm scans offsets until the first match
+// is disjoint from the previous one. That
+// makes every class boundary safe, and the
+// classes partition the ordered pairs, so the
+// result is a valid schedule for every n >= 5
+// -- a genuinely different construction from
+// the star arm's circle-method rounds, and it
+// returns a different schedule. n <= 4 is
+// impossible (see the README) and answers
+// empty. O(n^2) time and space, the size of
+// the answer. Idiomatic probing: a % 2 == 0
+// to split evens from odds when building the
+// base order, and (base[0] + offset) % n for
+// the rotated start both checked and ran as
+// written. No gaps (classification: none in
+// this arm).
+//
+struct Solution {}
+
+impl Solution {
+    fn generate_schedule(n: i64)
+            -> Vec[Vec[i64]] {
+        if n <= 4 {
+            return [];
+        }
+        let mut schedule: Vec[Vec[i64]] = [];
+        for d in 1..n {
+            let mut base: Vec[i64] = [];
+            if d == 1 or d == n - 1 {
+                for a in 0..n {
+                    if a % 2 == 0 {
+                        base.push(a);
+                    }
+                }
+                for a in 0..n {
+                    if a % 2 == 1 {
+                        base.push(a);
+                    }
+                }
+            } else {
+                for a in 0..n {
+                    base.push(a);
+                }
+            }
+            let mut offset: i64 = 0;
+            if schedule.len() > 0 {
+                let p = schedule[schedule.len()
+                    - 1][0];
+                let q = schedule[schedule.len()
+                    - 1][1];
+                let mut a = (base[0] + offset) % n;
+                while a == p or a == q
+                        or (a + d) % n == p
+                        or (a + d) % n == q {
+                    offset += 1;
+                    a = (base[0] + offset) % n;
+                }
+            }
+            for x in base.iter() {
+                let a = (*x + offset) % n;
+                schedule.push([a, (a + d) % n]);
+            }
+        }
+        schedule
+    }
+}
+
+// ---- test harness ------------------------
+// Arms may return different valid schedules,
+// so the harness never prints a schedule: it
+// folds validity and length only. A case
+// encodes as valid * 10000 + length, where
+// valid is 1 exactly when the schedule is a
+// correct answer for n (empty for n <= 4,
+// otherwise all n * (n - 1) ordered pairs
+// once each with no team on consecutive
+// days), checked by the independent validator
+// below. The first line is the examples n = 3
+// (empty) and n = 5 (20 matches) plus extras
+// n = 2, 4, 6, 7, 8, 9, 10, each token
+// valid:length: 1:0 1:20 1:0 1:0 1:30 1:42
+// 1:56 1:72 1:90. Then a big case: 200
+// deterministic cases, case t with n = 2 + t
+// % 9, so n cycles through 2..10. And 1000
+// random cases from the LCG (seed 3680) with
+// n = 2 + next % 9, again 2..10 -- 325 cases
+// answer empty (n <= 4) and 675 answer a full
+// schedule. Every checksum folds each encoding
+// as check = (check * 131 + code) %
+// 1000000007.
+//
+
+fn valid_schedule(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> i64 {
+    if n <= 4 {
+        if schedule.len() == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if schedule.len() != n * (n - 1) {
+        return 0;
+    }
+    let mut seen: Vec[i64] = Vec.filled(n * n, 0);
+    for i in 0..schedule.len() {
+        if schedule[i].len() != 2 {
+            return 0;
+        }
+        let a = schedule[i][0];
+        let b = schedule[i][1];
+        if a < 0 or a >= n or b < 0 or b >= n
+                or a == b or seen[a * n + b] == 1 {
+            return 0;
+        }
+        seen[a * n + b] = 1;
+        if i > 0 {
+            let p = schedule[i - 1][0];
+            let q = schedule[i - 1][1];
+            if a == p or a == q or b == p
+                    or b == q {
+                return 0;
+            }
+        }
+    }
+    1
+}
+
+fn encode(n: i64,
+        schedule: ref Vec[Vec[i64]]) -> i64 {
+    valid_schedule(n, schedule) * 10000
+        + schedule.len()
+}
+
+fn fold(check: i64, code: i64) -> i64 {
+    (check * 131 + code) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let cases: Vec[i64] = [3, 5, 2, 4, 6, 7, 8,
+        9, 10];
+    let mut shown: Vec[String] = [];
+    for n in cases.iter() {
+        let schedule = Solution.generate_schedule(*n);
+        shown.push(
+            f"{valid_schedule(*n, schedule)}"
+            + f":{schedule.len()}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let n = 2 + t % 9;
+        big = fold(big,
+            encode(n, Solution.generate_schedule(n)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3680;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let n = 2 + next_random(mut seed) % 9;
+        check = fold(check,
+            encode(n, Solution.generate_schedule(n)));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

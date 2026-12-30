@@ -1,0 +1,572 @@
+// LeetCode #3679: Minimum Discards to Balance
+// Inventory -- differential. Copies of the
+// three arms are checked against an
+// independent oracle and a battery of
+// properties. The oracle shares no mechanism
+// with any arm: it maintains no sliding-
+// window counts as in the star and Solution
+// arms, and it recounts no window as in the
+// brute arm. Instead it remembers, per type,
+// the days its items were kept, and keeps
+// today's item exactly when the m-th most
+// recent kept day of its type is at least w
+// days back (or fewer than m were ever kept)
+// -- a lookback at kept positions rather than
+// a count over a window. Cases are 1000
+// random cases from the LCG (seed 3679, the
+// same generation as the harness), the 200
+// deterministic big cases, the structured
+// harness cases, and degenerate and boundary
+// inputs. The checksum folds each oracle
+// answer as in the harness. Idiomatic probing
+// for the oracle and the properties: Map[i64,
+// Vec[i64]] with
+// last.get(x).cloned().unwrap_or([]) for a
+// type's kept days (the un-cloned form is
+// rejected with a diagnostic pointing at
+// .cloned() -- a guided rejection, not a
+// gap), Vec.filled(n, 7) for the single-type
+// case, and m.min(n % w) for the closed form
+// all checked and ran as written. No gaps
+// (classification: none).
+
+fn min_arrivals_to_discard(
+        arrivals: ref Vec[i64], w: i64,
+        m: i64) -> i64 {
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut kept: Vec[bool] =
+        Vec.filled(arrivals.len(), false);
+    let mut discards: i64 = 0;
+    for i in 0..arrivals.len() {
+        if i >= w and kept[i - w] {
+            let old = arrivals[i - w];
+            counts[old] =
+                counts.get(old).unwrap_or(0) - 1;
+        }
+        let c = counts.get(arrivals[i])
+            .unwrap_or(0);
+        if c < m {
+            kept[i] = true;
+            counts[arrivals[i]] = c + 1;
+        } else {
+            discards += 1;
+        }
+    }
+    discards
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_arrivals_to_discard(
+            arrivals: ref Vec[i64], w: i64,
+            m: i64) -> i64 {
+        let hi = arrivals.iter().max() ?? 0;
+        let mut counts: Vec[i64] =
+            Vec.filled(hi + 1, 0);
+        let mut kept: Vec[bool] =
+            Vec.filled(arrivals.len(), false);
+        let mut discards: i64 = 0;
+        for i in 0..arrivals.len() {
+            if i >= w and kept[i - w] {
+                counts[arrivals[i - w]] -= 1;
+            }
+            if counts[arrivals[i]] < m {
+                kept[i] = true;
+                counts[arrivals[i]] += 1;
+            } else {
+                discards += 1;
+            }
+        }
+        discards
+    }
+}
+
+fn min_arrivals_to_discard_brute(
+        arrivals: ref Vec[i64], w: i64,
+        m: i64) -> i64 {
+    let mut kept: Vec[bool] =
+        Vec.filled(arrivals.len(), false);
+    let mut discards: i64 = 0;
+    for i in 0..arrivals.len() {
+        let mut start: i64 = 0;
+        if i >= w {
+            start = i - w + 1;
+        }
+        let mut recent: i64 = 0;
+        for j in start..i {
+            if kept[j]
+                    and arrivals[j]
+                        == arrivals[i] {
+                recent += 1;
+            }
+        }
+        if recent < m {
+            kept[i] = true;
+        } else {
+            discards += 1;
+        }
+    }
+    discards
+}
+
+fn oracle_kept(arrivals: ref Vec[i64],
+        w: i64, m: i64) -> Vec[bool] {
+    let mut last: Map[i64, Vec[i64]] =
+        Map.new();
+    let mut kept: Vec[bool] =
+        Vec.filled(arrivals.len(), false);
+    for i in 0..arrivals.len() {
+        let days = last.get(arrivals[i])
+            .cloned().unwrap_or([]);
+        if days.len() < m
+                or days[days.len() - m]
+                    <= i - w {
+            kept[i] = true;
+            let mut grown = days;
+            grown.push(i);
+            last[arrivals[i]] = grown;
+        }
+    }
+    kept
+}
+
+fn oracle(arrivals: ref Vec[i64], w: i64,
+        m: i64) -> i64 {
+    let kept = oracle_kept(arrivals, w, m);
+    let mut discards: i64 = 0;
+    for flag in kept.iter() {
+        if not *flag {
+            discards += 1;
+        }
+    }
+    discards
+}
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> (Vec[i64], i64, i64) {
+    let n = 6 + t % 7;
+    let w = 2 + (7 * t) % (n - 1);
+    let m = 1 + t % 2;
+    let mut arrivals: Vec[i64] = [];
+    for i in 0..n {
+        arrivals.push(1 + (37 * i + 11 * t) % 3);
+    }
+    (arrivals, w, m)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], i64, i64, i64) {
+    let n = 1 + next_random(mut seed) % 12;
+    let types = 1 + next_random(mut seed) % 4;
+    let w = 1 + next_random(mut seed) % n;
+    let m = 1 + next_random(mut seed) % w;
+    let mut arrivals: Vec[i64] = [];
+    for _i in 0..n {
+        arrivals.push(
+            1 + next_random(mut seed) % types);
+    }
+    (arrivals, w, m, types)
+}
+
+fn shifted(arrivals: ref Vec[i64],
+        by: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in arrivals.iter() {
+        out.push(*x + by);
+    }
+    out
+}
+
+fn appended(arrivals: ref Vec[i64],
+        x: i64) -> Vec[i64] {
+    let mut out = arrivals.clone();
+    out.push(x);
+    out
+}
+
+fn prepended(arrivals: ref Vec[i64],
+        x: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [x];
+    for v in arrivals.iter() {
+        out.push(*v);
+    }
+    out
+}
+
+// Every w consecutive days hold at most m
+// kept items of any one type, checked
+// literally window by window.
+fn window_cap_ok(arrivals: ref Vec[i64],
+        w: i64, m: i64,
+        kept: ref Vec[bool]) -> bool {
+    let n = arrivals.len();
+    for s in 0..n {
+        let mut end = s + w;
+        if end > n {
+            end = n;
+        }
+        for i in s..end {
+            if kept[i] {
+                let mut same: i64 = 0;
+                for j in s..end {
+                    if kept[j]
+                            and arrivals[j]
+                                == arrivals[i] {
+                        same += 1;
+                    }
+                }
+                if same > m {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+// Every discarded day was blocked: exactly
+// m kept items of its type sit in the
+// previous w - 1 days, so keeping it would
+// have broken the cap.
+fn discards_blocked(arrivals: ref Vec[i64],
+        w: i64, m: i64,
+        kept: ref Vec[bool]) -> bool {
+    for i in 0..arrivals.len() {
+        if not kept[i] {
+            let mut start: i64 = 0;
+            if i >= w {
+                start = i - w + 1;
+            }
+            let mut same: i64 = 0;
+            for j in start..i {
+                if kept[j]
+                        and arrivals[j]
+                            == arrivals[i] {
+                    same += 1;
+                }
+            }
+            if same != m {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn kept_count(kept: ref Vec[bool]) -> i64 {
+    let mut count: i64 = 0;
+    for flag in kept.iter() {
+        if *flag {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn valid_case(arrivals: ref Vec[i64],
+        w: i64, m: i64, types: i64) -> bool {
+    let n = arrivals.len();
+    if n < 1 or n > 12 or types < 1
+            or types > 4 or w < 1 or w > n
+            or m < 1 or m > w {
+        return false;
+    }
+    for x in arrivals.iter() {
+        if *x < 1 or *x > types {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(arrivals: ref Vec[i64],
+        w: i64, m: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(arrivals, w, m);
+    expect(min_arrivals_to_discard(
+            arrivals, w, m) == want,
+        mut checks, mut failures);
+    expect(Solution.min_arrivals_to_discard(
+            arrivals, w, m) == want,
+        mut checks, mut failures);
+    expect(min_arrivals_to_discard_brute(
+            arrivals, w, m) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(min_arrivals_to_discard(
+            [1, 2, 1, 3, 1], 4, 2) == 0,
+        mut checks, mut failures);
+    expect(min_arrivals_to_discard(
+            [1, 2, 3, 3, 3, 4], 3, 2) == 1,
+        mut checks, mut failures);
+    // P21: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 1, 3, 1],
+        [1, 2, 3, 3, 3, 4],
+        [],
+        [7],
+        [5, 5],
+        [5, 5],
+        [5, 5, 5],
+        [5, 5, 5],
+        [1, 1, 1, 1],
+        [1, 2, 1, 2, 1, 2],
+        [1, 2, 3, 1, 2, 3],
+        [100000, 100000, 100000],
+        [1, 1, 2, 1, 1],
+        [3, 3, 3, 3, 3],
+        [1, 2, 3, 4, 5],
+        [2, 2, 1, 2, 2],
+        [1, 3, 1, 3, 1, 3, 1],
+        [9, 9, 9, 9],
+    ];
+    let ws: Vec[i64] = [
+        4, 3, 1, 1, 2, 2, 2, 3, 3,
+        3, 3, 3, 2, 4, 5, 4, 4, 1,
+    ];
+    let ms: Vec[i64] = [
+        2, 2, 1, 1, 1, 2, 1, 2, 1,
+        1, 1, 2, 1, 3, 1, 2, 2, 1,
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i], ws[i], ms[i],
+            mut checks, mut failures);
+    }
+    // P22: degenerate inputs and the type
+    // ceiling, all arms against the oracle.
+    // The empty array is outside the
+    // constraints; the arms still answer 0.
+    check_case([], 1, 1,
+        mut checks, mut failures);
+    check_case([1], 1, 1,
+        mut checks, mut failures);
+    check_case([100000, 100000], 2, 1,
+        mut checks, mut failures);
+    check_case([100000, 100000, 100000],
+        3, 3, mut checks, mut failures);
+    check_case([2, 2, 2, 2], 4, 4,
+        mut checks, mut failures);
+    check_case([3, 1, 3, 1, 3], 5, 2,
+        mut checks, mut failures);
+    // P23: the 200 big cases, all arms
+    // against the oracle, folding to the
+    // harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let (arrivals, w, m) = big_case(t);
+        check_case(arrivals, w, m,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(arrivals, w, m));
+    }
+    expect(big_check == 218914820,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3679;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut positive_cases: i64 = 0;
+    let mut w_one_cases: i64 = 0;
+    let mut w_full_cases: i64 = 0;
+    let mut m_one_cases: i64 = 0;
+    let mut m_full_cases: i64 = 0;
+    let mut single_type_cases: i64 = 0;
+    for _case in 0..1000 {
+        let (arrivals, w, m, types) =
+            random_case(mut seed);
+        let n = arrivals.len();
+        let want = oracle(arrivals, w, m);
+        let star = min_arrivals_to_discard(
+            arrivals, w, m);
+        let kept = oracle_kept(arrivals, w, m);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if star == 0 {
+            zero_cases += 1;
+        } else {
+            positive_cases += 1;
+        }
+        if w == 1 {
+            w_one_cases += 1;
+        }
+        if w == n {
+            w_full_cases += 1;
+        }
+        if m == 1 {
+            m_one_cases += 1;
+        }
+        if m == w {
+            m_full_cases += 1;
+        }
+        if types == 1 {
+            single_type_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution
+                .min_arrivals_to_discard(
+                    arrivals, w, m) == want,
+            mut checks, mut failures);
+        expect(min_arrivals_to_discard_brute(
+                arrivals, w, m) == want,
+            mut checks, mut failures);
+        expect(star == Solution
+                .min_arrivals_to_discard(
+                    arrivals, w, m)
+            and star
+                == min_arrivals_to_discard_brute(
+                    arrivals, w, m),
+            mut checks, mut failures);
+        // P6: the answer sits between 0
+        // and n.
+        expect(star >= 0 and star <= n,
+            mut checks, mut failures);
+        // P7: the oracle's kept set is
+        // valid -- every w consecutive days
+        // hold at most m kept of a type.
+        expect(window_cap_ok(arrivals, w, m,
+                kept),
+            mut checks, mut failures);
+        // P8: every discard was blocked by
+        // exactly m kept of its type in the
+        // previous w - 1 days, so the kept
+        // set cannot be grown greedily.
+        expect(discards_blocked(arrivals, w,
+                m, kept),
+            mut checks, mut failures);
+        // P9: kept plus discarded is n.
+        expect(kept_count(kept) + star == n,
+            mut checks, mut failures);
+        // P10: relabelling every type by
+        // +1000 changes nothing.
+        expect(min_arrivals_to_discard(
+                shifted(arrivals, 1000), w, m)
+                == star,
+            mut checks, mut failures);
+        // P11: with m = w the cap can never
+        // bind, since a window holds w days.
+        expect(min_arrivals_to_discard(
+                arrivals, w, w) == 0,
+            mut checks, mut failures);
+        // P12: with w = m = 1 every window
+        // is a single day and nothing is
+        // discarded.
+        expect(min_arrivals_to_discard(
+                arrivals, 1, 1) == 0,
+            mut checks, mut failures);
+        // P13: a larger m only loosens the
+        // cap, so discards do not grow.
+        let mut m_up = m;
+        if m < w {
+            m_up = m + 1;
+        }
+        expect(min_arrivals_to_discard(
+                arrivals, w, m_up) <= star,
+            mut checks, mut failures);
+        // P14: a larger w only tightens the
+        // cap, so discards do not shrink.
+        expect(min_arrivals_to_discard(
+                arrivals, w + 1, m) >= star,
+            mut checks, mut failures);
+        // P15-P16: a brand-new type at
+        // either end is kept and blocks
+        // nobody, leaving the answer put.
+        expect(min_arrivals_to_discard(
+                appended(arrivals, 999), w, m)
+                == star,
+            mut checks, mut failures);
+        expect(min_arrivals_to_discard(
+                prepended(arrivals, 999), w, m)
+                == star,
+            mut checks, mut failures);
+        // P17: one type only, in closed
+        // form -- m kept per block of w
+        // days, the rest discarded.
+        let single: Vec[i64] =
+            Vec.filled(n, 7);
+        let kept_single = (n / w) * m
+            + m.min(n % w);
+        expect(min_arrivals_to_discard(
+                single, w, m)
+                == n - kept_single,
+            mut checks, mut failures);
+        // P18: all-distinct types never
+        // collide, even at m = 1.
+        let mut distinct: Vec[i64] = [];
+        for v in 1..=n {
+            distinct.push(v);
+        }
+        expect(min_arrivals_to_discard(
+                distinct, w, 1) == 0,
+            mut checks, mut failures);
+        // P19: the star arm is deterministic.
+        expect(min_arrivals_to_discard(
+                arrivals, w, m) == star,
+            mut checks, mut failures);
+        // P20: the generated case is in the
+        // valid domain.
+        expect(valid_case(arrivals, w, m,
+                types),
+            mut checks, mut failures);
+    }
+    // P24: oracle and star checksums agree
+    // at the harness random checksum, and
+    // zero and positive answers, w = 1 and
+    // w = n, m = 1 and m = w, and
+    // single-type draws all actually occur
+    // among the random cases, in these
+    // counts.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 440558390,
+        mut checks, mut failures);
+    expect(zero_cases == 620,
+        mut checks, mut failures);
+    expect(positive_cases == 380,
+        mut checks, mut failures);
+    expect(w_one_cases == 242,
+        mut checks, mut failures);
+    expect(w_full_cases == 248,
+        mut checks, mut failures);
+    expect(m_one_cases == 457,
+        mut checks, mut failures);
+    expect(m_full_cases == 450,
+        mut checks, mut failures);
+    expect(single_type_cases == 242,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
