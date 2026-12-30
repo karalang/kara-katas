@@ -1,0 +1,577 @@
+// LeetCode #3670: Maximum Product of Two
+// Integers With No Common Bits --
+// differential. Copies of the three arms
+// are checked against an independent oracle
+// and a battery of properties. The oracle
+// shares no mechanism with any arm: it
+// neither propagates a subset DP, nor sorts
+// distinct values, nor scans index pairs.
+// It puts the present values in a Set and,
+// for each x, enumerates every submask of
+// x's complement -- sub = (sub - 1) &
+// complement -- keeping x * sub whenever sub
+// is present. A present submask of the
+// complement is exactly a value sharing no
+// bit with x, and it differs from x itself
+// whenever x is positive, so it sits at a
+// different index. Cases are 1000 random
+// cases from the LCG (seed 3670, the same
+// generation as the harness), the 200
+// deterministic big cases, the structured
+// harness cases, and degenerate and
+// out-of-constraint inputs. The checksum
+// folds each oracle answer as in the
+// harness.
+//
+
+fn max_product_no_common_bits(
+        nums: ref Vec[i64]) -> i64 {
+    let mut max_val: i64 = 0;
+    for x in nums.iter() {
+        if *x > max_val {
+            max_val = *x;
+        }
+    }
+    let mut width: i64 = 0;
+    let mut rest = max_val;
+    while rest > 0 {
+        width += 1;
+        rest >>= 1;
+    }
+    let size = 1 << width;
+    let mut dp: Vec[i64] = Vec.filled(size, 0);
+    for x in nums.iter() {
+        dp[*x] = *x;
+    }
+    for bit in 0..width {
+        let step = 1 << bit;
+        let mut base: i64 = 0;
+        while base < size {
+            for mask in base + step
+                    ..base + 2 * step {
+                if dp[mask - step] > dp[mask] {
+                    dp[mask] = dp[mask - step];
+                }
+            }
+            base += 2 * step;
+        }
+    }
+    let full = size - 1;
+    let mut best: i64 = 0;
+    for x in nums.iter() {
+        let cand = *x * dp[full ^ *x];
+        if cand > best {
+            best = cand;
+        }
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_product_no_common_bits(
+            nums: ref Vec[i64]) -> i64 {
+        let mut seen: Set[i64] = Set.new();
+        let mut values: Vec[i64] = [];
+        for x in nums.iter() {
+            if not seen.contains(*x) {
+                seen.insert(*x);
+                values.push(*x);
+            }
+        }
+        values.sort_by(|a, b| b.cmp(a));
+        let mut best: i64 = 0;
+        for i in 0..values.len() {
+            for j in i + 1..values.len() {
+                if values[i] * values[j]
+                        <= best {
+                    break;
+                }
+                if (values[i] & values[j])
+                        == 0 {
+                    best = values[i]
+                        * values[j];
+                }
+            }
+        }
+        best
+    }
+}
+
+fn max_product_no_common_bits_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if (nums[i] & nums[j]) == 0 {
+                let cand = nums[i] * nums[j];
+                if cand > best {
+                    best = cand;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    if nums.len() < 2 {
+        return 0;
+    }
+    let mut seen: Set[i64] = Set.new();
+    let mut max_val: i64 = 0;
+    for x in nums.iter() {
+        seen.insert(*x);
+        if *x > max_val {
+            max_val = *x;
+        }
+    }
+    let mut width: i64 = 0;
+    let mut rest = max_val;
+    while rest > 0 {
+        width += 1;
+        rest >>= 1;
+    }
+    let full = (1 << width) - 1;
+    let mut best: i64 = 0;
+    for x in nums.iter() {
+        let complement = full ^ *x;
+        let mut sub = complement;
+        while true {
+            if seen.contains(sub) {
+                let cand = *x * sub;
+                if cand > best {
+                    best = cand;
+                }
+            }
+            if sub == 0 {
+                break;
+            }
+            sub = (sub - 1) & complement;
+        }
+    }
+    best
+}
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 2 + t % 99;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push((37 * t + 53 * i) % 2047
+            + 1);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 2 + next_random(mut seed) % 19;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 255);
+    }
+    nums
+}
+
+fn reversed_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        out.push(nums[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn rotated_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 1..nums.len() {
+        out.push(nums[i]);
+    }
+    out.push(nums[0]);
+    out
+}
+
+fn scaled_case(nums: ref Vec[i64],
+        k: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for x in nums.iter() {
+        out.push(*x * k);
+    }
+    out
+}
+
+fn appended_case(nums: ref Vec[i64],
+        v: i64) -> Vec[i64] {
+    let mut out = nums.clone();
+    out.push(v);
+    out
+}
+
+fn dropped_last_case(nums: ref Vec[i64])
+        -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() - 1 {
+        out.push(nums[i]);
+    }
+    out
+}
+
+fn max_of(nums: ref Vec[i64]) -> i64 {
+    let mut best: i64 = 0;
+    for x in nums.iter() {
+        if *x > best {
+            best = *x;
+        }
+    }
+    best
+}
+
+fn next_pow2_above(nums: ref Vec[i64])
+        -> i64 {
+    let mut p: i64 = 1;
+    while p <= max_of(nums) {
+        p <<= 1;
+    }
+    p
+}
+
+fn has_disjoint(nums: ref Vec[i64]) -> bool {
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if (nums[i] & nums[j]) == 0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn attained(nums: ref Vec[i64],
+        ans: i64) -> bool {
+    for i in 0..nums.len() {
+        for j in i + 1..nums.len() {
+            if (nums[i] & nums[j]) == 0
+                    and nums[i] * nums[j]
+                        == ans {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn top_two_product(nums: ref Vec[i64])
+        -> i64 {
+    let mut top: i64 = 0;
+    let mut second: i64 = 0;
+    for x in nums.iter() {
+        if *x > top {
+            second = top;
+            top = *x;
+        } else if *x > second {
+            second = *x;
+        }
+    }
+    top * second
+}
+
+fn has_duplicate(nums: ref Vec[i64]) -> bool {
+    let mut seen: Set[i64] = Set.new();
+    for x in nums.iter() {
+        if seen.contains(*x) {
+            return true;
+        }
+        seen.insert(*x);
+    }
+    false
+}
+
+fn has_pow2(nums: ref Vec[i64]) -> bool {
+    for x in nums.iter() {
+        if *x > 0 and (*x & (*x - 1)) == 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn valid_case(nums: ref Vec[i64]) -> bool {
+    if nums.len() < 2 or nums.len() > 20 {
+        return false;
+    }
+    for x in nums.iter() {
+        if *x < 1 or *x > 255 {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums);
+    expect(max_product_no_common_bits(nums)
+        == want, mut checks, mut failures);
+    expect(Solution
+        .max_product_no_common_bits(nums)
+        == want, mut checks, mut failures);
+    expect(max_product_no_common_bits_brute(
+        nums) == want,
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(max_product_no_common_bits(
+        [1, 2, 3, 4, 5, 6, 7]) == 12,
+        mut checks, mut failures);
+    expect(max_product_no_common_bits(
+        [5, 6, 4]) == 0,
+        mut checks, mut failures);
+    expect(max_product_no_common_bits(
+        [64, 8, 32]) == 2048,
+        mut checks, mut failures);
+    // P19: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 4, 5, 6, 7],
+        [5, 6, 4],
+        [64, 8, 32],
+        [],
+        [7],
+        [1, 1],
+        [1, 2],
+        [7, 8, 9],
+        [10, 5, 12, 3],
+        [6, 10, 15],
+        [8, 7, 16, 15],
+        [1, 2, 4, 8, 16, 32],
+        [12, 10, 9, 6],
+        [100, 27, 56, 7],
+        [2, 2, 2],
+        [999999, 1],
+        [1000000, 48575],
+        [65536, 65535],
+    ];
+    for nums in cases.iter() {
+        check_case(nums, mut checks,
+            mut failures);
+    }
+    // P20: degenerate inputs and values
+    // at and past the reported bounds,
+    // all arms against the oracle. The
+    // empty array, a singleton and zeros
+    // are outside the constraints; the
+    // arms still answer them, and the
+    // 10^6 ceiling itself is covered by
+    // the structured cases above.
+    check_case([], mut checks,
+        mut failures);
+    check_case([0], mut checks,
+        mut failures);
+    check_case([0, 0], mut checks,
+        mut failures);
+    check_case([0, 5], mut checks,
+        mut failures);
+    check_case([1], mut checks,
+        mut failures);
+    check_case([7, 7, 7], mut checks,
+        mut failures);
+    check_case([3, 5, 6, 9], mut checks,
+        mut failures);
+    check_case([255, 256], mut checks,
+        mut failures);
+    check_case([255, 255], mut checks,
+        mut failures);
+    check_case([100, 100, 27], mut checks,
+        mut failures);
+    // P21: the 200 big cases, all arms
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let nums = big_case(t);
+        check_case(nums, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(nums));
+    }
+    expect(big_check == 513526916,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3670;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut duplicate_cases: i64 = 0;
+    let mut pow2_cases: i64 = 0;
+    let mut disjoint_cases: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        let star = max_product_no_common_bits(
+            nums);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if star == 0 {
+            zero_cases += 1;
+        }
+        if has_duplicate(nums) {
+            duplicate_cases += 1;
+        }
+        if has_pow2(nums) {
+            pow2_cases += 1;
+        }
+        if has_disjoint(nums) {
+            disjoint_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution
+            .max_product_no_common_bits(nums)
+            == want, mut checks,
+            mut failures);
+        expect(
+            max_product_no_common_bits_brute(
+                nums) == want,
+            mut checks, mut failures);
+        expect(star == Solution
+                .max_product_no_common_bits(
+                    nums)
+            and star
+                == max_product_no_common_bits_brute(
+                    nums),
+            mut checks, mut failures);
+        // P6: the answer is never negative.
+        expect(star >= 0,
+            mut checks, mut failures);
+        // P7: a positive answer is attained
+        // by an actual disjoint pair.
+        expect(star == 0
+            or attained(nums, star),
+            mut checks, mut failures);
+        // P8: no pair beats the product of
+        // the two largest values.
+        expect(star <= top_two_product(nums),
+            mut checks, mut failures);
+        // P9: reversing the input changes
+        // nothing.
+        expect(max_product_no_common_bits(
+            reversed_case(nums)) == star,
+            mut checks, mut failures);
+        // P10: rotating the input changes
+        // nothing.
+        expect(max_product_no_common_bits(
+            rotated_case(nums)) == star,
+            mut checks, mut failures);
+        // P11: scaling every value by 4
+        // shifts every mask up two bits,
+        // so disjointness is preserved and
+        // the answer scales by 16.
+        expect(max_product_no_common_bits(
+            scaled_case(nums, 4))
+            == star * 16,
+            mut checks, mut failures);
+        // P12: appending a zero changes
+        // nothing; its only products are 0.
+        expect(max_product_no_common_bits(
+            appended_case(nums, 0)) == star,
+            mut checks, mut failures);
+        // P13: appending the next power of
+        // two above every value adds a
+        // value disjoint from all of them,
+        // so the answer becomes the larger
+        // of the old answer and that power
+        // times the old maximum.
+        let p = next_pow2_above(nums);
+        let mut want_p = star;
+        if p * max_of(nums) > want_p {
+            want_p = p * max_of(nums);
+        }
+        expect(max_product_no_common_bits(
+            appended_case(nums, p))
+            == want_p,
+            mut checks, mut failures);
+        // P14: dropping an element cannot
+        // raise the answer.
+        expect(max_product_no_common_bits(
+            dropped_last_case(nums)) <= star,
+            mut checks, mut failures);
+        // P15: appending an element cannot
+        // lower the answer.
+        expect(max_product_no_common_bits(
+            appended_case(nums, 255))
+            >= star,
+            mut checks, mut failures);
+        // P16: the answer is 0 exactly when
+        // no disjoint pair exists.
+        expect((star == 0
+                and not has_disjoint(nums))
+            or (star > 0
+                and has_disjoint(nums)),
+            mut checks, mut failures);
+        // P17: the star arm is
+        // deterministic.
+        expect(max_product_no_common_bits(
+            nums) == star,
+            mut checks, mut failures);
+        // P18: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums),
+            mut checks, mut failures);
+    }
+    // P22: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 977607236,
+        mut checks, mut failures);
+    // P23: the random cases really do
+    // cover zero answers, duplicates,
+    // powers of two and disjoint pairs,
+    // in these counts.
+    expect(zero_cases == 234,
+        mut checks, mut failures);
+    expect(duplicate_cases == 220,
+        mut checks, mut failures);
+    expect(pow2_cases == 257,
+        mut checks, mut failures);
+    expect(disjoint_cases == 766,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

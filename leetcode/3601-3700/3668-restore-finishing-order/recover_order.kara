@@ -1,0 +1,243 @@
+// LeetCode #3668: Restore Finishing Order
+// -- the star arm. order lists the IDs
+// 1..n in finishing order and friends
+// lists the friends' IDs in strictly
+// increasing order; return the friends'
+// IDs in finishing order.
+//
+// The finishing order is already sitting
+// in order, so the whole job is crossing
+// out everyone who is not a friend:
+// collect friends into a Set, then filter
+// order down to its members, keeping the
+// scan order. That is O(n + m) time for m
+// friends and O(m) space besides the
+// output; the inputs are not mutated. The
+// sortedness of friends is never used --
+// the Set would answer just as well for
+// friends in any order, and an empty
+// friends (or empty order) answers empty.
+// Idiomatic probing:
+// friends.iter().map(|x| *x).collect()
+// into a Set[i64], and
+// order.iter().filter(|x|
+// friend_set.contains(*x)).map(|x|
+// *x).collect() checked and ran as
+// written. The filter closure parameter
+// arrives as a ref i64, so *x is the
+// spelling; **x is rejected with a
+// diagnostic saying a copied i64 needs no
+// second deref, and Vec.copied() is
+// rejected naming .cloned() -- guided
+// rejections, not gaps (classification:
+// none).
+
+fn recover_order(order: ref Vec[i64],
+        friends: ref Vec[i64]) -> Vec[i64] {
+    let friend_set: Set[i64] =
+        friends.iter().map(|x| *x).collect();
+    order.iter()
+        .filter(|x| friend_set.contains(*x))
+        .map(|x| *x)
+        .collect()
+}
+
+// ---- test harness
+// ------------------------
+// The first two cases are the examples in
+// the README: order [3, 1, 2, 5, 4] with
+// friends [1, 3, 4] answering [3, 1, 4],
+// and order [1, 4, 5, 3, 2] with friends
+// [2, 5] answering [5, 2]. Then extras: a
+// lone participant who is a friend; two
+// participants with the friend finishing
+// last, then first; everyone a friend, in
+// ID order and in reverse finishing
+// order; the even IDs among five in
+// reverse; odd and even friends in a
+// six-race split evens-then-odds; no
+// friends and nobody at all, both outside
+// the constraints (friends and order are
+// non-empty there) but answered with the
+// empty array by every arm; the odd IDs
+// among ten in reverse; all eight
+// permitted friends in a shuffled
+// eight-race; a lone friend finishing
+// first and last among six; friends [2,
+// 4] finishing 4 before 2; and friends
+// [4, 5, 6] finishing 5, 4, 6. Answers
+// print on the first line, each case
+// space-separated with cases separated by
+// " | " (the empty case as []): 3 1 4 | 5
+// 2 | 1 | 1 | 2 | 1 2 3 4 | 4 3 2 1 | 4 2
+// | 1 3 5 | 2 4 6 | [] | [] | 9 7 5 3 1 |
+// 8 1 7 2 6 3 5 4 | 6 | 1 | 4 2 | 5 4 6.
+// Then a big case: 200 deterministic
+// cases, case t with n = 1 + t % 100
+// participants (reaching the constraint
+// ceiling) and m = min(1 + t % 8, n)
+// friends (reaching the friends ceiling);
+// the finishing order is the identity
+// 1..n shuffled by Fisher-Yates swaps j =
+// (37 * t + 53 * i) % (i + 1) for i from
+// n - 1 down to 1, and the friends are
+// the first m of the identity shuffled
+// with (91 * t + 29 * i) % (i + 1),
+// sorted. And 1000 random cases from the
+// LCG (seed 3668): n uniform in 1..20,
+// the finishing order a Fisher-Yates
+// shuffle driven by the LCG, m uniform in
+// 1..min(8, n), and the friends the first
+// m of a second LCG shuffle, sorted --
+// 673 cases where the finishing order
+// differs from the sorted friends list,
+// 327 where it already matches, 204
+// single-friend cases, 72 with all eight
+// friends, 134 where everyone is a
+// friend, 457 where a friend wins the
+// race and 480 where a friend finishes
+// last. Every checksum folds each output
+// element x in order as check = (check *
+// 131 + x) % 1000000007.
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn fold_all(check: i64,
+        out: ref Vec[i64]) -> i64 {
+    let mut acc = check;
+    for x in out.iter() {
+        acc = fold(acc, *x);
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn shuffled(n: i64, a: i64, b: i64,
+        t: i64) -> Vec[i64] {
+    let mut v: Vec[i64] = [];
+    for id in 1..n + 1 {
+        v.push(id);
+    }
+    let mut i = n - 1;
+    while i >= 1 {
+        let j = (a * t + b * i) % (i + 1);
+        v.swap(i, j);
+        i -= 1;
+    }
+    v
+}
+
+fn big_case(t: i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 1 + t % 100;
+    let order = shuffled(n, 37, 53, t);
+    let mut m = 1 + t % 8;
+    if m > n {
+        m = n;
+    }
+    let pool = shuffled(n, 91, 29, t);
+    let mut friends: Vec[i64] = [];
+    for k in 0..m {
+        friends.push(pool[k]);
+    }
+    (order, friends.sorted())
+}
+
+fn shuffle_random(seed: mut ref i64,
+        n: i64) -> Vec[i64] {
+    let mut v: Vec[i64] = [];
+    for id in 1..n + 1 {
+        v.push(id);
+    }
+    let mut i = n - 1;
+    while i >= 1 {
+        let j = next_random(mut seed)
+            % (i + 1);
+        v.swap(i, j);
+        i -= 1;
+    }
+    v
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[i64]) {
+    let n = 1 + next_random(mut seed) % 20;
+    let order = shuffle_random(mut seed, n);
+    let mut cap = 8;
+    if cap > n {
+        cap = n;
+    }
+    let m = 1 + next_random(mut seed) % cap;
+    let pool = shuffle_random(mut seed, n);
+    let mut friends: Vec[i64] = [];
+    for k in 0..m {
+        friends.push(pool[k]);
+    }
+    (order, friends.sorted())
+}
+
+fn format_case(out: ref Vec[i64]) -> String {
+    if out.len() == 0 {
+        return "[]";
+    }
+    let mut shown: Vec[String] = [];
+    for x in out.iter() {
+        shown.push(f"{*x}");
+    }
+    shown.join(" ")
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], Vec[i64])] = [
+        ([3, 1, 2, 5, 4], [1, 3, 4]),
+        ([1, 4, 5, 3, 2], [2, 5]),
+        ([1], [1]),
+        ([2, 1], [1]),
+        ([2, 1], [2]),
+        ([1, 2, 3, 4], [1, 2, 3, 4]),
+        ([4, 3, 2, 1], [1, 2, 3, 4]),
+        ([5, 4, 3, 2, 1], [2, 4]),
+        ([2, 4, 6, 1, 3, 5], [1, 3, 5]),
+        ([2, 4, 6, 1, 3, 5], [2, 4, 6]),
+        ([3, 1, 2], []),
+        ([], []),
+        ([10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+            [1, 3, 5, 7, 9]),
+        ([8, 1, 7, 2, 6, 3, 5, 4],
+            [1, 2, 3, 4, 5, 6, 7, 8]),
+        ([6, 5, 4, 3, 2, 1], [6]),
+        ([6, 5, 4, 3, 2, 1], [1]),
+        ([3, 1, 4, 2], [2, 4]),
+        ([1, 3, 5, 2, 4, 6], [4, 5, 6]),
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        shown.push(format_case(
+            recover_order(c.0, c.1)));
+    }
+    println(shown.join(" | "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        let (order, friends) = big_case(t);
+        big = fold_all(big,
+            recover_order(order, friends));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3668;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let (order, friends) =
+            random_case(mut seed);
+        check = fold_all(check,
+            recover_order(order, friends));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

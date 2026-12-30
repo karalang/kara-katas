@@ -1,0 +1,751 @@
+// LeetCode #3669: Balanced K-Factor
+// Decomposition -- differential. Copies of
+// the three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer is canonicalized
+// to the sorted tuple, lexicographically
+// smallest among the optima, which the
+// statement accepts (any optimal
+// decomposition in any order) and which
+// makes every arm agree element for
+// element. The oracle shares no mechanism
+// with any arm: it neither enumerates
+// sorted factor tuples as the star arm
+// does, nor assigns prime factors to
+// buckets as the Solution arm does, nor
+// scans ordered tuples as the brute arm
+// does. Instead it searches by range
+// window: for range R = 0, 1, 2, ... and
+// for each divisor lo of n with lo^k <= n
+// <= (lo + R)^k, in increasing lo, it asks
+// whether a non-decreasing decomposition
+// fits inside [lo, lo + R] (choosing each
+// factor from the divisors of n inside the
+// window), and returns the first one found.
+// The first R that admits any window is the
+// optimal range, the smallest lo at that R
+// gives the lexicographically smallest
+// first factor, and the window search tries
+// factors in increasing order, so the
+// result is the canonical tuple. Cases are
+// 1000 random cases from the LCG (seed
+// 3669, the same generation as the
+// harness), the 200 deterministic big
+// cases, the structured harness cases, and
+// degenerate and out-of-guarantee inputs.
+// The checksum folds each oracle output
+// element as in the harness.
+
+fn pow_le_star(d: i64, slots: i64,
+        rem: i64) -> bool {
+    let mut acc: i64 = 1;
+    for _i in 0..slots {
+        if acc > rem / d {
+            return false;
+        }
+        acc *= d;
+    }
+    acc <= rem
+}
+
+fn search_star(rem: i64, slots: i64,
+        start: i64, cur: mut ref Vec[i64],
+        best: mut ref Vec[i64],
+        best_range: mut ref i64) {
+    if slots == 1 {
+        if rem >= start {
+            cur.push(rem);
+            let r = cur[cur.len() - 1]
+                - cur[0];
+            if r < *best_range {
+                *best_range = r;
+                *best = cur.clone();
+            }
+            cur.pop();
+        }
+        return;
+    }
+    let mut d = start;
+    while pow_le_star(d, slots, rem) {
+        if rem % d == 0 {
+            cur.push(d);
+            search_star(rem / d, slots - 1,
+                d, mut cur, mut best,
+                mut best_range);
+            cur.pop();
+        }
+        d += 1;
+    }
+}
+
+fn min_difference(n: i64, k: i64)
+        -> Vec[i64] {
+    if n <= 0 or k <= 0 {
+        return [];
+    }
+    if k == 1 {
+        return [n];
+    }
+    let mut cur: Vec[i64] = [];
+    let mut best: Vec[i64] = [];
+    let mut best_range = n;
+    search_star(n, k, 1, mut cur, mut best,
+        mut best_range);
+    best
+}
+
+fn pow_le_solution(d: i64, slots: i64,
+        rem: i64) -> bool {
+    let mut acc: i64 = 1;
+    for _i in 0..slots {
+        if acc > rem / d {
+            return false;
+        }
+        acc *= d;
+    }
+    acc <= rem
+}
+
+fn prime_factors_solution(n: i64)
+        -> Vec[i64] {
+    let mut primes: Vec[i64] = [];
+    let mut m = n;
+    let mut d: i64 = 2;
+    while d * d <= m {
+        while m % d == 0 {
+            primes.push(d);
+            m /= d;
+        }
+        if d == 2 {
+            d = 3;
+        } else {
+            d += 2;
+        }
+    }
+    if m > 1 {
+        primes.push(m);
+    }
+    primes
+}
+
+fn assign_solution(primes: ref Vec[i64],
+        idx: i64, start_bucket: i64,
+        root: i64,
+        buckets: mut ref Vec[i64],
+        best: mut ref Vec[i64],
+        best_range: mut ref i64) {
+    let mut largest = buckets[0];
+    for b in buckets.iter() {
+        if *b > largest {
+            largest = *b;
+        }
+    }
+    if largest - root > *best_range {
+        return;
+    }
+    if idx == primes.len() {
+        let mut cand = buckets.clone();
+        cand.sort();
+        let r = cand[cand.len() - 1]
+            - cand[0];
+        if r < *best_range
+                or (r == *best_range
+                    and cand < *best) {
+            *best_range = r;
+            *best = cand;
+        }
+        return;
+    }
+    for j in start_bucket..buckets.len() {
+        buckets[j] *= primes[idx];
+        let mut next_start: i64 = 0;
+        if idx + 1 < primes.len()
+                and primes[idx + 1]
+                    == primes[idx] {
+            next_start = j;
+        }
+        assign_solution(primes, idx + 1,
+            next_start, root, mut buckets,
+            mut best, mut best_range);
+        buckets[j] /= primes[idx];
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_difference(n: i64, k: i64)
+            -> Vec[i64] {
+        if n <= 0 or k <= 0 {
+            return [];
+        }
+        if k == 1 {
+            return [n];
+        }
+        let primes =
+            prime_factors_solution(n);
+        let mut root: i64 = 1;
+        while pow_le_solution(root + 1, k,
+                n) {
+            root += 1;
+        }
+        let mut buckets: Vec[i64] =
+            Vec.filled(k, 1);
+        let mut best: Vec[i64] = [];
+        let mut best_range = n;
+        assign_solution(primes, 0, 0, root,
+            mut buckets, mut best,
+            mut best_range);
+        best
+    }
+}
+
+fn search_brute(rem: i64, slots: i64,
+        cur: mut ref Vec[i64],
+        best: mut ref Vec[i64],
+        best_range: mut ref i64) {
+    if slots == 1 {
+        let mut cand = cur.clone();
+        cand.push(rem);
+        cand.sort();
+        let r = cand[cand.len() - 1]
+            - cand[0];
+        if r < *best_range
+                or (r == *best_range
+                    and cand < *best) {
+            *best_range = r;
+            *best = cand;
+        }
+        return;
+    }
+    for a in 1..rem + 1 {
+        if rem % a == 0 {
+            cur.push(a);
+            search_brute(rem / a,
+                slots - 1, mut cur,
+                mut best, mut best_range);
+            cur.pop();
+        }
+    }
+}
+
+fn min_difference_brute(n: i64, k: i64)
+        -> Vec[i64] {
+    if n <= 0 or k <= 0 {
+        return [];
+    }
+    if k == 1 {
+        return [n];
+    }
+    let mut cur: Vec[i64] = [];
+    let mut best: Vec[i64] = [];
+    let mut best_range = n;
+    search_brute(n, k, mut cur, mut best,
+        mut best_range);
+    best
+}
+
+fn pow_le_oracle(d: i64, slots: i64,
+        rem: i64) -> bool {
+    let mut acc: i64 = 1;
+    for _i in 0..slots {
+        if acc > rem / d {
+            return false;
+        }
+        acc *= d;
+    }
+    acc <= rem
+}
+
+fn pow_ge_oracle(d: i64, slots: i64,
+        rem: i64) -> bool {
+    let mut acc: i64 = 1;
+    for _i in 0..slots {
+        if acc >= rem {
+            return true;
+        }
+        if acc > rem / d {
+            return true;
+        }
+        acc *= d;
+    }
+    acc >= rem
+}
+
+fn window_search(rem: i64, slots: i64,
+        prev: i64, hi: i64,
+        divisors: ref Vec[i64],
+        cur: mut ref Vec[i64],
+        out: mut ref Vec[i64]) -> bool {
+    if slots == 1 {
+        if rem >= prev and rem <= hi {
+            cur.push(rem);
+            *out = cur.clone();
+            cur.pop();
+            return true;
+        }
+        return false;
+    }
+    if not pow_ge_oracle(hi, slots, rem) {
+        return false;
+    }
+    for d in divisors.iter() {
+        if *d >= prev and *d <= hi
+                and pow_le_oracle(*d, slots,
+                    rem)
+                and rem % *d == 0 {
+            cur.push(*d);
+            if window_search(rem / *d,
+                    slots - 1, *d, hi,
+                    divisors, mut cur,
+                    mut out) {
+                cur.pop();
+                return true;
+            }
+            cur.pop();
+        }
+    }
+    false
+}
+
+fn oracle(n: i64, k: i64) -> Vec[i64] {
+    if n <= 0 or k <= 0 {
+        return [];
+    }
+    if k == 1 {
+        return [n];
+    }
+    let mut divisors: Vec[i64] = [];
+    let mut d: i64 = 1;
+    while d * d <= n {
+        if n % d == 0 {
+            divisors.push(d);
+            if d * d != n {
+                divisors.push(n / d);
+            }
+        }
+        d += 1;
+    }
+    divisors.sort();
+    for range in 0..n {
+        for lo in divisors.iter() {
+            if pow_le_oracle(*lo, k, n)
+                    and pow_ge_oracle(
+                        *lo + range, k, n) {
+                let mut cur: Vec[i64] = [];
+                let mut out: Vec[i64] = [];
+                if window_search(n, k, *lo,
+                        *lo + range, divisors,
+                        mut cur, mut out) {
+                    return out;
+                }
+            }
+        }
+    }
+    []
+}
+
+fn fold(check: i64, x: i64) -> i64 {
+    (check * 131 + x) % 1000000007
+}
+
+fn fold_all(check: i64,
+        out: ref Vec[i64]) -> i64 {
+    let mut acc = check;
+    for x in out.iter() {
+        acc = fold(acc, *x);
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn divisor_count(n: i64) -> i64 {
+    let mut count: i64 = 0;
+    for d in 1..n + 1 {
+        if n % d == 0 {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let k = 2 + t % 4;
+    let mut lo: i64 = 4;
+    let mut span: i64 = 2;
+    if k == 2 {
+        lo = 25;
+        span = 15;
+    } else if k == 3 {
+        lo = 7;
+        span = 5;
+    } else if k == 4 {
+        lo = 5;
+        span = 3;
+    }
+    let mut n: i64 = 1;
+    for i in 0..k {
+        n *= lo + (37 * t + 53 * i) % span;
+    }
+    [n, k]
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    while true {
+        let n = 4 + next_random(mut seed)
+            % 197;
+        let k = 2 + next_random(mut seed)
+            % 4;
+        if k < divisor_count(n) {
+            return [n, k];
+        }
+    }
+    [4, 2]
+}
+
+fn product_of(ans: ref Vec[i64]) -> i64 {
+    let mut acc: i64 = 1;
+    for x in ans.iter() {
+        acc *= *x;
+    }
+    acc
+}
+
+fn sum_of(ans: ref Vec[i64]) -> i64 {
+    let mut acc: i64 = 0;
+    for x in ans.iter() {
+        acc += *x;
+    }
+    acc
+}
+
+fn is_prime(p: i64) -> bool {
+    if p < 2 {
+        return false;
+    }
+    let mut d: i64 = 2;
+    while d * d <= p {
+        if p % d == 0 {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
+fn prime_move_optimal(ans: ref Vec[i64])
+        -> bool {
+    let r = ans[ans.len() - 1] - ans[0];
+    for i in 0..ans.len() {
+        for p in 2..ans[i] + 1 {
+            if ans[i] % p == 0
+                    and is_prime(p) {
+                for j in 0..ans.len() {
+                    if j != i {
+                        let mut cand =
+                            ans.clone();
+                        cand[i] /= p;
+                        cand[j] *= p;
+                        cand.sort();
+                        if cand[cand.len() - 1]
+                                - cand[0]
+                                < r {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+fn k2_ok(n: i64, ans: ref Vec[i64])
+        -> bool {
+    let mut d: i64 = 1;
+    while (d + 1) * (d + 1) <= n {
+        d += 1;
+    }
+    while n % d != 0 {
+        d -= 1;
+    }
+    ans.len() == 2 and ans[0] == d
+        and ans[1] == n / d
+}
+
+fn valid_case(n: i64, k: i64) -> bool {
+    n >= 4 and n <= 200 and k >= 2
+        and k <= 5 and k < divisor_count(n)
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64, k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, k);
+    expect(min_difference(n, k) == want,
+        mut checks, mut failures);
+    expect(Solution.min_difference(n, k)
+        == want, mut checks,
+        mut failures);
+    expect(min_difference_brute(n, k)
+        == want, mut checks,
+        mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(min_difference(100, 2)
+        == [10, 10], mut checks,
+        mut failures);
+    expect(min_difference(44, 3)
+        == [2, 2, 11], mut checks,
+        mut failures);
+    expect(min_difference(20, 4)
+        == [1, 1, 4, 5], mut checks,
+        mut failures);
+    // P17: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[Vec[i64]] = [
+        [100, 2],
+        [44, 3],
+        [12, 3],
+        [4, 2],
+        [13, 2],
+        [64, 3],
+        [36, 2],
+        [81, 4],
+        [20, 4],
+        [42, 4],
+        [72, 5],
+        [100, 3],
+        [16, 4],
+        [625, 4],
+        [59049, 5],
+        [32768, 5],
+        [100000, 5],
+        [99991, 2],
+    ];
+    for case in cases.iter() {
+        check_case(case[0], case[1],
+            mut checks, mut failures);
+    }
+    // P18: degenerate inputs and inputs
+    // outside the divisor-count guarantee
+    // (primes, k at or past the divisor
+    // count, n or k at the boundary),
+    // all arms against the oracle. The
+    // arms still answer them: ones and n
+    // always decompose, and n <= 0 or
+    // k <= 0 answers the empty tuple.
+    check_case(1, 2, mut checks,
+        mut failures);
+    check_case(1, 5, mut checks,
+        mut failures);
+    check_case(2, 2, mut checks,
+        mut failures);
+    check_case(3, 3, mut checks,
+        mut failures);
+    check_case(4, 3, mut checks,
+        mut failures);
+    check_case(4, 5, mut checks,
+        mut failures);
+    check_case(13, 2, mut checks,
+        mut failures);
+    check_case(97, 2, mut checks,
+        mut failures);
+    check_case(100, 1, mut checks,
+        mut failures);
+    check_case(0, 3, mut checks,
+        mut failures);
+    check_case(100, 0, mut checks,
+        mut failures);
+    check_case(100000, 2, mut checks,
+        mut failures);
+    // P19: the 200 big cases, all arms
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let case = big_case(t);
+        check_case(case[0], case[1],
+            mut checks, mut failures);
+        big_check = fold_all(big_check,
+            oracle(case[0], case[1]));
+    }
+    expect(big_check == 484383863,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3669;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut range0_cases: i64 = 0;
+    let mut one_cases: i64 = 0;
+    let mut k5_cases: i64 = 0;
+    let mut wide_cases: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed);
+        let n = case[0];
+        let k = case[1];
+        let want = oracle(n, k);
+        let star = min_difference(n, k);
+        check_oracle = fold_all(
+            check_oracle, want);
+        check_star = fold_all(check_star,
+            star);
+        if star[star.len() - 1] == star[0] {
+            range0_cases += 1;
+        }
+        if star[0] == 1 {
+            one_cases += 1;
+        }
+        if k == 5 {
+            k5_cases += 1;
+        }
+        if star[star.len() - 1] - star[0]
+                >= 10 {
+            wide_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.min_difference(
+            n, k) == want, mut checks,
+            mut failures);
+        expect(min_difference_brute(n, k)
+            == want, mut checks,
+            mut failures);
+        expect(star == Solution
+                .min_difference(n, k)
+            and star
+                == min_difference_brute(
+                    n, k),
+            mut checks, mut failures);
+        // P6: exactly k factors.
+        expect(star.len() == k,
+            mut checks, mut failures);
+        // P7: the product is n.
+        expect(product_of(star) == n,
+            mut checks, mut failures);
+        // P8: sorted non-decreasing.
+        let mut sorted = true;
+        for i in 1..star.len() {
+            if star[i] < star[i - 1] {
+                sorted = false;
+            }
+        }
+        expect(sorted, mut checks,
+            mut failures);
+        // P9: every factor is positive
+        // and divides n.
+        let mut divides = true;
+        for x in star.iter() {
+            if *x < 1 or n % *x != 0 {
+                divides = false;
+            }
+        }
+        expect(divides, mut checks,
+            mut failures);
+        // P10: the smallest factor's
+        // k-th power is at most n and
+        // the largest factor's is at
+        // least n.
+        expect(pow_le_oracle(star[0], k, n)
+            and pow_ge_oracle(
+                star[star.len() - 1], k, n),
+            mut checks, mut failures);
+        // P11: the range beats or matches
+        // the trivial ones-and-n split.
+        expect(star[star.len() - 1]
+                - star[0] <= n - 1,
+            mut checks, mut failures);
+        // P12: range 0 exactly when all
+        // factors are equal.
+        let mut all_equal = true;
+        for x in star.iter() {
+            if *x != star[0] {
+                all_equal = false;
+            }
+        }
+        expect((star[star.len() - 1]
+                == star[0]) == all_equal,
+            mut checks, mut failures);
+        // P13: the star arm is
+        // deterministic.
+        expect(min_difference(n, k)
+            == star, mut checks,
+            mut failures);
+        // P14: for k = 2 the answer is
+        // the largest divisor at most
+        // sqrt(n), paired with n / d.
+        expect(k != 2 or k2_ok(n, star),
+            mut checks, mut failures);
+        // P15: no single prime moved
+        // from one factor to another
+        // narrows the range.
+        expect(prime_move_optimal(star),
+            mut checks, mut failures);
+        // P16: the generated case is in
+        // the valid domain.
+        expect(valid_case(n, k),
+            mut checks, mut failures);
+        // P22: the boundary relations
+        // min_difference(n, 1) = [n] and
+        // min_difference(1, k) = ones.
+        let mut ones: Vec[i64] = [];
+        for _i in 0..k {
+            ones.push(1);
+        }
+        expect(min_difference(n, 1) == [n]
+            and min_difference(1, k)
+                == ones,
+            mut checks, mut failures);
+        // P23: the sum lies between
+        // k * first and k * last.
+        expect(sum_of(star) >= k * star[0]
+            and sum_of(star)
+                <= k * star[star.len() - 1],
+            mut checks, mut failures);
+    }
+    // P20: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 109237231,
+        mut checks, mut failures);
+    // P21: the random cases really do
+    // cover range-0 answers, answers
+    // containing a 1, k = 5 and wide
+    // ranges, in these counts.
+    expect(range0_cases == 37,
+        mut checks, mut failures);
+    expect(one_cases == 350,
+        mut checks, mut failures);
+    expect(k5_cases == 169,
+        mut checks, mut failures);
+    expect(wide_cases == 474,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

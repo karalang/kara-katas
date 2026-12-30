@@ -1,0 +1,238 @@
+// LeetCode #3671: Sum of Beautiful Subsequences
+// -- the Solution template's arm, by exact-gcd
+// counts. For every positive integer g, the
+// beauty of g is g times the number of strictly
+// increasing subsequences of nums whose gcd is
+// exactly g; return the sum of beauties over all
+// g, modulo 1000000007.
+//
+// Where the star arm weights divisibility counts
+// by phi, this arm recovers the exact counts
+// directly. F[g] counts the strictly increasing
+// subsequences using only multiples of g -- those
+// whose gcd is a multiple of g -- and the exact
+// count E[g] is F[g] minus E over the proper
+// multiples of g, computed from large g down so
+// every E[multiple] is already final; the answer
+// is the sum of g * E[g]. The buckets are built
+// the other way round from the star arm:
+// positions are filed by value, then for each g
+// the multiples of g are swept in increasing
+// value order, their (index, scaled value) pairs
+// collected and sorted back into input order, and
+// the strictly increasing subsequences among them
+// counted with an iterative segment tree over the
+// scaled values, querying the prefix strictly
+// below each value before updating its leaf, so
+// equal values never extend each other. Sweeping
+// multiples costs m / g per g, m log m in all for
+// largest element m, on top of one segment-tree
+// pass per bucket entry. The subtraction is
+// normalized explicitly because Kara's % keeps
+// the sign of the dividend (probed: -5 %
+// 1000000007 is -5). Idiomatic probing:
+// Vec.filled(m + 1, []) position buckets with
+// positions[x].push(i), pairs as Vec[(i64, i64)]
+// sorted with sort_by_key(|p| p.0),
+// (g..=m).step_by(g) for the multiples sweep,
+// (1..=m).rev() for the descending exact-count
+// pass, an empty (2 * g..=m).step_by(g) when 2 *
+// g passes m, and i /= 2 on the segment-tree
+// climb all checked and ran as written. No gaps
+// (classification: none in this arm).
+//
+
+struct Solution {}
+
+impl Solution {
+    fn total_beauty(nums: ref Vec[i64])
+            -> i64 {
+        if nums.len() == 0 {
+            return 0;
+        }
+        let m = nums.iter().max() ?? 0;
+        let mut positions: Vec[Vec[i64]] =
+            Vec.filled(m + 1, []);
+        for i in 0..nums.len() {
+            positions[nums[i]].push(i);
+        }
+        let mut divisible: Vec[i64] =
+            Vec.filled(m + 1, 0);
+        for g in 1..=m {
+            let mut pairs: Vec[(i64, i64)] = [];
+            for multiple in (g..=m).step_by(g) {
+                for i in positions[multiple]
+                        .iter() {
+                    pairs.push((*i, multiple / g));
+                }
+            }
+            if pairs.len() == 0 {
+                continue;
+            }
+            pairs.sort_by_key(|p| p.0);
+            let limit = m / g;
+            let mut size: i64 = 1;
+            while size < limit {
+                size *= 2;
+            }
+            let mut seg: Vec[i64] =
+                Vec.filled(2 * size, 0);
+            let mut total: i64 = 0;
+            for pair in pairs.iter() {
+                let v = pair.1;
+                let mut prefix: i64 = 0;
+                let mut l = size;
+                let mut r = size + v - 1;
+                while l < r {
+                    if l & 1 == 1 {
+                        prefix = (prefix + seg[l])
+                            % 1000000007;
+                        l += 1;
+                    }
+                    if r & 1 == 1 {
+                        r -= 1;
+                        prefix = (prefix + seg[r])
+                            % 1000000007;
+                    }
+                    l /= 2;
+                    r /= 2;
+                }
+                let dp = (1 + prefix)
+                    % 1000000007;
+                total = (total + dp)
+                    % 1000000007;
+                let mut i = size + v - 1;
+                while i >= 1 {
+                    seg[i] = (seg[i] + dp)
+                        % 1000000007;
+                    i /= 2;
+                }
+            }
+            divisible[g] = total;
+        }
+        let mut exact = divisible.clone();
+        let mut ans: i64 = 0;
+        for g in (1..=m).rev() {
+            for multiple in (2 * g..=m)
+                    .step_by(g) {
+                exact[g] = (exact[g]
+                    - exact[multiple])
+                    % 1000000007;
+                if exact[g] < 0 {
+                    exact[g] += 1000000007;
+                }
+            }
+            ans = (ans + g * exact[g])
+                % 1000000007;
+        }
+        ans
+    }
+}
+
+// ---- test harness ------------------------ The
+// first two cases are the examples in the README:
+// [1, 2, 3] answering 10 and [4, 6] answering 12.
+// Then extras: the empty array, outside the
+// constraints but answered anyway; lone 1 and
+// lone 70000 at the value ceiling; three equal 2s
+// and three equal 1s, where only singletons are
+// strictly increasing; the decreasing [3, 2, 1],
+// likewise singletons only; [6, 10, 15], whose
+// pairwise gcds are 2, 3 and 5; [4, 6, 8, 12] and
+// [5, 5, 6, 6, 7], with duplicates that cannot
+// extend each other; powers of two [2, 4, 8, 16,
+// 32]; the increasing [1, 2, 3, 4, 5, 6, 7, 8]
+// and its reverse, which answers the plain sum
+// 36; [6, 6, 10, 15, 30]; the ceiling pair in
+// both orders, [69999, 70000] gaining the extra
+// gcd-1 pair over [70000, 69999]; and [12, 18,
+// 20, 27, 30, 36]. Answers print on the first
+// line, space-separated: 10 12 0 1 70000 6 6 3 42
+// 64 41 160 298 36 138 140000 139999 350. Then a
+// big case: 200 deterministic cases, case t of
+// length 1 + t % 12 with element i equal to 1 +
+// (37 * t + 53 * i + 17 * t * i) % 700, so
+// lengths stay small enough for the brute arm's
+// literal subset enumeration while values span
+// 1..700. And 1000 random cases from the LCG
+// (seed 3671): length uniform in 1..12, each
+// element uniform in 1..30, so duplicates and
+// shared factors occur often -- 103 cases are
+// singletons, 437 contain a duplicate value, 158
+// have no strictly increasing pair, 702 have an
+// increasing pair with gcd above 1, and 203
+// contain a 1. Every checksum folds each answer
+// as check = (check * 131 + ans) % 1000000007.
+//
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64) -> Vec[i64] {
+    let n = 1 + t % 12;
+    let mut nums: Vec[i64] = [];
+    for i in 0..n {
+        nums.push(1 + (37 * t + 53 * i
+            + 17 * t * i) % 700);
+    }
+    nums
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed)
+            % 30);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [4, 6],
+        [],
+        [1],
+        [70000],
+        [2, 2, 2],
+        [3, 2, 1],
+        [1, 1, 1],
+        [6, 10, 15],
+        [4, 6, 8, 12],
+        [5, 5, 6, 6, 7],
+        [2, 4, 8, 16, 32],
+        [1, 2, 3, 4, 5, 6, 7, 8],
+        [8, 7, 6, 5, 4, 3, 2, 1],
+        [6, 6, 10, 15, 30],
+        [69999, 70000],
+        [70000, 69999],
+        [12, 18, 20, 27, 30, 36],
+    ];
+    let mut shown: Vec[String] = [];
+    for nums in cases.iter() {
+        shown.push(f"{Solution.total_beauty(nums)}");
+    }
+    println(shown.join(" "));
+    let mut big: i64 = 0;
+    for t in 0..200 {
+        big = fold(big, Solution.total_beauty(big_case(t)));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed = 3671;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        check = fold(check, Solution.total_beauty(nums));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
