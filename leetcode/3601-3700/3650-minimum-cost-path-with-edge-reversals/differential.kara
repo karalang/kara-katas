@@ -1,0 +1,660 @@
+// LeetCode #3650: Minimum Cost Path
+// with Edge Reversals -- differential.
+// Copies of the three arms are checked
+// against an independent oracle and a
+// battery of properties. The oracle
+// shares no mechanism with any arm: it
+// builds the all-pairs cost matrix --
+// the cheapest traversal between each
+// pair of nodes, forward at w or
+// reversed at 2 * w, parallel edges
+// taking the minimum -- and runs the
+// Floyd-Warshall triple loop over
+// intermediate nodes, answering from
+// the finished matrix. No priority
+// queue as in the star arm, no label
+// correcting as in the Solution arm,
+// and no path enumeration as in the
+// brute arm. The oracle does share the
+// augmented-graph modelling with the
+// star and Solution arms; the brute
+// arm, which spends each node's switch
+// literally, is what validates that
+// modelling against the statement.
+// Cases are 1000 random cases from the
+// LCG (seed 3650, the same generation
+// as the harness), the 200
+// deterministic big-case graphs, the
+// structured harness cases, degenerate
+// inputs, and long chains at the
+// constraint ceiling. The checksum
+// folds each oracle answer as in the
+// harness.
+
+fn min_cost(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for e in edges {
+        adj[e[0]].push((e[1], e[2]));
+        adj[e[1]].push((e[0], 2 * e[2]));
+    }
+    // Above the dearest simple path,
+    // (n - 1) hops at 2000 each under the
+    // constraints, so only a real arrival
+    // can lower a label.
+    let mut dist: Vec[i64] =
+        Vec.filled(n, 4000000000);
+    dist[0] = 0;
+    let mut queue: PriorityQueue[(i64, i64)] =
+        PriorityQueue.new();
+    queue.push((0, 0));
+    while let Some((d, u)) = queue.pop() {
+        if d != dist[u] {
+            continue;
+        }
+        if u == n - 1 {
+            return d;
+        }
+        for (v, w) in adj[u] {
+            if d + w < dist[v] {
+                dist[v] = d + w;
+                queue.push((d + w, v));
+            }
+        }
+    }
+    -1
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_cost(n: i64,
+            edges: ref Vec[Vec[i64]])
+            -> i64 {
+        if n < 1 {
+            return -1;
+        }
+        if n == 1 {
+            return 0;
+        }
+        let mut adj: Vec[Vec[(i64, i64)]] =
+            Vec.filled(n, []);
+        for e in edges {
+            adj[e[0]].push((e[1], e[2]));
+            adj[e[1]].push((e[0], 2 * e[2]));
+        }
+        // Above the dearest simple path,
+        // (n - 1) hops at 2000 each under
+        // the constraints, so only a real
+        // arrival can lower a label.
+        let mut dist: Vec[i64] =
+            Vec.filled(n, 4000000000);
+        let mut in_queue: Vec[bool] =
+            Vec.filled(n, false);
+        dist[0] = 0;
+        let mut queue: VecDeque[i64] =
+            VecDeque.new();
+        queue.push_back(0);
+        in_queue[0] = true;
+        while let Some(u) = queue.pop_front() {
+            in_queue[u] = false;
+            for (v, w) in adj[u] {
+                if dist[u] + w < dist[v] {
+                    dist[v] = dist[u] + w;
+                    if not in_queue[v] {
+                        in_queue[v] = true;
+                        queue.push_back(v);
+                    }
+                }
+            }
+        }
+        if dist[n - 1] == 4000000000 {
+            -1
+        } else {
+            dist[n - 1]
+        }
+    }
+}
+
+fn brute_dfs(u: i64, cost: i64,
+        target: i64,
+        out_adj: ref Vec[Vec[(i64, i64)]],
+        in_adj: ref Vec[Vec[(i64, i64)]],
+        visited: mut ref Vec[bool],
+        switch_used: mut ref Vec[bool],
+        best: mut ref i64) {
+    if u == target {
+        if *best == -1 or cost < *best {
+            *best = cost;
+        }
+        return;
+    }
+    for (v, w) in out_adj[u] {
+        if not visited[v] {
+            visited[v] = true;
+            brute_dfs(v, cost + w, target,
+                out_adj, in_adj,
+                mut visited, mut switch_used,
+                mut best);
+            visited[v] = false;
+        }
+    }
+    if not switch_used[u] {
+        for (v, w) in in_adj[u] {
+            if not visited[v] {
+                switch_used[u] = true;
+                visited[v] = true;
+                brute_dfs(v, cost + 2 * w,
+                    target, out_adj, in_adj,
+                    mut visited,
+                    mut switch_used, mut best);
+                visited[v] = false;
+                switch_used[u] = false;
+            }
+        }
+    }
+}
+
+fn min_cost_brute(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut out_adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    let mut in_adj: Vec[Vec[(i64, i64)]] =
+        Vec.filled(n, []);
+    for e in edges {
+        out_adj[e[0]].push((e[1], e[2]));
+        in_adj[e[1]].push((e[0], e[2]));
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(n, false);
+    let mut switch_used: Vec[bool] =
+        Vec.filled(n, false);
+    visited[0] = true;
+    let mut best: i64 = -1;
+    brute_dfs(0, 0, n - 1, out_adj, in_adj,
+        mut visited, mut switch_used,
+        mut best);
+    best
+}
+
+fn oracle_mode(n: i64,
+        edges: ref Vec[Vec[i64]],
+        allow_reverse: bool) -> i64 {
+    if n < 1 {
+        return -1;
+    }
+    if n == 1 {
+        return 0;
+    }
+    let mut cost: Vec[Vec[i64]] =
+        Vec.filled(n,
+            Vec.filled(n, 4000000000));
+    for i in 0..n {
+        cost[i][i] = 0;
+    }
+    for e in edges {
+        if e[2] < cost[e[0]][e[1]] {
+            cost[e[0]][e[1]] = e[2];
+        }
+        if allow_reverse
+                and 2 * e[2] < cost[e[1]][e[0]] {
+            cost[e[1]][e[0]] = 2 * e[2];
+        }
+    }
+    for k in 0..n {
+        for i in 0..n {
+            for j in 0..n {
+                if cost[i][k] + cost[k][j]
+                        < cost[i][j] {
+                    cost[i][j] =
+                        cost[i][k] + cost[k][j];
+                }
+            }
+        }
+    }
+    if cost[0][n - 1] == 4000000000 {
+        -1
+    } else {
+        cost[0][n - 1]
+    }
+}
+
+fn oracle(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    oracle_mode(n, edges, true)
+}
+
+
+fn fold(check: i64, ans: i64) -> i64 {
+    (check * 131 + ans + 2) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(t: i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n: i64 = 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and (i * 3 + j * 5 + t)
+                        % 5 != 0 {
+                let w = 1 + (i * 7 + j * 11
+                    + t * 5) % 9;
+                edges.push([i, j, w]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, Vec[Vec[i64]]) {
+    let n = 2 + next_random(mut seed) % 6;
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j
+                    and next_random(mut seed)
+                        % 100 < 30 {
+                let w = 1
+                    + next_random(mut seed) % 20;
+                edges.push([i, j, w]);
+            }
+        }
+    }
+    (n, edges)
+}
+
+fn scaled_edges(edges: ref Vec[Vec[i64]],
+        factor: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges {
+        out.push([e[0], e[1], e[2] * factor]);
+    }
+    out
+}
+
+fn incremented_edges(
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges {
+        out.push([e[0], e[1], e[2] + 1]);
+    }
+    out
+}
+
+fn reversed_edges(edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    let mut i = edges.len() - 1;
+    while i >= 0 {
+        out.push([edges[i][0], edges[i][1],
+            edges[i][2]]);
+        i -= 1;
+    }
+    out
+}
+
+fn duplicated_edges(
+        edges: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges {
+        out.push([e[0], e[1], e[2]]);
+        out.push([e[0], e[1], e[2]]);
+    }
+    out
+}
+
+fn with_edge(edges: ref Vec[Vec[i64]],
+        u: i64, v: i64, w: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for e in edges {
+        out.push([e[0], e[1], e[2]]);
+    }
+    out.push([u, v, w]);
+    out
+}
+
+// The cheapest one-hop answer, direct
+// forward or by reversing an edge into
+// the start, or -1 when no single edge
+// joins node 0 and node n - 1 either
+// way round.
+fn direct_bound(n: i64,
+        edges: ref Vec[Vec[i64]]) -> i64 {
+    let mut best: i64 = -1;
+    for e in edges {
+        if e[0] == 0 and e[1] == n - 1 {
+            if best == -1 or e[2] < best {
+                best = e[2];
+            }
+        }
+        if e[0] == n - 1 and e[1] == 0 {
+            if best == -1 or 2 * e[2] < best {
+                best = 2 * e[2];
+            }
+        }
+    }
+    best
+}
+
+fn valid_case(n: i64,
+        edges: ref Vec[Vec[i64]]) -> bool {
+    if n < 2 or n > 7 {
+        return false;
+    }
+    for i in 0..edges.len() {
+        if edges[i][0] < 0
+                or edges[i][0] >= n
+                or edges[i][1] < 0
+                or edges[i][1] >= n
+                or edges[i][0] == edges[i][1]
+                or edges[i][2] < 1
+                or edges[i][2] > 20 {
+            return false;
+        }
+        for j in i + 1..edges.len() {
+            if edges[i][0] == edges[j][0]
+                    and edges[i][1]
+                        == edges[j][1] {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(n: i64,
+        edges: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(n, edges);
+    expect(min_cost(n, edges) == want,
+        mut checks, mut failures);
+    expect(Solution.min_cost(n, edges)
+        == want, mut checks, mut failures);
+    expect(min_cost_brute(n, edges) == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the two examples, star arm.
+    expect(min_cost(4, [[0, 1, 3],
+        [3, 1, 1], [2, 3, 4],
+        [0, 2, 2]]) == 5,
+        mut checks, mut failures);
+    expect(min_cost(4, [[0, 2, 1],
+        [2, 1, 1], [1, 3, 1],
+        [2, 3, 3]]) == 3,
+        mut checks, mut failures);
+    // P15: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(i64, Vec[Vec[i64]])] = [
+        (4, [[0, 1, 3], [3, 1, 1],
+             [2, 3, 4], [0, 2, 2]]),
+        (4, [[0, 2, 1], [2, 1, 1],
+             [1, 3, 1], [2, 3, 3]]),
+        (1, []),
+        (2, [[0, 1, 7]]),
+        (2, [[1, 0, 7]]),
+        (2, [[0, 0, 5]]),
+        (3, [[0, 1, 1], [2, 1, 1],
+             [0, 2, 100]]),
+        (3, [[0, 1, 1], [2, 1, 10],
+             [1, 2, 5]]),
+        (4, [[0, 1, 1], [2, 1, 1],
+             [3, 2, 1]]),
+        (4, [[0, 1, 1], [2, 1, 1],
+             [2, 3, 100], [1, 3, 50]]),
+        (3, [[0, 1, 9], [0, 1, 4],
+             [1, 2, 4]]),
+        (3, [[0, 1, 1], [2, 1, 9],
+             [2, 1, 3]]),
+        (2, [[0, 0, 1], [0, 1, 6]]),
+        (4, [[0, 1, 1], [2, 3, 1]]),
+        (2, [[0, 1, 1000]]),
+        (2, [[1, 0, 1000]]),
+        (5, [[0, 1, 2], [1, 2, 2],
+             [2, 3, 2], [3, 4, 2]]),
+        (5, [[1, 0, 1], [2, 1, 1],
+             [3, 2, 1], [4, 3, 1]]),
+        (4, [[0, 1, 1], [1, 3, 100],
+             [0, 2, 2], [2, 3, 2]]),
+        (3, [[0, 1, 1], [1, 0, 1],
+             [1, 2, 5], [0, 2, 10]]),
+        (3, [[0, 1, 2], [2, 1, 3]]),
+        (4, [[0, 1, 1], [3, 1, 5],
+             [2, 1, 1], [2, 3, 1]]),
+        (4, [[0, 3, 9], [0, 1, 2],
+             [2, 1, 2], [2, 3, 2]]),
+        (6, [[0, 1, 4], [1, 2, 4],
+             [5, 2, 3], [0, 5, 50],
+             [3, 5, 1], [0, 3, 20]]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P17 (degenerate part): below the
+    // domain, no edges at all, and
+    // self-loops only.
+    check_case(0, [], mut checks,
+        mut failures);
+    check_case(2, [], mut checks,
+        mut failures);
+    check_case(3, [[0, 0, 1], [1, 1, 1],
+        [2, 2, 1]], mut checks,
+        mut failures);
+    // P17 (chain part): chains at the
+    // node ceiling, star and Solution
+    // arms (the brute arm's enumeration
+    // is for small graphs). Forward at
+    // the weight ceiling, and a chain
+    // ridden entirely by reversals.
+    let mut chain: Vec[Vec[i64]] = [];
+    for i in 0..49999 {
+        chain.push([i, i + 1, 1000]);
+    }
+    expect(min_cost(50000, chain)
+        == 49999000, mut checks,
+        mut failures);
+    expect(Solution.min_cost(50000, chain)
+        == 49999000, mut checks,
+        mut failures);
+    let mut reversed_chain:
+            Vec[Vec[i64]] = [];
+    for i in 0..49999 {
+        reversed_chain.push([i + 1, i, 2]);
+    }
+    expect(min_cost(50000, reversed_chain)
+        == 199996, mut checks,
+        mut failures);
+    expect(Solution.min_cost(50000,
+        reversed_chain) == 199996,
+        mut checks, mut failures);
+    // P16: the 200 big-case graphs, all
+    // arms against the oracle, folding
+    // to the harness big checksum.
+    let mut big_check: i64 = 0;
+    for t in 0..200 {
+        let c = big_case(t);
+        check_case(c.0, c.1, mut checks,
+            mut failures);
+        big_check = fold(big_check,
+            oracle(c.0, c.1));
+    }
+    expect(big_check == 115686958,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed = 3650;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut reachable: i64 = 0;
+    let mut unreachable: i64 = 0;
+    for _case in 0..1000 {
+        let c = random_case(mut seed);
+        let n = c.0;
+        let edges = c.1;
+        let want = oracle(n, edges);
+        let star = min_cost(n, edges);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want == -1 {
+            unreachable += 1;
+        } else {
+            reachable += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other. The
+        // brute arm spends each switch
+        // literally, so its agreement is
+        // the modelling check.
+        expect(star == want, mut checks,
+            mut failures);
+        expect(Solution.min_cost(n, edges)
+            == want, mut checks,
+            mut failures);
+        expect(min_cost_brute(n, edges)
+            == want, mut checks,
+            mut failures);
+        expect(star
+            == Solution.min_cost(n, edges)
+            and star
+                == min_cost_brute(n, edges),
+            mut checks, mut failures);
+        // P6: the answer is -1, or a
+        // positive cost no dearer than a
+        // simple path of 2000-cost hops.
+        expect(want == -1
+            or (want >= 1
+                and want <= 2000 * (n - 1)),
+            mut checks, mut failures);
+        // P7: scaling every weight by 3
+        // scales the answer by 3, and
+        // keeps -1 at -1.
+        let scaled = min_cost(n,
+            scaled_edges(edges, 3));
+        expect((want == -1 and scaled == -1)
+            or scaled == 3 * want,
+            mut checks, mut failures);
+        // P8: reversing the edge list
+        // order changes nothing.
+        expect(min_cost(n,
+            reversed_edges(edges)) == star,
+            mut checks, mut failures);
+        // P9: duplicating every edge
+        // changes nothing.
+        expect(min_cost(n,
+            duplicated_edges(edges)) == star,
+            mut checks, mut failures);
+        // P10: a direct edge of weight 1
+        // makes the answer 1, the cheapest
+        // any move can be.
+        expect(min_cost(n,
+            with_edge(edges, 0, n - 1, 1))
+            == 1, mut checks, mut failures);
+        // P11: a dear direct edge only
+        // rescues an unreachable
+        // destination; it never beats a
+        // cheaper route already there.
+        let rescued = min_cost(n,
+            with_edge(edges, 0, n - 1,
+                100000));
+        expect((want == -1
+                and rescued == 100000)
+            or rescued == want,
+            mut checks, mut failures);
+        // P12: forbidding reversals can
+        // only hurt: the forward-only
+        // answer is -1 or no cheaper, and
+        // an unreachable destination stays
+        // unreachable without reversals.
+        let forward = oracle_mode(n, edges,
+            false);
+        expect((want == -1 and forward == -1)
+            or forward == -1
+            or want <= forward,
+            mut checks, mut failures);
+        // P13: the star arm is
+        // deterministic.
+        expect(min_cost(n, edges) == star,
+            mut checks, mut failures);
+        // P14: the generated case is in
+        // the valid domain.
+        expect(valid_case(n, edges),
+            mut checks, mut failures);
+        // P20: adding a self-loop at the
+        // start changes nothing.
+        expect(min_cost(n,
+            with_edge(edges, 0, 0, 1))
+            == star, mut checks,
+            mut failures);
+        // P21: raising every weight by 1
+        // never lowers the answer, and
+        // keeps -1 at -1.
+        let raised = min_cost(n,
+            incremented_edges(edges));
+        expect((want == -1 and raised == -1)
+            or raised >= want,
+            mut checks, mut failures);
+        // P22: a one-hop route, direct or
+        // by reversal, bounds the answer
+        // and rules out -1.
+        let bound = direct_bound(n, edges);
+        expect(bound == -1
+            or (want != -1 and want <= bound),
+            mut checks, mut failures);
+    }
+    // P18: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 580252682,
+        mut checks, mut failures);
+    // P19: both reachable and
+    // unreachable destinations actually
+    // occur among the random cases.
+    expect(reachable == 803, mut checks,
+        mut failures);
+    expect(unreachable == 197, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

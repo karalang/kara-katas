@@ -1,0 +1,121 @@
+// Differential: 3 arms vs literal-definition oracle.
+fn star(nums: ref Vec[i64]) -> i64 {
+    let mut mags: Vec[i64] = [];
+    for v in nums { mags.push(v.abs()); }
+    mags.sort();
+    let mut ans: i64 = 0;
+    let mut right: i64 = 0;
+    for i in 0..mags.len() {
+        if right < i + 1 { right = i + 1; }
+        while right < mags.len() and mags[right] <= 2 * mags[i] { right += 1; }
+        ans += right - i - 1;
+    }
+    ans
+}
+fn solution(nums: ref Vec[i64]) -> i64 {
+    let mut mags: Vec[i64] = [];
+    for v in nums { mags.push(v.abs()); }
+    mags.sort();
+    let mut ans: i64 = 0;
+    for i in 0..mags.len() {
+        let limit = 2 * mags[i];
+        let end = mags.partition_point(|v| *v <= limit);
+        if end > i + 1 { ans += end - i - 1; }
+    }
+    ans
+}
+fn brute(nums: ref Vec[i64]) -> i64 {
+    let mut ans: i64 = 0;
+    for i in 0..nums.len() {
+        for j in (i + 1)..nums.len() {
+            let a = nums[i]; let b = nums[j];
+            if (a-b).abs().min((a+b).abs()) <= a.abs().min(b.abs())
+               and (a-b).abs().max((a+b).abs()) >= a.abs().max(b.abs()) { ans += 1; }
+        }
+    }
+    ans
+}
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    // frequency of magnitudes in a SortedMap, count by value pairs
+    let mut freq: SortedMap[i64, i64] = SortedMap.new();
+    for v in nums {
+        let m = v.abs();
+        freq[m] = (freq.get(m) ?? 0) + 1;
+    }
+    let mut vals: Vec[i64] = [];
+    for (m, _c) in freq { vals.push(m); }
+    let mut ans: i64 = 0;
+    for i in 0..vals.len() {
+        let ci = freq[vals[i]];
+        ans += ci * (ci - 1) / 2;
+        for j in (i + 1)..vals.len() {
+            if vals[j] <= 2 * vals[i] { ans += ci * freq[vals[j]]; }
+        }
+    }
+    ans
+}
+fn fold(check: i64, got: i64) -> i64 { (check * 131 + got) % 1000000007 }
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+fn random_case(seed: mut ref i64) -> Vec[i64] {
+    let n = 2 + next_random(mut seed) % 40;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n { nums.push(next_random(mut seed) % 2001 - 1000); }
+    nums
+}
+fn constructed_case(x: i64, y: i64, z: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for i in 0..(6 + x + y) { nums.push((i * (3 + z) + x * 7 - y * 5 + 200) % 97 - 48); }
+    nums
+}
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    let mut seed = 3649;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let nums = random_case(mut seed);
+        let want = oracle(nums);
+        check = fold(check, want);
+        checks += 4;
+        if star(nums) != want { failures += 1; }
+        if solution(nums) != want { failures += 1; }
+        if brute(nums) != want { failures += 1; }
+        let n = nums.len();
+        if want < 0 or want > n * (n - 1) / 2 { failures += 1; }
+    }
+    for x in 0..5 { for y in 0..5 { for z in 0..5 {
+        let nums = constructed_case(x, y, z);
+        checks += 3;
+        if star(nums) != oracle(nums) { failures += 1; }
+        if solution(nums) != oracle(nums) { failures += 1; }
+        if brute(nums) != oracle(nums) { failures += 1; }
+    } } }
+    // exhaustive small values in -3..3, length 4
+    for a in -3..4 { for b in -3..4 { for c in -3..4 { for d in -3..4 {
+        let nums: Vec[i64] = [a, b, c, d];
+        checks += 3;
+        if star(nums) != oracle(nums) { failures += 1; }
+        if solution(nums) != oracle(nums) { failures += 1; }
+        if brute(nums) != oracle(nums) { failures += 1; }
+    } } } }
+    // examples + sign invariance + scaling invariance
+    let ex: Vec[Vec[i64]] = [[0,1,2,3],[-3,2,-1,4],[1,10,100,1000]];
+    let want_ex: Vec[i64] = [2, 4, 0];
+    for i in 0..3 {
+        checks += 1;
+        if star(ex[i]) != want_ex[i] { failures += 1; }
+    }
+    for _case in 0..200 {
+        let nums = random_case(mut seed);
+        let mut neg: Vec[i64] = [];
+        let mut scaled: Vec[i64] = [];
+        for v in nums { neg.push(-v); scaled.push(v * 7); }
+        checks += 2;
+        if star(neg) != star(nums) { failures += 1; }
+        if star(scaled) != star(nums) { failures += 1; }
+    }
+    println(f"1000 cases: checksum {check}, {checks} checks over 3 arms: {failures} failures");
+}

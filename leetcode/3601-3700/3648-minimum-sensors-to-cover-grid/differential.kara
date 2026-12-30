@@ -1,0 +1,480 @@
+// LeetCode #3648: Minimum Sensors to Cover
+// Grid -- differential. Copies of the three
+// arms are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm:
+// it counts bands along a side by repeated
+// subtraction -- start with the whole side
+// remaining, subtract one sensor width
+// 2k + 1 at a time, count the subtractions
+// -- and multiplies the row and column
+// counts (not the star arm's ceiling
+// division, not the Solution arm's greedy
+// centre placement, and not the brute arm's
+// cell-by-cell grid marking). Cases are the
+// 1000 harness random cases (LCG seed 3648,
+// kinds keeping the brute arm's grid to at
+// most 40000 cells), the 125 constructed
+// cases, the structured harness cases,
+// exhaustive small grids (every n and m in
+// 1..12 with every k in 0..6, all arms,
+// plus a placement-validity check that an
+// explicit centre grid of the claimed size
+// really covers every cell), large
+// structured cases up to the 10^3 ceiling,
+// and 50 large random cases with n and m in
+// 1..1000 and k in 0..1000 continuing the
+// same LCG, where the brute arm does not
+// run because its grid there is up to 10^6
+// cells a case. Checksums fold each answer
+// as in the harness.
+//
+fn min_sensors(n: i64, m: i64, k: i64) -> i64 {
+    let width = 2 * k + 1;
+    n.div_ceil(width) * m.div_ceil(width)
+}
+
+
+fn sol_centres(len: i64, k: i64) -> Vec[i64] {
+    let mut centres: Vec[i64] = [];
+    let mut first_uncovered: i64 = 0;
+    while first_uncovered < len {
+        let centre =
+            (first_uncovered + k).min(len - 1);
+        centres.push(centre);
+        first_uncovered = centre + k + 1;
+    }
+    centres
+}
+
+fn sol_min_sensors(n: i64, m: i64, k: i64)
+        -> i64 {
+    sol_centres(n, k).len()
+        * sol_centres(m, k).len()
+}
+
+struct Solution {}
+
+impl Solution {
+    fn min_sensors(n: i64, m: i64, k: i64)
+            -> i64 {
+        sol_min_sensors(n, m, k)
+    }
+}
+
+
+#[derive(Copy, Clone)]
+struct Sensor {
+    r: i64,
+    c: i64,
+}
+
+impl Sensor {
+    fn covers(self, r: i64, c: i64, k: i64)
+            -> bool {
+        (self.r - r).abs().max((self.c - c).abs())
+            <= k
+    }
+}
+
+fn min_sensors_brute(n: i64, m: i64, k: i64)
+        -> i64 {
+    let mut covered: Vec[bool] =
+        Vec.filled(n * m, false);
+    let mut sensors: Vec[Sensor] = [];
+    for r in 0..n {
+        for c in 0..m {
+            if not covered[r * m + c] {
+                let sensor = Sensor {
+                    r: (r + k).min(n - 1),
+                    c: (c + k).min(m - 1),
+                };
+                sensors.push(sensor);
+                let r_lo = (sensor.r - k).max(0);
+                let r_hi = (sensor.r + k).min(n - 1);
+                let c_lo = (sensor.c - k).max(0);
+                let c_hi = (sensor.c + k).min(m - 1);
+                for rr in r_lo..r_hi + 1 {
+                    for cc in c_lo..c_hi + 1 {
+                        if sensor.covers(rr, cc, k) {
+                            covered[rr * m + cc] =
+                                true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    sensors.len()
+}
+
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64)
+        -> (i64, i64, i64) {
+    let kind = next_random(mut seed) % 4;
+    if kind == 0 {
+        (1 + next_random(mut seed) % 40,
+         1 + next_random(mut seed) % 40,
+         next_random(mut seed) % 6)
+    } else if kind == 1 {
+        (1 + next_random(mut seed) % 200,
+         1 + next_random(mut seed) % 200,
+         next_random(mut seed) % 21)
+    } else if kind == 2 {
+        (1 + next_random(mut seed) % 1000,
+         1 + next_random(mut seed) % 30,
+         next_random(mut seed) % 11)
+    } else {
+        (1 + next_random(mut seed) % 30,
+         1 + next_random(mut seed) % 1000,
+         next_random(mut seed) % 11)
+    }
+}
+
+fn constructed_case(x: i64, y: i64, z: i64)
+        -> (i64, i64, i64) {
+    (1 + 23 * x + 7 * y,
+     1 + 29 * y + 11 * z,
+     3 * z + x)
+}
+
+
+// ---- oracle: bands by repeated subtraction
+fn oracle_bands(len: i64, k: i64) -> i64 {
+    let mut bands: i64 = 0;
+    let mut remaining = len;
+    while remaining > 0 {
+        bands += 1;
+        remaining -= 2 * k + 1;
+    }
+    bands
+}
+
+fn oracle_answer(n: i64, m: i64, k: i64)
+        -> i64 {
+    oracle_bands(n, k) * oracle_bands(m, k)
+}
+
+// Placement validity, checked directly from
+// the definition: centres at k, k + w,
+// k + 2w, ... along each side, clamped to
+// the last index, pair up into a sensor
+// grid; its size must be the claimed answer
+// and every cell must lie within k rows of
+// some row centre and k columns of some
+// column centre.
+fn placement_ok(n: i64, m: i64, k: i64,
+        ans: i64) -> bool {
+    let width = 2 * k + 1;
+    let mut rows: Vec[i64] = [];
+    let mut start: i64 = 0;
+    while start < n {
+        rows.push((start + k).min(n - 1));
+        start += width;
+    }
+    let mut cols: Vec[i64] = [];
+    start = 0;
+    while start < m {
+        cols.push((start + k).min(m - 1));
+        start += width;
+    }
+    if rows.len() * cols.len() != ans {
+        return false;
+    }
+    for r in 0..n {
+        let mut row_ok = false;
+        for i in 0..rows.len() {
+            if (rows[i] - r).abs() <= k {
+                row_ok = true;
+            }
+        }
+        if not row_ok {
+            return false;
+        }
+    }
+    for c in 0..m {
+        let mut col_ok = false;
+        for i in 0..cols.len() {
+            if (cols[i] - c).abs() <= k {
+                col_ok = true;
+            }
+        }
+        if not col_ok {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case_all(n: i64, m: i64, k: i64,
+        want: mut ref i64,
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    *want = oracle_answer(n, m, k);
+    let star = min_sensors(n, m, k);
+    let sol = Solution.min_sensors(n, m, k);
+    let brute = min_sensors_brute(n, m, k);
+    let width = 2 * k + 1;
+    // P1-P4: arms against oracle and each
+    // other. P6: bounds. P7: symmetry in n
+    // and m. P8: one sensor exactly when one
+    // square spans both sides. P9/P10:
+    // monotonicity in n and in k. P11: area
+    // lower bound. P13: determinism.
+    expect(star == *want,
+        mut checks, mut failures);
+    expect(sol == *want,
+        mut checks, mut failures);
+    expect(brute == *want,
+        mut checks, mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    expect(star >= 1 and star <= n * m,
+        mut checks, mut failures);
+    expect(min_sensors(m, n, k) == star,
+        mut checks, mut failures);
+    expect((star == 1)
+            == (n <= width and m <= width),
+        mut checks, mut failures);
+    expect(n >= 1000
+            or min_sensors(n + 1, m, k) >= star,
+        mut checks, mut failures);
+    expect(min_sensors(n, m, k + 1) <= star,
+        mut checks, mut failures);
+    expect(star * width * width >= n * m,
+        mut checks, mut failures);
+    expect(min_sensors(n, m, k) == star,
+        mut checks, mut failures);
+    star
+}
+
+fn check_case_fast(n: i64, m: i64, k: i64,
+        want: mut ref i64,
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    *want = oracle_answer(n, m, k);
+    let star = min_sensors(n, m, k);
+    let sol = Solution.min_sensors(n, m, k);
+    let width = 2 * k + 1;
+    // P1, P2, P4 (star/Solution), P6-P11,
+    // P13; the brute arm's grid is up to
+    // 10^6 cells at these sizes and it does
+    // not run here.
+    expect(star == *want,
+        mut checks, mut failures);
+    expect(sol == *want,
+        mut checks, mut failures);
+    expect(star == sol,
+        mut checks, mut failures);
+    expect(star >= 1 and star <= n * m,
+        mut checks, mut failures);
+    expect(min_sensors(m, n, k) == star,
+        mut checks, mut failures);
+    expect((star == 1)
+            == (n <= width and m <= width),
+        mut checks, mut failures);
+    expect(n >= 1000
+            or min_sensors(n + 1, m, k) >= star,
+        mut checks, mut failures);
+    expect(min_sensors(n, m, k + 1) <= star,
+        mut checks, mut failures);
+    expect(star * width * width >= n * m,
+        mut checks, mut failures);
+    expect(min_sensors(n, m, k) == star,
+        mut checks, mut failures);
+    star
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P20: the oracle itself, on values known
+    // by hand.
+    expect(oracle_bands(1000, 0) == 1000,
+        mut checks, mut failures);
+    expect(oracle_bands(1000, 499) == 2,
+        mut checks, mut failures);
+    expect(oracle_bands(5, 1) == 2,
+        mut checks, mut failures);
+    expect(oracle_answer(5, 5, 1) == 4,
+        mut checks, mut failures);
+    expect(oracle_answer(2, 2, 2) == 1,
+        mut checks, mut failures);
+    // P5: the examples and the boundary
+    // around one sensor's square, on all
+    // three arms where applicable.
+    expect(min_sensors(5, 5, 1) == 4,
+        mut checks, mut failures);
+    expect(min_sensors(2, 2, 2) == 1,
+        mut checks, mut failures);
+    expect(Solution.min_sensors(5, 5, 1) == 4,
+        mut checks, mut failures);
+    expect(Solution.min_sensors(2, 2, 2) == 1,
+        mut checks, mut failures);
+    expect(min_sensors_brute(5, 5, 1) == 4,
+        mut checks, mut failures);
+    expect(min_sensors_brute(2, 2, 2) == 1,
+        mut checks, mut failures);
+    expect(min_sensors(1, 1, 0) == 1,
+        mut checks, mut failures);
+    expect(min_sensors(3, 3, 1) == 1,
+        mut checks, mut failures);
+    expect(min_sensors(4, 4, 1) == 4,
+        mut checks, mut failures);
+    // P15: the structured harness cases, all
+    // arms against the oracle.
+    let cases: Vec[(i64, i64, i64)] = [
+        (5, 5, 1), (2, 2, 2), (1, 1, 0),
+        (1, 1, 1000), (3, 3, 1), (4, 3, 1),
+        (6, 6, 1), (7, 7, 1), (10, 1, 0),
+        (1, 10, 0), (30, 30, 0),
+        (1000, 1000, 1000), (1000, 999, 499),
+        (999, 1000, 499), (1000, 1000, 333),
+        (1000, 1, 0), (1, 1000, 0),
+        (17, 29, 3), (100, 7, 2),
+    ];
+    for (n, m, k) in cases {
+        let mut want: i64 = 0;
+        check_case_all(n, m, k,
+            mut want, mut checks,
+            mut failures);
+    }
+    // P16: the 125 constructed cases, all
+    // arms against the oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let (n, m, k) =
+                    constructed_case(x, y, z);
+                let mut want: i64 = 0;
+                check_case_all(n, m, k,
+                    mut want, mut checks,
+                    mut failures);
+                big_fold = fold(big_fold, want);
+            }
+        }
+    }
+    expect(big_fold == 915515899,
+        mut checks, mut failures);
+    // P17: exhaustive small grids, every n
+    // and m in 1..12 with every k in 0..6,
+    // all arms against the oracle; P12:
+    // placement validity on each.
+    for n in 1..13 {
+        for m in 1..13 {
+            for k in 0..7 {
+                let mut want: i64 = 0;
+                let star = check_case_all(
+                    n, m, k, mut want,
+                    mut checks, mut failures);
+                expect(placement_ok(n, m, k, star),
+                    mut checks, mut failures);
+            }
+        }
+    }
+    // The 1000 harness random cases, all arms
+    // against the oracle. P14: each generated
+    // case is in the valid domain. P21: the
+    // checksum folded from the oracle's
+    // answers is the harness random checksum.
+    // P22: single-sensor answers and k = 0
+    // cases both actually occur (9 and 97).
+    let mut seed = 3648;
+    let mut check_fold: i64 = 0;
+    let mut ones: i64 = 0;
+    let mut zero_k: i64 = 0;
+    for _case in 0..1000 {
+        let (n, m, k) = random_case(mut seed);
+        expect(n >= 1 and n <= 1000
+                and m >= 1 and m <= 1000
+                and k >= 0 and k <= 1000,
+            mut checks, mut failures);
+        let mut want: i64 = 0;
+        check_case_all(n, m, k,
+            mut want, mut checks,
+            mut failures);
+        check_fold = fold(check_fold, want);
+        if want == 1 {
+            ones += 1;
+        }
+        if k == 0 {
+            zero_k += 1;
+        }
+    }
+    expect(check_fold == 8511325,
+        mut checks, mut failures);
+    expect(ones == 9, mut checks, mut failures);
+    expect(zero_k == 97,
+        mut checks, mut failures);
+    // P18: large structured cases up to the
+    // 10^3 ceiling, star and Solution arms
+    // against the oracle, with answers pinned
+    // to known values.
+    let large: Vec[(i64, i64, i64)] = [
+        (1000, 1000, 0), (1000, 1000, 1),
+        (1000, 1000, 499), (1000, 1000, 500),
+        (1000, 1000, 1000), (999, 999, 1),
+        (1000, 1, 0), (1, 1000, 0),
+        (1000, 999, 333), (997, 991, 7),
+    ];
+    for (n, m, k) in large {
+        let mut want: i64 = 0;
+        check_case_fast(n, m, k,
+            mut want, mut checks,
+            mut failures);
+    }
+    expect(min_sensors(1000, 1000, 0)
+            == 1000000,
+        mut checks, mut failures);
+    expect(min_sensors(1000, 1000, 1)
+            == 111556,
+        mut checks, mut failures);
+    expect(min_sensors(1000, 1000, 499) == 4,
+        mut checks, mut failures);
+    expect(min_sensors(1000, 1000, 500) == 1,
+        mut checks, mut failures);
+    expect(min_sensors(999, 999, 1) == 110889,
+        mut checks, mut failures);
+    expect(min_sensors(997, 991, 7) == 4489,
+        mut checks, mut failures);
+    // P19: 50 large random cases with n and m
+    // in 1..1000 and k in 0..1000, continuing
+    // the same LCG past the harness draws,
+    // star and Solution arms against the
+    // oracle, folding to a pinned checksum.
+    let mut large_fold: i64 = 0;
+    for _case in 0..50 {
+        let n = 1 + next_random(mut seed) % 1000;
+        let m = 1 + next_random(mut seed) % 1000;
+        let k = next_random(mut seed) % 1001;
+        let mut want: i64 = 0;
+        check_case_fast(n, m, k,
+            mut want, mut checks,
+            mut failures);
+        large_fold = fold(large_fold, want);
+    }
+    expect(large_fold == 800961118,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_fold}, {checks} checks over 3 arms: {failures} failures");
+}

@@ -1,0 +1,588 @@
+// LeetCode #3647: Maximum Weight in Two
+// Bags -- differential. Copies of the three
+// arms are checked against an independent
+// oracle and a battery of properties. The
+// oracle shares no mechanism with any arm:
+// it keeps the explicit set of reachable
+// load pairs as encoded integers
+// a * 512 + b in a Vec, and for each item
+// expands the set three ways (skip, into
+// bag 1, into bag 2), sorts it and drops
+// duplicates -- no reachable grid scanned
+// downward, no capacity value table, and no
+// assignment recursion. The encoding is
+// safe because both loads stay at most 300
+// in every case here, under the 512 stride.
+// Cases are the 1000 harness random cases
+// (LCG seed 3647, at most 10 items so the
+// brute arm's 3^n assignments stay
+// feasible), the 125 constructed cases, the
+// structured harness cases, exhaustive
+// small weight tuples, 30 medium random
+// cases continuing the same LCG (25 items,
+// capacities up to 90; star and Solution
+// arms against the oracle, the brute arm's
+// 3^25 assignments being infeasible), and
+// large structured cases at the capacity
+// ceiling. Checksums fold each answer as
+// in the harness.
+//
+fn max_weight(weights: ref Vec[i64],
+        w1: i64, w2: i64) -> i64 {
+    let stride = w2 + 1;
+    let mut dp: Vec[bool] =
+        Vec.filled((w1 + 1) * stride, false);
+    dp[0] = true;
+    for i in 0..weights.len() {
+        let x = weights[i];
+        for a in (0..w1 + 1).rev() {
+            for b in (0..w2 + 1).rev() {
+                if dp[a * stride + b] {
+                    if a + x <= w1 {
+                        dp[(a + x) * stride + b]
+                            = true;
+                    }
+                    if b + x <= w2 {
+                        dp[a * stride + b + x]
+                            = true;
+                    }
+                }
+            }
+        }
+    }
+    let mut best: i64 = 0;
+    for a in 0..w1 + 1 {
+        for b in 0..w2 + 1 {
+            if dp[a * stride + b]
+                    and a + b > best {
+                best = a + b;
+            }
+        }
+    }
+    best
+}
+
+fn sol_max_weight(weights: ref Vec[i64],
+        w1: i64, w2: i64) -> i64 {
+    let stride = w2 + 1;
+    let mut f: Vec[i64] =
+        Vec.filled((w1 + 1) * stride, 0);
+    for i in 0..weights.len() {
+        let x = weights[i];
+        for j in (0..w1 + 1).rev() {
+            for k in (0..w2 + 1).rev() {
+                if x <= j
+                        and f[(j - x) * stride + k]
+                            + x
+                            > f[j * stride + k] {
+                    f[j * stride + k] =
+                        f[(j - x) * stride + k]
+                        + x;
+                }
+                if x <= k
+                        and f[j * stride + k - x]
+                            + x
+                            > f[j * stride + k] {
+                    f[j * stride + k] =
+                        f[j * stride + k - x]
+                        + x;
+                }
+            }
+        }
+    }
+    f[w1 * stride + w2]
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_weight(weights: ref Vec[i64],
+            w1: i64, w2: i64) -> i64 {
+        sol_max_weight(weights, w1, w2)
+    }
+}
+
+fn brute_search(weights: ref Vec[i64],
+        index: i64, room1: i64,
+        room2: i64) -> i64 {
+    if index == weights.len() {
+        return 0;
+    }
+    let x = weights[index];
+    let mut best = brute_search(weights,
+        index + 1, room1, room2);
+    if x <= room1 {
+        let packed = x + brute_search(weights,
+            index + 1, room1 - x, room2);
+        if packed > best {
+            best = packed;
+        }
+    }
+    if x <= room2 {
+        let packed = x + brute_search(weights,
+            index + 1, room1, room2 - x);
+        if packed > best {
+            best = packed;
+        }
+    }
+    best
+}
+
+fn max_weight_brute(weights: ref Vec[i64],
+        w1: i64, w2: i64) -> i64 {
+    brute_search(weights, 0, w1, w2)
+}
+
+fn fold(check: i64, got: i64) -> i64 {
+    (check * 131 + got) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn random_case(seed: mut ref i64,
+        weights: mut ref Vec[i64],
+        w1: mut ref i64, w2: mut ref i64) {
+    let n = 1 + next_random(mut seed) % 10;
+    for _i in 0..n {
+        weights.push(
+            1 + next_random(mut seed) % 15);
+    }
+    *w1 = 1 + next_random(mut seed) % 30;
+    *w2 = 1 + next_random(mut seed) % 30;
+}
+
+fn constructed_case(x: i64, y: i64, z: i64,
+        weights: mut ref Vec[i64],
+        w1: mut ref i64, w2: mut ref i64) {
+    for i in 0..12 {
+        weights.push(1 + (x * 11 + y * 7
+            + z * 5 + i * 13 + i * i * 3)
+            % 17);
+    }
+    *w1 = 18 + x * 4 + y * 2;
+    *w2 = 16 + z * 5 + y;
+}
+
+fn oracle_max_weight(weights: ref Vec[i64],
+        w1: i64, w2: i64) -> i64 {
+    let mut pairs: Vec[i64] = [0];
+    for i in 0..weights.len() {
+        let x = weights[i];
+        let mut next: Vec[i64] = [];
+        for j in 0..pairs.len() {
+            let code = pairs[j];
+            let a = code / 512;
+            let b = code % 512;
+            next.push(code);
+            if a + x <= w1 {
+                next.push(code + x * 512);
+            }
+            if b + x <= w2 {
+                next.push(code + x);
+            }
+        }
+        next.sort();
+        let mut dedup: Vec[i64] = [];
+        for j in 0..next.len() {
+            if j == 0 or next[j] != next[j - 1] {
+                dedup.push(next[j]);
+            }
+        }
+        pairs = dedup;
+    }
+    let mut best: i64 = 0;
+    for j in 0..pairs.len() {
+        let total = pairs[j] / 512
+            + pairs[j] % 512;
+        if total > best {
+            best = total;
+        }
+    }
+    best
+}
+
+fn sum_weights(weights: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..weights.len() {
+        total += weights[i];
+    }
+    total
+}
+
+fn best_single(weights: ref Vec[i64],
+        w1: i64, w2: i64) -> i64 {
+    let mut best: i64 = 0;
+    for i in 0..weights.len() {
+        if (weights[i] <= w1
+                or weights[i] <= w2)
+                and weights[i] > best {
+            best = weights[i];
+        }
+    }
+    best
+}
+
+fn reversed_weights(weights: ref Vec[i64])
+        -> Vec[i64] {
+    let mut rev: Vec[i64] = [];
+    let mut i = weights.len();
+    while i > 0 {
+        i -= 1;
+        rev.push(weights[i]);
+    }
+    rev
+}
+
+fn with_extra(weights: ref Vec[i64],
+        extra: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..weights.len() {
+        out.push(weights[i]);
+    }
+    out.push(extra);
+    out
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case_all(weights: ref Vec[i64],
+        w1: i64, w2: i64,
+        want: mut ref i64,
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    *want = oracle_max_weight(weights, w1, w2);
+    let star = max_weight(weights, w1, w2);
+    let sol = Solution.max_weight(
+        weights, w1, w2);
+    let brute = max_weight_brute(
+        weights, w1, w2);
+    // P1-P4: arms against oracle and each
+    // other. P6: answer within combined
+    // capacity. P7: answer within total
+    // weight. P8: answer at least the best
+    // single fitting item.
+    expect(star == *want,
+        mut checks, mut failures);
+    expect(sol == *want,
+        mut checks, mut failures);
+    expect(brute == *want,
+        mut checks, mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    expect(star <= w1 + w2,
+        mut checks, mut failures);
+    expect(star <= sum_weights(weights),
+        mut checks, mut failures);
+    expect(star >= best_single(weights, w1, w2),
+        mut checks, mut failures);
+    star
+}
+
+fn check_case_fast(weights: ref Vec[i64],
+        w1: i64, w2: i64,
+        want: mut ref i64,
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    *want = oracle_max_weight(weights, w1, w2);
+    let star = max_weight(weights, w1, w2);
+    let sol = Solution.max_weight(
+        weights, w1, w2);
+    // P1, P2, P4 (star/Solution), P6, P7;
+    // the brute arm's 3^n assignments are
+    // infeasible at these sizes and it does
+    // not run here.
+    expect(star == *want,
+        mut checks, mut failures);
+    expect(sol == *want,
+        mut checks, mut failures);
+    expect(star == sol,
+        mut checks, mut failures);
+    expect(star <= w1 + w2,
+        mut checks, mut failures);
+    expect(star <= sum_weights(weights),
+        mut checks, mut failures);
+    star
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the three examples, on all three
+    // arms.
+    expect(max_weight([1, 4, 3, 2], 5, 4) == 9,
+        mut checks, mut failures);
+    expect(max_weight([3, 6, 4, 8], 9, 7) == 15,
+        mut checks, mut failures);
+    expect(max_weight([5, 7], 2, 3) == 0,
+        mut checks, mut failures);
+    expect(Solution.max_weight(
+            [1, 4, 3, 2], 5, 4) == 9,
+        mut checks, mut failures);
+    expect(Solution.max_weight(
+            [3, 6, 4, 8], 9, 7) == 15,
+        mut checks, mut failures);
+    expect(Solution.max_weight(
+            [5, 7], 2, 3) == 0,
+        mut checks, mut failures);
+    expect(max_weight_brute(
+            [1, 4, 3, 2], 5, 4) == 9,
+        mut checks, mut failures);
+    expect(max_weight_brute(
+            [3, 6, 4, 8], 9, 7) == 15,
+        mut checks, mut failures);
+    expect(max_weight_brute([5, 7], 2, 3) == 0,
+        mut checks, mut failures);
+    // P16: the structured harness cases, all
+    // arms against the oracle.
+    let mut want: i64 = 0;
+    check_case_all([1, 4, 3, 2], 5, 4,
+        mut want, mut checks, mut failures);
+    check_case_all([3, 6, 4, 8], 9, 7,
+        mut want, mut checks, mut failures);
+    check_case_all([5, 7], 2, 3,
+        mut want, mut checks, mut failures);
+    check_case_all([1], 1, 1,
+        mut want, mut checks, mut failures);
+    check_case_all([2], 1, 1,
+        mut want, mut checks, mut failures);
+    check_case_all([10], 10, 1,
+        mut want, mut checks, mut failures);
+    check_case_all([4, 4, 3, 2], 5, 5,
+        mut want, mut checks, mut failures);
+    check_case_all([1, 2, 3], 3, 3,
+        mut want, mut checks, mut failures);
+    check_case_all([1, 2, 3, 4], 5, 5,
+        mut want, mut checks, mut failures);
+    check_case_all([5, 5, 5], 10, 5,
+        mut want, mut checks, mut failures);
+    check_case_all([5, 5, 5], 9, 9,
+        mut want, mut checks, mut failures);
+    check_case_all([100, 1, 1], 100, 2,
+        mut want, mut checks, mut failures);
+    check_case_all([100, 100, 100], 300, 300,
+        mut want, mut checks, mut failures);
+    check_case_all([7, 7, 7, 7], 14, 13,
+        mut want, mut checks, mut failures);
+    check_case_all([2, 3, 7, 8], 10, 10,
+        mut want, mut checks, mut failures);
+    check_case_all([2, 3, 7, 8], 9, 9,
+        mut want, mut checks, mut failures);
+    check_case_all([1, 1, 1, 1, 1], 2, 2,
+        mut want, mut checks, mut failures);
+    check_case_all([30, 40, 50], 60, 60,
+        mut want, mut checks, mut failures);
+    check_case_all([6, 10, 15], 15, 15,
+        mut want, mut checks, mut failures);
+    // P17: the 125 constructed cases, all
+    // arms against the oracle, folding to the
+    // harness big checksum.
+    let mut big_fold: i64 = 0;
+    for x in 0..5 {
+        for y in 0..5 {
+            for z in 0..5 {
+                let mut weights: Vec[i64] = [];
+                let mut w1: i64 = 0;
+                let mut w2: i64 = 0;
+                constructed_case(x, y, z,
+                    mut weights, mut w1, mut w2);
+                check_case_all(weights, w1, w2,
+                    mut want, mut checks,
+                    mut failures);
+                big_fold = fold(big_fold, want);
+            }
+        }
+    }
+    expect(big_fold == 759531825,
+        mut checks, mut failures);
+    // P18: exhaustive small tuples -- every
+    // 4-tuple of weights in 1..4 at capacities
+    // 5 and 4, and every
+    // 5-tuple of weights in 1..3 at capacities
+    // 4 and 6, all arms against the oracle.
+    for code in 0..256 {
+        let mut weights: Vec[i64] = [];
+        let mut rest = code;
+        for _i in 0..4 {
+            weights.push(1 + rest % 4);
+            rest = rest / 4;
+        }
+        check_case_all(weights, 5, 4,
+            mut want, mut checks, mut failures);
+    }
+    for code in 0..243 {
+        let mut weights: Vec[i64] = [];
+        let mut rest = code;
+        for _i in 0..5 {
+            weights.push(1 + rest % 3);
+            rest = rest / 3;
+        }
+        check_case_all(weights, 4, 6,
+            mut want, mut checks, mut failures);
+    }
+    // The 1000 harness random cases, all arms
+    // against the oracle with the property
+    // battery.
+    let mut seed = 3647;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut zero_count: i64 = 0;
+    let mut full_count: i64 = 0;
+    let mut unpacked_count: i64 = 0;
+    for _case in 0..1000 {
+        let mut weights: Vec[i64] = [];
+        let mut w1: i64 = 0;
+        let mut w2: i64 = 0;
+        random_case(mut seed, mut weights,
+            mut w1, mut w2);
+        let ans = check_case_all(weights,
+            w1, w2, mut want, mut checks,
+            mut failures);
+        // P15: the generated case is in the
+        // valid domain.
+        let mut in_domain = weights.len() >= 1
+            and weights.len() <= 10
+            and w1 >= 1 and w1 <= 30
+            and w2 >= 1 and w2 <= 30;
+        for i in 0..weights.len() {
+            if weights[i] < 1
+                    or weights[i] > 15 {
+                in_domain = false;
+            }
+        }
+        expect(in_domain,
+            mut checks, mut failures);
+        // P9, P10: a larger capacity in either
+        // bag never packs less.
+        expect(Solution.max_weight(
+                weights, w1 + 1, w2) >= ans,
+            mut checks, mut failures);
+        expect(Solution.max_weight(
+                weights, w1, w2 + 1) >= ans,
+            mut checks, mut failures);
+        // P11: swapping the bags changes
+        // nothing.
+        expect(Solution.max_weight(
+                weights, w2, w1) == ans,
+            mut checks, mut failures);
+        // P12: reversing the item order
+        // changes nothing.
+        let rev = reversed_weights(weights);
+        expect(Solution.max_weight(
+                rev, w1, w2) == ans,
+            mut checks, mut failures);
+        // P13: an item too heavy for either
+        // bag changes nothing.
+        let extra = with_extra(
+            weights, w1 + w2 + 1);
+        expect(Solution.max_weight(
+                extra, w1, w2) == ans,
+            mut checks, mut failures);
+        // P14: the star arm is deterministic.
+        expect(max_weight(weights, w1, w2)
+                == ans,
+            mut checks, mut failures);
+        if ans == 0 {
+            zero_count += 1;
+        }
+        if ans == w1 + w2 {
+            full_count += 1;
+        }
+        if ans < sum_weights(weights) {
+            unpacked_count += 1;
+        }
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, ans);
+    }
+    // P21: oracle and star checksums agree,
+    // at the harness random checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 583626873,
+        mut checks, mut failures);
+    // P22: the random answers really do cover
+    // the extremes -- 15 pack nothing, 300
+    // fill both bags exactly, and 679 leave
+    // some weight unpacked.
+    expect(zero_count == 15,
+        mut checks, mut failures);
+    expect(full_count == 300,
+        mut checks, mut failures);
+    expect(unpacked_count == 679,
+        mut checks, mut failures);
+    // P19: 30 medium random cases continuing
+    // the LCG past the harness draws: 25 items
+    // with weights 1 + draw % 60, then
+    // w1 = 30 + draw % 61 and w2 = 30 + draw %
+    // 61. Star and Solution arms against the
+    // oracle, folding to a pinned checksum.
+    let mut medium_fold: i64 = 0;
+    for _case in 0..30 {
+        let mut weights: Vec[i64] = [];
+        for _i in 0..25 {
+            weights.push(
+                1 + next_random(mut seed) % 60);
+        }
+        let w1 = 30 + next_random(mut seed) % 61;
+        let w2 = 30 + next_random(mut seed) % 61;
+        let ans = check_case_fast(weights,
+            w1, w2, mut want, mut checks,
+            mut failures);
+        medium_fold = fold(medium_fold, ans);
+    }
+    expect(medium_fold == 321750751,
+        mut checks, mut failures);
+    // P20: large structured cases at the
+    // capacity ceiling, star and Solution
+    // arms against the oracle, answers pinned:
+    // 100 items of weight 100 pack 600 (three
+    // per bag), 100 items of weight 1 pack
+    // their whole 100, and 20 items of weight
+    // 90 + (7i % 11) pack 589 at capacities
+    // 300 and 290 and 398 at 200 and 200.
+    let mut heavy: Vec[i64] = [];
+    for _i in 0..100 {
+        heavy.push(100);
+    }
+    let heavy_ans = check_case_fast(heavy,
+        300, 300, mut want, mut checks,
+        mut failures);
+    expect(heavy_ans == 600,
+        mut checks, mut failures);
+    let mut light: Vec[i64] = [];
+    for _i in 0..100 {
+        light.push(1);
+    }
+    let light_ans = check_case_fast(light,
+        300, 300, mut want, mut checks,
+        mut failures);
+    expect(light_ans == 100,
+        mut checks, mut failures);
+    let mut patterned: Vec[i64] = [];
+    for i in 0..20 {
+        patterned.push(90 + (i * 7) % 11);
+    }
+    let patterned_ans = check_case_fast(
+        patterned, 300, 290, mut want,
+        mut checks, mut failures);
+    expect(patterned_ans == 589,
+        mut checks, mut failures);
+    let patterned_ans2 = check_case_fast(
+        patterned, 200, 200, mut want,
+        mut checks, mut failures);
+    expect(patterned_ans2 == 398,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
