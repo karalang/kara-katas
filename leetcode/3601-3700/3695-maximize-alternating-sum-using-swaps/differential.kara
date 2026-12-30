@@ -1,0 +1,1003 @@
+// LeetCode #3695: Maximize Alternating
+// Sum Using Swaps -- differential. Copies
+// of the three arms are checked against an
+// independent oracle and a battery of
+// properties. The answer is the maximum of
+// nums[0] - nums[1] + nums[2] - ... over
+// arrangements reachable by applying the
+// swap pairs any number of times. The
+// oracle shares no sign-assignment
+// mechanism with any arm: it finds
+// components by worklist traversal
+// over a Map adjacency
+// list (no union-find as in the star arm,
+// no VecDeque BFS as in the Solution arm,
+// no label propagation as in the brute
+// arm), then enumerates assignments by
+// recursive selection -- choosing which
+// unused value goes to each position in
+// turn -- where the brute arm generates
+// permutations by swapping and the other
+// arms sort and assign the largest values
+// to the even positions greedily. Cases
+// are 1000 random cases from the LCG (seed
+// 3695, the same generation as the
+// harness), the 20 big structured cases,
+// the structured harness cases, and
+// degenerate and out-of-constraint inputs.
+// The checksum folds each oracle answer as
+// in the harness.
+//
+fn find_root(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn max_alt_sum(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut parent: Vec[i64] = (0..n).collect();
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    for i in 0..swaps.len() {
+        if swaps[i].len() >= 2 {
+            let u = swaps[i][0];
+            let v = swaps[i][1];
+            if u >= 0 and u < n
+                    and v >= 0 and v < n {
+                let mut ru = find_root(
+                    mut parent, u);
+                let mut rv = find_root(
+                    mut parent, v);
+                if ru != rv {
+                    if size[ru] < size[rv] {
+                        let t = ru;
+                        ru = rv;
+                        rv = t;
+                    }
+                    parent[rv] = ru;
+                    size[ru] += size[rv];
+                }
+            }
+        }
+    }
+    let mut even_cnt: Vec[i64] =
+        Vec.filled(n, 0);
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..n {
+        let r = find_root(mut parent, i);
+        if i % 2 == 0 {
+            even_cnt[r] += 1;
+        }
+        pairs.push((r, nums[i]));
+    }
+    pairs.sort();
+    let mut ans: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut j = i;
+        while j < n
+                and pairs[j].0 == pairs[i].0 {
+            j += 1;
+        }
+        let threshold =
+            j - even_cnt[pairs[i].0];
+        for k in i..j {
+            if k >= threshold {
+                ans += pairs[k].1;
+            } else {
+                ans -= pairs[k].1;
+            }
+        }
+        i = j;
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn max_alt_sum(nums: ref Vec[i64],
+            swaps: ref Vec[Vec[i64]])
+            -> i64 {
+        let n = nums.len();
+        let mut adj: Vec[Vec[i64]] = [];
+        for _i in 0..n {
+            adj.push([]);
+        }
+        for i in 0..swaps.len() {
+            if swaps[i].len() >= 2 {
+                let u = swaps[i][0];
+                let v = swaps[i][1];
+                if u >= 0 and u < n
+                        and v >= 0 and v < n {
+                    adj[u].push(v);
+                    adj[v].push(u);
+                }
+            }
+        }
+        let mut visited: Vec[bool] =
+            Vec.filled(n, false);
+        let mut ans: i64 = 0;
+        for start in 0..n {
+            if not visited[start] {
+                let mut values: Vec[i64] = [];
+                let mut evens: i64 = 0;
+                let mut queue: VecDeque[i64] =
+                    VecDeque.new();
+                queue.push_back(start);
+                visited[start] = true;
+                loop {
+                    let popped =
+                        queue.pop_front();
+                    match popped {
+                        None => { break; },
+                        Some(cur) => {
+                            values.push(nums[cur]);
+                            if cur % 2 == 0 {
+                                evens += 1;
+                            }
+                            for nb in
+                                    adj[cur].iter() {
+                                if not visited[*nb] {
+                                    visited[*nb] =
+                                        true;
+                                    queue.push_back(
+                                        *nb);
+                                }
+                            }
+                        }
+                    }
+                }
+                values.sort_desc();
+                for i in 0..values.len() {
+                    if i < evens {
+                        ans += values[i];
+                    } else {
+                        ans -= values[i];
+                    }
+                }
+            }
+        }
+        ans
+    }
+}
+
+fn brute_permute(positions: ref Vec[i64],
+        values: mut ref Vec[i64],
+        k: i64,
+        best: mut ref i64) {
+    if k == values.len() {
+        let mut total: i64 = 0;
+        for t in 0..values.len() {
+            if positions[t] % 2 == 0 {
+                total += values[t];
+            } else {
+                total -= values[t];
+            }
+        }
+        if total > *best {
+            *best = total;
+        }
+        return;
+    }
+    for i in k..values.len() {
+        let t = values[k];
+        values[k] = values[i];
+        values[i] = t;
+        brute_permute(positions, mut values,
+            k + 1, mut best);
+        let t2 = values[k];
+        values[k] = values[i];
+        values[i] = t2;
+    }
+}
+
+fn max_alt_sum_brute(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    let mut label: Vec[i64] = (0..n).collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..swaps.len() {
+            if swaps[i].len() >= 2 {
+                let u = swaps[i][0];
+                let v = swaps[i][1];
+                if u >= 0 and u < n
+                        and v >= 0 and v < n
+                        and label[u] != label[v] {
+                    let mut m = label[u];
+                    if label[v] < m {
+                        m = label[v];
+                    }
+                    label[u] = m;
+                    label[v] = m;
+                    changed = true;
+                }
+            }
+        }
+    }
+    let mut seen: Vec[bool] =
+        Vec.filled(n, false);
+    let mut ans: i64 = 0;
+    for i in 0..n {
+        if not seen[i] {
+            let mut positions: Vec[i64] = [];
+            let mut values: Vec[i64] = [];
+            for j in 0..n {
+                if label[j] == label[i] {
+                    seen[j] = true;
+                    positions.push(j);
+                    values.push(nums[j]);
+                }
+            }
+            let mut best: i64 =
+                -4611686018427387904;
+            brute_permute(positions,
+                mut values, 0, mut best);
+            ans += best;
+        }
+    }
+    ans
+}
+
+fn oracle_components(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let n = nums.len();
+    let mut adj: Map[i64, Vec[i64]] =
+        Map.new();
+    for i in 0..swaps.len() {
+        if swaps[i].len() >= 2 {
+            let u = swaps[i][0];
+            let v = swaps[i][1];
+            if u >= 0 and u < n
+                    and v >= 0 and v < n {
+                adj.entry(u)
+                    .or_insert(Vec.new()).push(v);
+                adj.entry(v)
+                    .or_insert(Vec.new()).push(u);
+            }
+        }
+    }
+    let mut visited: Vec[bool] =
+        Vec.filled(n, false);
+    let mut comps: Vec[Vec[i64]] = [];
+    for start in 0..n {
+        if not visited[start] {
+            let mut comp: Vec[i64] = [];
+            let mut stack: Vec[i64] = [start];
+            visited[start] = true;
+            let mut head: i64 = 0;
+            while head < stack.len() {
+                let cur = stack[head];
+                head += 1;
+                comp.push(cur);
+                match adj.get(cur) {
+                    Some(neighbors) => {
+                        for nb in
+                                neighbors.iter() {
+                            if not visited[*nb] {
+                                visited[*nb] = true;
+                                stack.push(*nb);
+                            }
+                        }
+                    },
+                    None => {}
+                }
+            }
+            comps.push(comp);
+        }
+    }
+    comps
+}
+
+fn oracle_assign(positions: ref Vec[i64],
+        values: ref Vec[i64],
+        used: mut ref Vec[bool],
+        depth: i64,
+        current: i64,
+        best: mut ref i64) {
+    if depth == positions.len() {
+        if current > *best {
+            *best = current;
+        }
+        return;
+    }
+    for t in 0..values.len() {
+        if not used[t] {
+            used[t] = true;
+            let mut term = values[t];
+            if positions[depth] % 2 != 0 {
+                term = -values[t];
+            }
+            oracle_assign(positions, values,
+                mut used, depth + 1,
+                current + term, mut best);
+            used[t] = false;
+        }
+    }
+}
+
+fn oracle(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]]) -> i64 {
+    let comps = oracle_components(nums, swaps);
+    let mut ans: i64 = 0;
+    for c in 0..comps.len() {
+        let mut values: Vec[i64] = [];
+        for t in 0..comps[c].len() {
+            values.push(nums[comps[c][t]]);
+        }
+        let mut used: Vec[bool] =
+            Vec.filled(values.len(), false);
+        let mut best: i64 =
+            -4611686018427387904;
+        oracle_assign(comps[c], values,
+            mut used, 0, 0, mut best);
+        ans += best;
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131
+        + ((val % 1000000007) + 1000000007)
+            % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..1000 {
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        nums.push(1 + (hi * 32768 + lo)
+            % 1000000000);
+    }
+    let mut swaps: Vec[Vec[i64]] = [];
+    let mut b: i64 = 0;
+    while b < 1000 {
+        swaps.push([b, b + 1]);
+        swaps.push([b + 1, b + 2]);
+        swaps.push([b + 2, b + 3]);
+        swaps.push([b + 3, b + 4]);
+        let u = b + next_random(mut seed) % 5;
+        let v = b + next_random(mut seed) % 5;
+        swaps.push([u, v]);
+        b += 5;
+    }
+    (nums, swaps)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 9);
+    }
+    let m = next_random(mut seed) % (n + 1);
+    let mut swaps: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        swaps.push([u, v]);
+    }
+    (nums, swaps)
+}
+
+fn alt_sum(nums: ref Vec[i64]) -> i64 {
+    let mut total: i64 = 0;
+    for i in 0..nums.len() {
+        if i % 2 == 0 {
+            total += nums[i];
+        } else {
+            total -= nums[i];
+        }
+    }
+    total
+}
+
+fn copy_swaps(swaps: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..swaps.len() {
+        out.push(swaps[i].clone());
+    }
+    out
+}
+
+fn best_single_swap(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]]) -> i64 {
+    let mut best = alt_sum(nums);
+    for i in 0..swaps.len() {
+        if swaps[i].len() >= 2 {
+            let u = swaps[i][0];
+            let v = swaps[i][1];
+            if u >= 0 and u < nums.len()
+                    and v >= 0
+                    and v < nums.len() {
+                let mut moved: Vec[i64] = [];
+                for j in 0..nums.len() {
+                    moved.push(nums[j]);
+                }
+                let t = moved[u];
+                moved[u] = moved[v];
+                moved[v] = t;
+                let got = alt_sum(moved);
+                if got > best {
+                    best = got;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn transformed(nums: ref Vec[i64],
+        mul: i64, add: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = [];
+    for i in 0..nums.len() {
+        out.push(nums[i] * mul + add);
+    }
+    out
+}
+
+fn pure_swaps(swaps: ref Vec[Vec[i64]])
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..swaps.len() {
+        if swaps[i].len() >= 2
+                and swaps[i][0] % 2
+                    == swaps[i][1] % 2 {
+            out.push(swaps[i].clone());
+        }
+    }
+    out
+}
+
+fn complete_swaps(n: i64)
+        -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            out.push([i, j]);
+        }
+    }
+    out
+}
+
+fn complete_answer(nums: ref Vec[i64])
+        -> i64 {
+    let mut values: Vec[i64] = [];
+    for i in 0..nums.len() {
+        values.push(nums[i]);
+    }
+    values.sort_desc();
+    let evens = (nums.len() + 1) / 2;
+    let mut total: i64 = 0;
+    for i in 0..values.len() {
+        if i < evens {
+            total += values[i];
+        } else {
+            total -= values[i];
+        }
+    }
+    total
+}
+
+fn reversed_case(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]])
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = nums.len();
+    let mut out_nums: Vec[i64] = [];
+    let mut i = n - 1;
+    while i >= 0 {
+        out_nums.push(nums[i]);
+        i -= 1;
+    }
+    let mut out_swaps: Vec[Vec[i64]] = [];
+    for k in 0..swaps.len() {
+        if swaps[k].len() >= 2 {
+            out_swaps.push(
+                [n - 1 - swaps[k][0],
+                    n - 1 - swaps[k][1]]);
+        }
+    }
+    (out_nums, out_swaps)
+}
+
+fn valid_case(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]]) -> bool {
+    let n = nums.len();
+    if n < 1 or n > 7 {
+        return false;
+    }
+    for i in 0..n {
+        if nums[i] < 1 or nums[i] > 9 {
+            return false;
+        }
+    }
+    if swaps.len() > n {
+        return false;
+    }
+    for i in 0..swaps.len() {
+        if swaps[i].len() != 2
+                or swaps[i][0] < 0
+                or swaps[i][0] >= n
+                or swaps[i][1] < 0
+                or swaps[i][1] >= n {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    let want = oracle(nums, swaps);
+    expect(max_alt_sum(nums, swaps) == want,
+        mut checks, mut failures);
+    expect(Solution.max_alt_sum(nums, swaps)
+            == want,
+        mut checks, mut failures);
+    expect(max_alt_sum_brute(nums, swaps)
+            == want,
+        mut checks, mut failures);
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(max_alt_sum([1, 2, 3],
+            [[0, 2], [1, 2]]) == 4,
+        mut checks, mut failures);
+    expect(max_alt_sum([1, 2, 3],
+            [[1, 2]]) == 2,
+        mut checks, mut failures);
+    expect(max_alt_sum(
+            [1, 1000000000, 1, 1000000000, 1,
+                1000000000], [])
+            == -2999999997,
+        mut checks, mut failures);
+    // P21: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(Vec[i64],
+            Vec[Vec[i64]])] = [
+        ([1, 2, 3], [[0, 2], [1, 2]]),
+        ([1, 2, 3], [[1, 2]]),
+        ([1, 1000000000, 1, 1000000000, 1,
+            1000000000], []),
+        ([], []),
+        ([5], []),
+        ([5], [[0, 0]]),
+        ([1, 100], []),
+        ([1, 100], [[0, 1]]),
+        ([100, 1], []),
+        ([3, 1, 2], []),
+        ([3, 1, 2], [[0, 1]]),
+        ([1, 3, 2], [[0, 1]]),
+        ([1, 2, 3, 4], []),
+        ([1, 2, 3, 4], [[0, 3]]),
+        ([1, 2, 3, 4], [[0, 1], [1, 2],
+            [2, 3]]),
+        ([4, 3, 2, 1], [[0, 1], [1, 2],
+            [2, 3]]),
+        ([10, 1, 10, 1], [[0, 2]]),
+        ([1, 10, 1, 10], [[0, 2], [1, 3]]),
+        ([1, 10, 1, 10], [[0, 1]]),
+        ([2, 2, 2], [[0, 1], [1, 2]]),
+        ([7, 7], [[0, 1]]),
+        ([1000000000, 1], [[0, 1]]),
+        ([1, 1000000000], []),
+        ([5, 4, 3, 2, 1], []),
+        ([1, 2, 3, 4, 5], [[0, 1], [1, 2],
+            [2, 3], [3, 4]]),
+        ([1, 2, 3, 4, 5], [[0, 4]]),
+        ([9, 1, 8, 2, 7], [[1, 3]]),
+        ([9, 1, 8, 2, 7], [[0, 1], [3, 4]]),
+        ([1, 100, 2], [[0, 1], [0, 1],
+            [1, 0]]),
+        ([-5, 10], [[0, 1]]),
+        ([0, 5], [[0, 1]]),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P22: degenerate and out-of-
+    // constraint inputs, all arms against
+    // the oracle. The empty array, negative
+    // and zero values, and short or
+    // out-of-range swap pairs are outside
+    // the stated constraints; the arms
+    // still answer them (invalid pairs are
+    // ignored). Components stay small
+    // enough for the brute arm and oracle
+    // permutations.
+    check_case([], [], mut checks,
+        mut failures);
+    check_case([5], [[0, 0]], mut checks,
+        mut failures);
+    check_case([10, 1],
+        [[0, 99], [-1, 1], [0]],
+        mut checks, mut failures);
+    check_case([-5, 10, -1],
+        [[0, 1], [1, 2]],
+        mut checks, mut failures);
+    check_case([0, 0, 0],
+        [[0, 1], [1, 2]],
+        mut checks, mut failures);
+    check_case([1, 2, 3, 4, 5, 6, 7, 8],
+        [[0, 1], [1, 2], [2, 3], [3, 4],
+            [4, 5], [5, 6], [6, 7]],
+        mut checks, mut failures);
+    check_case([8, 7, 6, 5, 4, 3, 2, 1],
+        [[0, 7]],
+        mut checks, mut failures);
+    let mut flat: Vec[i64] = [];
+    for _i in 0..100 {
+        flat.push(7);
+    }
+    check_case(flat, [], mut checks,
+        mut failures);
+    let mut wide: Vec[i64] = [];
+    for i in 0..1000 {
+        wide.push(i % 9 + 1);
+    }
+    check_case(wide, [], mut checks,
+        mut failures);
+    let mut paired: Vec[i64] = [];
+    let mut pair_swaps: Vec[Vec[i64]] = [];
+    for i in 0..999 {
+        paired.push(i % 9 + 1);
+        if i % 2 == 0 and i + 1 < 999 {
+            pair_swaps.push([i, i + 1]);
+        }
+    }
+    check_case(paired, pair_swaps,
+        mut checks, mut failures);
+    // P23: the 20 big structured cases,
+    // all arms against the oracle, folding
+    // to the harness big checksum.
+    let mut seed = 3695;
+    let mut big_check: i64 = 0;
+    for _t in 0..20 {
+        let case = big_case(mut seed);
+        check_case(case.0, case.1,
+            mut checks, mut failures);
+        big_check = fold(big_check,
+            oracle(case.0, case.1));
+    }
+    expect(big_check == 557879916,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed2 = 3695;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut connected_cases: i64 = 0;
+    let mut multi_cases: i64 = 0;
+    let mut no_swap_cases: i64 = 0;
+    let mut self_swap_cases: i64 = 0;
+    let mut dup_value_cases: i64 = 0;
+    let mut singleton_comp_cases: i64 = 0;
+    let mut positive_cases: i64 = 0;
+    let mut negative_cases: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut improved_cases: i64 = 0;
+    let mut already_cases: i64 = 0;
+    let mut singleton_cases: i64 = 0;
+    let mut even_n_cases: i64 = 0;
+    let mut odd_n_cases: i64 = 0;
+    let mut mixed_cases: i64 = 0;
+    let mut all_pure_cases: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed2);
+        let nums = case.0;
+        let swaps = case.1;
+        let n = nums.len();
+        let want = oracle(nums, swaps);
+        let star = max_alt_sum(nums, swaps);
+        let orig = alt_sum(nums);
+        let mut total: i64 = 0;
+        for i in 0..n {
+            total += nums[i];
+        }
+        check_oracle = fold(check_oracle, want);
+        check_star = fold(check_star, star);
+        let comps =
+            oracle_components(nums, swaps);
+        if comps.len() == 1 {
+            connected_cases += 1;
+        }
+        if comps.len() > 1 {
+            multi_cases += 1;
+        }
+        if swaps.len() == 0 {
+            no_swap_cases += 1;
+        }
+        let mut has_self = false;
+        for i in 0..swaps.len() {
+            if swaps[i][0] == swaps[i][1] {
+                has_self = true;
+            }
+        }
+        if has_self {
+            self_swap_cases += 1;
+        }
+        let mut has_dup = false;
+        for i in 0..n {
+            for j in i + 1..n {
+                if nums[i] == nums[j] {
+                    has_dup = true;
+                }
+            }
+        }
+        if has_dup {
+            dup_value_cases += 1;
+        }
+        let mut has_singleton = false;
+        let mut has_mixed = false;
+        let mut size_sum: i64 = 0;
+        let mut even_sum: i64 = 0;
+        for c in 0..comps.len() {
+            size_sum += comps[c].len();
+            if comps[c].len() == 1 {
+                has_singleton = true;
+            }
+            let mut has_even = false;
+            let mut has_odd = false;
+            for t in 0..comps[c].len() {
+                if comps[c][t] % 2 == 0 {
+                    has_even = true;
+                    even_sum += 1;
+                } else {
+                    has_odd = true;
+                }
+            }
+            if has_even and has_odd {
+                has_mixed = true;
+            }
+        }
+        if has_singleton {
+            singleton_comp_cases += 1;
+        }
+        if star > 0 {
+            positive_cases += 1;
+        }
+        if star < 0 {
+            negative_cases += 1;
+        }
+        if star == 0 {
+            zero_cases += 1;
+        }
+        if star > orig {
+            improved_cases += 1;
+        }
+        if star == orig {
+            already_cases += 1;
+        }
+        if n == 1 {
+            singleton_cases += 1;
+        }
+        if n % 2 == 0 {
+            even_n_cases += 1;
+        } else {
+            odd_n_cases += 1;
+        }
+        if has_mixed {
+            mixed_cases += 1;
+        } else {
+            all_pure_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.max_alt_sum(nums,
+                swaps) == want,
+            mut checks, mut failures);
+        expect(max_alt_sum_brute(nums,
+                swaps) == want,
+            mut checks, mut failures);
+        expect(star
+                == Solution.max_alt_sum(nums,
+                    swaps)
+            and star
+                == max_alt_sum_brute(nums,
+                    swaps),
+            mut checks, mut failures);
+        // P6: the original arrangement is
+        // reachable, so the answer is at
+        // least its alternating sum.
+        expect(star >= orig,
+            mut checks, mut failures);
+        // P7: so is the arrangement after
+        // any single listed swap.
+        expect(star >= best_single_swap(nums,
+                swaps),
+            mut checks, mut failures);
+        // P8: with positive values the
+        // answer lies in [-total, total]
+        // and total - answer is even,
+        // since answer = 2 * (sum of the
+        // +-signed values) - total.
+        expect(star >= -total and star <= total
+                and (total - star) % 2 == 0,
+            mut checks, mut failures);
+        // P9: one more swap pair can only
+        // merge components, never lower
+        // the maximum.
+        let mut augmented = copy_swaps(swaps);
+        augmented.push([0, n - 1]);
+        expect(max_alt_sum(nums, augmented)
+                >= star,
+            mut checks, mut failures);
+        // P10: duplicating every swap,
+        // adding self-swaps and reversing
+        // the order changes nothing.
+        let mut repeated: Vec[Vec[i64]] = [];
+        let mut k = swaps.len() - 1;
+        while k >= 0 {
+            repeated.push(swaps[k].clone());
+            repeated.push(swaps[k].clone());
+            repeated.push([k % n, k % n]);
+            k -= 1;
+        }
+        expect(max_alt_sum(nums, repeated)
+                == star,
+            mut checks, mut failures);
+        // P11: parity-pure swaps keep every
+        // value on its own sign, so the
+        // alternating sum is invariant.
+        expect(max_alt_sum(nums,
+                pure_swaps(swaps)) == orig,
+            mut checks, mut failures);
+        // P12: with no swaps the answer is
+        // the original alternating sum.
+        let no_swaps: Vec[Vec[i64]] = [];
+        expect(max_alt_sum(nums, no_swaps)
+                == orig,
+            mut checks, mut failures);
+        // P13: a complete swap graph makes
+        // one component, answered by the
+        // largest ceil(n / 2) values
+        // positive, and no swap set beats
+        // it.
+        expect(max_alt_sum(nums,
+                complete_swaps(n))
+                == complete_answer(nums)
+            and complete_answer(nums) >= star,
+            mut checks, mut failures);
+        // P14: adding a constant to every
+        // value adds it once per even
+        // position and subtracts it once
+        // per odd position, whatever the
+        // components are.
+        expect(max_alt_sum(
+                transformed(nums, 1, 10), swaps)
+                == star
+                    + 10 * ((n + 1) / 2 - n / 2),
+            mut checks, mut failures);
+        // P15: scaling every value scales
+        // the answer.
+        expect(max_alt_sum(
+                transformed(nums, 3, 0), swaps)
+                == 3 * star,
+            mut checks, mut failures);
+        // P16: negating the values turns
+        // the maximum into minus the
+        // minimum, so the two answers sum
+        // to max - min, never negative.
+        let neg_ans = max_alt_sum(
+            transformed(nums, -1, 0), swaps);
+        expect(star + neg_ans >= 0,
+            mut checks, mut failures);
+        // P17: reversing the array (and
+        // remapping the swaps) preserves
+        // parity when n is odd, and flips
+        // every sign when n is even, which
+        // is the negated problem.
+        let rev = reversed_case(nums, swaps);
+        let rev_ans =
+            max_alt_sum(rev.0, rev.1);
+        expect((n % 2 == 1 and rev_ans == star)
+                or (n % 2 == 0
+                    and rev_ans == neg_ans),
+            mut checks, mut failures);
+        // P18: the components partition the
+        // positions, and their even counts
+        // sum to the number of even
+        // positions.
+        expect(size_sum == n
+                and even_sum == (n + 1) / 2
+                and comps.len() >= 1,
+            mut checks, mut failures);
+        // P19: the star arm is
+        // deterministic.
+        expect(max_alt_sum(nums, swaps) == star,
+            mut checks, mut failures);
+        // P20: the generated case is in
+        // the valid domain.
+        expect(valid_case(nums, swaps),
+            mut checks, mut failures);
+    }
+    // P24: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 235375972,
+        mut checks, mut failures);
+    // P25: connected, multi-component,
+    // no-swap, self-swap, repeated-value,
+    // singleton-component, positive,
+    // negative, zero, improved, already-
+    // optimal, singleton, even-n, odd-n,
+    // mixed-parity and all-pure inputs all
+    // actually occur among the random
+    // cases, in these counts.
+    expect(connected_cases == 277,
+        mut checks, mut failures);
+    expect(multi_cases == 723,
+        mut checks, mut failures);
+    expect(no_swap_cases == 236,
+        mut checks, mut failures);
+    expect(self_swap_cases == 416,
+        mut checks, mut failures);
+    expect(dup_value_cases == 521,
+        mut checks, mut failures);
+    expect(singleton_comp_cases == 834,
+        mut checks, mut failures);
+    expect(positive_cases == 850,
+        mut checks, mut failures);
+    expect(negative_cases == 125,
+        mut checks, mut failures);
+    expect(zero_cases == 25,
+        mut checks, mut failures);
+    expect(improved_cases == 320,
+        mut checks, mut failures);
+    expect(already_cases == 680,
+        mut checks, mut failures);
+    expect(singleton_cases == 138,
+        mut checks, mut failures);
+    expect(even_n_cases == 424,
+        mut checks, mut failures);
+    expect(odd_n_cases == 576,
+        mut checks, mut failures);
+    expect(mixed_cases == 523,
+        mut checks, mut failures);
+    expect(all_pure_cases == 477,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

@@ -1,0 +1,312 @@
+// LeetCode #3695: Maximize Alternating
+// Sum Using Swaps -- the star arm. Given
+// nums and swap pairs that may be applied
+// any number of times, maximize nums[0] -
+// nums[1] + nums[2] - ... . Swaps generate
+// the full symmetric group on each
+// connected component of the swap graph,
+// so a component's values can be permuted
+// freely among its positions: the largest
+// values, as many as the component has
+// even positions, take the + signs and the
+// rest take the - signs, independently per
+// component. That is the whole problem --
+// which positions are even is fixed, only
+// the assignment of values to signs inside
+// each component is ours to choose, and
+// sorting settles it.
+//
+// Union-find (path halving, union by size)
+// finds the components. Every position
+// then emits a (root, value) pair and the
+// pairs are sorted, which groups each
+// component's values together in ascending
+// order in one sort; a segment scan adds
+// the last even_cnt[root] values of each
+// segment and subtracts the rest.
+// O((n + swaps) alpha(n) + n log n) time,
+// O(n) space; the inputs are not mutated,
+// and the answer is i64 (n and values up
+// to 10^5 and 10^9 by the secondary-source
+// constraints put it near 10^14, far past
+// i32 -- the third example already is).
+// The empty array answers 0, negative and
+// zero values follow the same rule, and
+// swap pairs that are short or out of
+// range, which the constraints exclude,
+// are ignored. Idiomatic probing:
+// (0..n).collect() for the parent array,
+// Vec.filled(n, 1) and Vec.filled(n, 0),
+// tuple pairs.sort() ordering by root then
+// value, and values.sort_desc() in the
+// Solution arm were probed with karac
+// check and runs and work as written. Gaps:
+// there is no union-find in the stdlib --
+// UnionFind.new(3) is error E0100,
+// "undefined name 'UnionFind'" -- and no
+// group-by for the (root, value) pairs --
+// pairs.group_by(|p| p.0) is error E0236,
+// "no method 'group_by' on type 'Vec'" --
+// so union-find is written by hand and the
+// grouping is the sort plus segment scan
+// (classification: stdlib surface, worked
+// around as written; no other gaps).
+//
+fn find_root(parent: mut ref Vec[i64],
+        x0: i64) -> i64 {
+    let mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn max_alt_sum(nums: ref Vec[i64],
+        swaps: ref Vec[Vec[i64]]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut parent: Vec[i64] = (0..n).collect();
+    let mut size: Vec[i64] = Vec.filled(n, 1);
+    for i in 0..swaps.len() {
+        if swaps[i].len() >= 2 {
+            let u = swaps[i][0];
+            let v = swaps[i][1];
+            if u >= 0 and u < n
+                    and v >= 0 and v < n {
+                let mut ru = find_root(
+                    mut parent, u);
+                let mut rv = find_root(
+                    mut parent, v);
+                if ru != rv {
+                    if size[ru] < size[rv] {
+                        let t = ru;
+                        ru = rv;
+                        rv = t;
+                    }
+                    parent[rv] = ru;
+                    size[ru] += size[rv];
+                }
+            }
+        }
+    }
+    let mut even_cnt: Vec[i64] =
+        Vec.filled(n, 0);
+    let mut pairs: Vec[(i64, i64)] = [];
+    for i in 0..n {
+        let r = find_root(mut parent, i);
+        if i % 2 == 0 {
+            even_cnt[r] += 1;
+        }
+        pairs.push((r, nums[i]));
+    }
+    pairs.sort();
+    let mut ans: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut j = i;
+        while j < n
+                and pairs[j].0 == pairs[i].0 {
+            j += 1;
+        }
+        let threshold =
+            j - even_cnt[pairs[i].0];
+        for k in i..j {
+            if k >= threshold {
+                ans += pairs[k].1;
+            } else {
+                ans -= pairs[k].1;
+            }
+        }
+        i = j;
+    }
+    ans
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in
+// the README: [1, 2, 3] with swaps [[0, 2],
+// [1, 2]] answering 4 (all connected, the
+// two largest values 3 and 2 take the even
+// positions); [1, 2, 3] with [[1, 2]]
+// answering 2 (swapping would give 0, so
+// the original arrangement stands); and
+// [1, 1000000000, 1, 1000000000, 1,
+// 1000000000] with no swaps answering
+// -2999999997, past i32. Then extras: the
+// empty array, outside the constraints but
+// answered anyway; a singleton, with and
+// without a self-swap; [1, 100] unswapped
+// and swapped; [100, 1]; [3, 1, 2] with no
+// swaps and with [[0, 1]], and [1, 3, 2]
+// with [[0, 1]] improving 0 to 4; [1, 2, 3,
+// 4] with no swaps, with the cross-parity
+// swap [[0, 3]], and fully connected by a
+// chain, and the reversed values on the
+// same chain; parity-preserving swaps that
+// cannot change the sum ([10, 1, 10, 1]
+// with [[0, 2]] and [1, 10, 1, 10] with
+// [[0, 2], [1, 3]]), then [1, 10, 1, 10]
+// with [[0, 1]]; all-equal [2, 2, 2] and
+// [7, 7]; the 1000000000 boundary both
+// ways; [5, 4, 3, 2, 1] unswapped and
+// [1, 2, 3, 4, 5] fully connected and with
+// the even-even swap [[0, 4]]; [9, 1, 8, 2,
+// 7] with the odd-odd swap [[1, 3]] and
+// with [[0, 1], [3, 4]]; duplicate swaps;
+// and, outside the stated value range, a
+// negative value and a zero, answered by
+// the same rule. Answers print
+// space-separated on the first line. Then a
+// big structured case: 20 cases of n =
+// 1000, values in 1..1000000000 from two
+// LCG draws each, swaps a chain plus one
+// random pair inside each block of 5
+// consecutive positions (so every
+// component has size 5, which keeps the
+// brute arm's permutations at 120 per
+// block), LCG seed 3695. And 1000 random
+// cases from the LCG (seed 3695, fresh):
+// n uniform in 1..7, values uniform in
+// 1..9, swap count uniform in 0..n, swap
+// endpoints uniform in 0..n-1 -- 277 cases
+// are connected and 723 have more than one
+// component, 236 have no swaps, 416 contain
+// a self-swap, 521 repeat a value, 834 have
+// a singleton component, 850 answers are
+// positive, 125 negative and 25 zero, 320
+// improve on the original arrangement and
+// 680 are already optimal, 138 are
+// singletons, 424 have even n and 576 odd,
+// 523 have a mixed-parity component and
+// 477 have only parity-pure components.
+// Every checksum folds an answer as
+// fold(check, answer), where fold(check, v)
+// = (check * 131 + ((v % 1000000007) +
+// 1000000007) % 1000000007) % 1000000007;
+// the inner normalization is what makes
+// negative answers fold the same way in
+// every mirror, since % itself can return
+// a negative remainder.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131
+        + ((val % 1000000007) + 1000000007)
+            % 1000000007)
+        % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..1000 {
+        let hi = next_random(mut seed);
+        let lo = next_random(mut seed);
+        nums.push(1 + (hi * 32768 + lo)
+            % 1000000000);
+    }
+    let mut swaps: Vec[Vec[i64]] = [];
+    let mut b: i64 = 0;
+    while b < 1000 {
+        swaps.push([b, b + 1]);
+        swaps.push([b + 1, b + 2]);
+        swaps.push([b + 2, b + 3]);
+        swaps.push([b + 3, b + 4]);
+        let u = b + next_random(mut seed) % 5;
+        let v = b + next_random(mut seed) % 5;
+        swaps.push([u, v]);
+        b += 5;
+    }
+    (nums, swaps)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (Vec[i64], Vec[Vec[i64]]) {
+    let n = 1 + next_random(mut seed) % 7;
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % 9);
+    }
+    let m = next_random(mut seed) % (n + 1);
+    let mut swaps: Vec[Vec[i64]] = [];
+    for _i in 0..m {
+        let u = next_random(mut seed) % n;
+        let v = next_random(mut seed) % n;
+        swaps.push([u, v]);
+    }
+    (nums, swaps)
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64],
+            Vec[Vec[i64]])] = [
+        ([1, 2, 3], [[0, 2], [1, 2]]),
+        ([1, 2, 3], [[1, 2]]),
+        ([1, 1000000000, 1, 1000000000, 1,
+            1000000000], []),
+        ([], []),
+        ([5], []),
+        ([5], [[0, 0]]),
+        ([1, 100], []),
+        ([1, 100], [[0, 1]]),
+        ([100, 1], []),
+        ([3, 1, 2], []),
+        ([3, 1, 2], [[0, 1]]),
+        ([1, 3, 2], [[0, 1]]),
+        ([1, 2, 3, 4], []),
+        ([1, 2, 3, 4], [[0, 3]]),
+        ([1, 2, 3, 4], [[0, 1], [1, 2],
+            [2, 3]]),
+        ([4, 3, 2, 1], [[0, 1], [1, 2],
+            [2, 3]]),
+        ([10, 1, 10, 1], [[0, 2]]),
+        ([1, 10, 1, 10], [[0, 2], [1, 3]]),
+        ([1, 10, 1, 10], [[0, 1]]),
+        ([2, 2, 2], [[0, 1], [1, 2]]),
+        ([7, 7], [[0, 1]]),
+        ([1000000000, 1], [[0, 1]]),
+        ([1, 1000000000], []),
+        ([5, 4, 3, 2, 1], []),
+        ([1, 2, 3, 4, 5], [[0, 1], [1, 2],
+            [2, 3], [3, 4]]),
+        ([1, 2, 3, 4, 5], [[0, 4]]),
+        ([9, 1, 8, 2, 7], [[1, 3]]),
+        ([9, 1, 8, 2, 7], [[0, 1], [3, 4]]),
+        ([1, 100, 2], [[0, 1], [0, 1],
+            [1, 0]]),
+        ([-5, 10], [[0, 1]]),
+        ([0, 5], [[0, 1]]),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = max_alt_sum(cases[i].0,
+            cases[i].1);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3695;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let case = big_case(mut seed);
+        big = fold(big,
+            max_alt_sum(case.0, case.1));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3695;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed2);
+        check = fold(check,
+            max_alt_sum(case.0, case.1));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

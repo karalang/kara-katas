@@ -1,0 +1,760 @@
+// LeetCode #3694: Distinct Points Reachable
+// After Substring Removal -- differential.
+// Copies of the three arms are checked against
+// an independent oracle and a battery of
+// properties. The answer is the number of
+// distinct final coordinates after removing
+// exactly one contiguous length-k substring of
+// the U/D/L/R string s. The oracle is literal:
+// for each start it simulates the remaining
+// moves from the origin, skipping the removed
+// substring, and collects the final point in a
+// plain list, deduplicated by a linear scan --
+// so no sliding-window displacement as in the
+// star arm, no prefix sums as in the Solution
+// arm, and no Set as in any arm, the brute arm
+// included (the brute arm shares the literal
+// simulation, but deduplicates with a Set; the
+// properties below cross-check the algebra of
+// the other two arms against the literal
+// points). Cases are 1000 random cases from
+// the LCG (seed 3694, the same generation as
+// the harness), the 100 big cases, the
+// structured harness cases, and degenerate
+// and out-of-constraint inputs. The checksum
+// folds each oracle answer as in the harness.
+//
+
+fn window_delta(c: char) -> (i64, i64) {
+    match c {
+        'U' => (0, 1),
+        'D' => (0, -1),
+        'L' => (-1, 0),
+        'R' => (1, 0),
+        _ => (0, 0),
+    }
+}
+
+fn distinct_points(s: ref String, k: i64)
+        -> i64 {
+    let cs: Vec[char] = s.chars().collect();
+    let n = cs.len();
+    if k < 1 or k > n {
+        return 0;
+    }
+    let mut total_x: i64 = 0;
+    let mut total_y: i64 = 0;
+    for i in 0..n {
+        let d = window_delta(cs[i]);
+        total_x += d.0;
+        total_y += d.1;
+    }
+    let mut win_x: i64 = 0;
+    let mut win_y: i64 = 0;
+    for i in 0..k {
+        let d = window_delta(cs[i]);
+        win_x += d.0;
+        win_y += d.1;
+    }
+    let mut seen: Set[(i64, i64)] = Set.new();
+    seen.insert((total_x - win_x,
+        total_y - win_y));
+    for start in 1..n - k + 1 {
+        let out = window_delta(cs[start - 1]);
+        let inn = window_delta(
+            cs[start + k - 1]);
+        win_x += inn.0 - out.0;
+        win_y += inn.1 - out.1;
+        seen.insert((total_x - win_x,
+            total_y - win_y));
+    }
+    seen.len()
+}
+
+struct Solution {}
+
+impl Solution {
+    fn distinct_points(s: ref String,
+            k: i64) -> i64 {
+        let cs: Vec[char] =
+            s.chars().collect();
+        let n = cs.len();
+        if k < 1 or k > n {
+            return 0;
+        }
+        let mut pref_x: Vec[i64] = [0];
+        let mut pref_y: Vec[i64] = [0];
+        for i in 0..n {
+            let d = match cs[i] {
+                'U' => (0, 1),
+                'D' => (0, -1),
+                'L' => (-1, 0),
+                'R' => (1, 0),
+                _ => (0, 0),
+            };
+            pref_x.push(pref_x[i] + d.0);
+            pref_y.push(pref_y[i] + d.1);
+        }
+        let mut seen: Set[(i64, i64)] =
+            Set.new();
+        for start in 0..n - k + 1 {
+            let win_x = pref_x[start + k]
+                - pref_x[start];
+            let win_y = pref_y[start + k]
+                - pref_y[start];
+            seen.insert((pref_x[n] - win_x,
+                pref_y[n] - win_y));
+        }
+        seen.len()
+    }
+}
+
+fn distinct_points_brute(s: ref String,
+        k: i64) -> i64 {
+    let cs: Vec[char] = s.chars().collect();
+    let n = cs.len();
+    if k < 1 or k > n {
+        return 0;
+    }
+    let mut seen: Set[(i64, i64)] = Set.new();
+    for start in 0..n - k + 1 {
+        let mut x: i64 = 0;
+        let mut y: i64 = 0;
+        for i in 0..n {
+            if i < start or i >= start + k {
+                let d = match cs[i] {
+                    'U' => (0, 1),
+                    'D' => (0, -1),
+                    'L' => (-1, 0),
+                    'R' => (1, 0),
+                    _ => (0, 0),
+                };
+                x += d.0;
+                y += d.1;
+            }
+        }
+        seen.insert((x, y));
+    }
+    seen.len()
+}
+
+fn contains_point(points: ref Vec[(i64, i64)],
+        p: (i64, i64)) -> bool {
+    for i in 0..points.len() {
+        if points[i].0 == p.0
+                and points[i].1 == p.1 {
+            return true;
+        }
+    }
+    false
+}
+
+fn oracle_points(s: ref String, k: i64)
+        -> Vec[(i64, i64)] {
+    let cs: Vec[char] = s.chars().collect();
+    let n = cs.len();
+    let mut points: Vec[(i64, i64)] = [];
+    if k < 1 or k > n {
+        return points;
+    }
+    for start in 0..n - k + 1 {
+        let mut x: i64 = 0;
+        let mut y: i64 = 0;
+        for i in 0..n {
+            if i < start or i >= start + k {
+                let d = match cs[i] {
+                    'U' => (0, 1),
+                    'D' => (0, -1),
+                    'L' => (-1, 0),
+                    'R' => (1, 0),
+                    _ => (0, 0),
+                };
+                x += d.0;
+                y += d.1;
+            }
+        }
+        if not contains_point(points, (x, y)) {
+            points.push((x, y));
+        }
+    }
+    points
+}
+
+fn oracle(s: ref String, k: i64) -> i64 {
+    oracle_points(s, k).len()
+}
+
+fn window_displacements(s: ref String,
+        k: i64) -> Vec[(i64, i64)] {
+    let cs: Vec[char] = s.chars().collect();
+    let n = cs.len();
+    let mut out: Vec[(i64, i64)] = [];
+    if k < 1 or k > n {
+        return out;
+    }
+    for start in 0..n - k + 1 {
+        let mut x: i64 = 0;
+        let mut y: i64 = 0;
+        for i in start..start + k {
+            let d = match cs[i] {
+                'U' => (0, 1),
+                'D' => (0, -1),
+                'L' => (-1, 0),
+                'R' => (1, 0),
+                _ => (0, 0),
+            };
+            x += d.0;
+            y += d.1;
+        }
+        out.push((x, y));
+    }
+    out
+}
+
+fn distinct_count(points: ref Vec[(i64, i64)])
+        -> i64 {
+    let mut seen: Vec[(i64, i64)] = [];
+    for i in 0..points.len() {
+        if not contains_point(seen, points[i]) {
+            seen.push(points[i]);
+        }
+    }
+    seen.len()
+}
+
+fn total_point(s: ref String) -> (i64, i64) {
+    let mut x: i64 = 0;
+    let mut y: i64 = 0;
+    for c in s.chars() {
+        let d = match c {
+            'U' => (0, 1),
+            'D' => (0, -1),
+            'L' => (-1, 0),
+            'R' => (1, 0),
+            _ => (0, 0),
+        };
+        x += d.0;
+        y += d.1;
+    }
+    (x, y)
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> (String, i64) {
+    let alphabet: Vec[char] =
+        ['U', 'D', 'L', 'R'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..1000 {
+        cs.push(alphabet[
+            next_random(mut seed) % 4]);
+    }
+    let k = 1 + next_random(mut seed) % 1000;
+    (cs.iter().map(|c| *c).collect(), k)
+}
+
+fn random_case(seed: mut ref i64)
+        -> (String, i64) {
+    let n = 1 + next_random(mut seed) % 20;
+    let alphabet: Vec[char] =
+        ['U', 'D', 'L', 'R'];
+    let mut cs: Vec[char] = [];
+    for _i in 0..n {
+        cs.push(alphabet[
+            next_random(mut seed) % 4]);
+    }
+    let k = 1 + next_random(mut seed) % n;
+    (cs.iter().map(|c| *c).collect(), k)
+}
+
+fn abs_i64(v: i64) -> i64 {
+    if v < 0 {
+        return -v;
+    }
+    v
+}
+
+fn reversed_string(s: ref String) -> String {
+    let cs: Vec[char] = s.chars().collect();
+    let mut out = String.new();
+    let mut i = cs.len() - 1;
+    while i >= 0 {
+        out.push(cs[i]);
+        i -= 1;
+    }
+    out
+}
+
+fn mapped_string(s: ref String,
+        mode: i64) -> String {
+    // mode 0: rotate U->R->D->L->U;
+    // mode 1: reflect U<->D;
+    // mode 2: swap axes U<->R, D<->L.
+    let mut out = String.new();
+    for c in s.chars() {
+        let d = match c {
+            'U' => match mode {
+                0 => 'R',
+                1 => 'D',
+                _ => 'R',
+            },
+            'D' => match mode {
+                0 => 'L',
+                1 => 'U',
+                _ => 'L',
+            },
+            'L' => match mode {
+                0 => 'U',
+                1 => 'L',
+                _ => 'D',
+            },
+            'R' => match mode {
+                0 => 'D',
+                1 => 'R',
+                _ => 'U',
+            },
+            _ => c,
+        };
+        out.push(d);
+    }
+    out
+}
+
+fn distinct_chars(s: ref String) -> i64 {
+    let mut seen: Vec[char] = [];
+    for c in s.chars() {
+        let mut found = false;
+        for i in 0..seen.len() {
+            if seen[i] == c {
+                found = true;
+            }
+        }
+        if not found {
+            seen.push(c);
+        }
+    }
+    seen.len()
+}
+
+fn all_same(s: ref String) -> bool {
+    let cs: Vec[char] = s.chars().collect();
+    for i in 1..cs.len() {
+        if cs[i] != cs[0] {
+            return false;
+        }
+    }
+    cs.len() > 0
+}
+
+fn repeat_string(c: char, n: i64) -> String {
+    let mut out = String.new();
+    for _i in 0..n {
+        out.push(c);
+    }
+    out
+}
+
+fn valid_case(s: ref String, k: i64) -> bool {
+    let n = s.chars().count();
+    if n < 1 or n > 20 or k < 1 or k > n {
+        return false;
+    }
+    for c in s.chars() {
+        if c != 'U' and c != 'D'
+                and c != 'L' and c != 'R' {
+            return false;
+        }
+    }
+    true
+}
+
+fn expect(cond: bool,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case_want(s: ref String, k: i64,
+        want: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    expect(distinct_points(s, k) == want,
+        mut checks, mut failures);
+    expect(Solution.distinct_points(s, k)
+            == want,
+        mut checks, mut failures);
+    expect(distinct_points_brute(s, k)
+            == want,
+        mut checks, mut failures);
+}
+
+fn check_case(s: ref String, k: i64,
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    check_case_want(s, k, oracle(s, k),
+        mut checks, mut failures);
+}
+
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P5: the examples, star arm.
+    expect(distinct_points("LUL", 1) == 2,
+        mut checks, mut failures);
+    expect(distinct_points("UDLR", 4) == 1,
+        mut checks, mut failures);
+    expect(distinct_points("UU", 1) == 1,
+        mut checks, mut failures);
+    // P23: the structured harness cases,
+    // all arms against the oracle.
+    let cases: Vec[(String, i64)] = [
+        ("LUL", 1),
+        ("UDLR", 4),
+        ("UU", 1),
+        ("", 1),
+        ("U", 1),
+        ("U", 0),
+        ("U", 2),
+        ("UD", 1),
+        ("UD", 2),
+        ("LR", 1),
+        ("UL", 1),
+        ("UUU", 1),
+        ("UUU", 2),
+        ("UDU", 1),
+        ("UDUD", 2),
+        ("URDL", 2),
+        ("URDL", 1),
+        ("RRUU", 2),
+        ("RRLL", 1),
+        ("RRLL", 2),
+        ("UDLRUDLR", 4),
+        ("UUUDDD", 3),
+        ("LUL", 2),
+        ("LUL", 3),
+        ("RURU", 2),
+        ("RURU", 1),
+        ("DDDD", 2),
+        ("ULDR", 2),
+        ("UXR", 1),
+        ("URD", 2),
+        ("UUUR", 3),
+    ];
+    for i in 0..cases.len() {
+        check_case(cases[i].0, cases[i].1,
+            mut checks, mut failures);
+    }
+    // P24: degenerate and out-of-
+    // constraint inputs, all arms
+    // against the oracle. Empty s,
+    // k < 1, k > n and characters
+    // outside UDLR are outside the
+    // constraints; the arms still
+    // answer them. The long cases are
+    // scaled so the literal oracle and
+    // brute arm stay feasible.
+    check_case("", 1, mut checks,
+        mut failures);
+    check_case("", 0, mut checks,
+        mut failures);
+    check_case("U", 0, mut checks,
+        mut failures);
+    check_case("U", -3, mut checks,
+        mut failures);
+    check_case("U", 2, mut checks,
+        mut failures);
+    check_case("UDLR", 5, mut checks,
+        mut failures);
+    check_case("XXXX", 2, mut checks,
+        mut failures);
+    check_case("uxr", 1, mut checks,
+        mut failures);
+    check_case("UXR", 1, mut checks,
+        mut failures);
+    let long_u = repeat_string('U', 2000);
+    check_case(long_u, 1000, mut checks,
+        mut failures);
+    let mut alternating = String.new();
+    for _i in 0..1000 {
+        alternating.push('U');
+        alternating.push('D');
+    }
+    check_case(alternating, 1000,
+        mut checks, mut failures);
+    let mut cycle = String.new();
+    for _i in 0..250 {
+        cycle.push('U');
+        cycle.push('R');
+        cycle.push('D');
+        cycle.push('L');
+    }
+    check_case(cycle, 500, mut checks,
+        mut failures);
+    // P25: the 100 big cases, all arms
+    // against the oracle, folding to
+    // the harness big checksum.
+    let mut seed = 3694;
+    let mut big_check: i64 = 0;
+    for _t in 0..100 {
+        let case = big_case(mut seed);
+        let want = oracle(case.0, case.1);
+        check_case_want(case.0, case.1,
+            want, mut checks,
+            mut failures);
+        big_check = fold(big_check, want);
+    }
+    expect(big_check == 420481824,
+        mut checks, mut failures);
+    // The 1000 random cases, with the
+    // property battery on each.
+    let mut seed2 = 3694;
+    let mut check_oracle: i64 = 0;
+    let mut check_star: i64 = 0;
+    let mut ans1_cases: i64 = 0;
+    let mut all_distinct_cases: i64 = 0;
+    let mut collision_cases: i64 = 0;
+    let mut k1_cases: i64 = 0;
+    let mut kn_cases: i64 = 0;
+    let mut kmid_cases: i64 = 0;
+    let mut singleton_cases: i64 = 0;
+    let mut total_zero_cases: i64 = 0;
+    let mut ans_ge3_cases: i64 = 0;
+    for _case in 0..1000 {
+        let case = random_case(mut seed2);
+        let s = case.0;
+        let k = case.1;
+        let cs: Vec[char] =
+            s.chars().collect();
+        let n = cs.len();
+        let points = oracle_points(s, k);
+        let want = points.len();
+        let star = distinct_points(s, k);
+        let total = total_point(s);
+        let windows =
+            window_displacements(s, k);
+        check_oracle = fold(check_oracle,
+            want);
+        check_star = fold(check_star, star);
+        if want == 1 {
+            ans1_cases += 1;
+        }
+        if want == n - k + 1 {
+            all_distinct_cases += 1;
+        }
+        if want < n - k + 1 {
+            collision_cases += 1;
+        }
+        if k == 1 {
+            k1_cases += 1;
+        }
+        if k == n {
+            kn_cases += 1;
+        }
+        if k > 1 and k < n {
+            kmid_cases += 1;
+        }
+        if n == 1 {
+            singleton_cases += 1;
+        }
+        if total.0 == 0 and total.1 == 0 {
+            total_zero_cases += 1;
+        }
+        if want >= 3 {
+            ans_ge3_cases += 1;
+        }
+        // P1-P4: arms against the oracle
+        // and against each other.
+        expect(star == want,
+            mut checks, mut failures);
+        expect(Solution.distinct_points(s, k)
+                == want,
+            mut checks, mut failures);
+        expect(distinct_points_brute(s, k)
+                == want,
+            mut checks, mut failures);
+        expect(star
+                == Solution.distinct_points(
+                    s, k)
+            and star
+                == distinct_points_brute(
+                    s, k),
+            mut checks, mut failures);
+        // P6: the answer is between 1 and
+        // the number of windows.
+        expect(star >= 1
+                and star <= n - k + 1,
+            mut checks, mut failures);
+        // P7: every final point is within
+        // Manhattan distance n - k of the
+        // origin, with matching parity:
+        // each remaining move changes
+        // x + y by an odd amount.
+        let mut reachable = true;
+        for i in 0..points.len() {
+            let p = points[i];
+            if abs_i64(p.0) + abs_i64(p.1)
+                    > n - k
+                or (p.0 + p.1 - (n - k)) % 2
+                    != 0 {
+                reachable = false;
+            }
+        }
+        expect(reachable,
+            mut checks, mut failures);
+        // P8: the oracle points are
+        // pairwise distinct, and there
+        // are exactly ans of them.
+        expect(distinct_count(points)
+                == points.len()
+            and points.len() == star,
+            mut checks, mut failures);
+        // P9: distinct final points are
+        // in bijection with distinct
+        // window displacements, since
+        // final = total - window.
+        expect(distinct_count(windows)
+                == star,
+            mut checks, mut failures);
+        // P10: every oracle point is the
+        // total minus some window
+        // displacement.
+        let mut explained = true;
+        for i in 0..points.len() {
+            let need = (total.0
+                - points[i].0,
+                total.1 - points[i].1);
+            if not contains_point(windows,
+                    need) {
+                explained = false;
+            }
+        }
+        expect(explained,
+            mut checks, mut failures);
+        // P11: removing one character,
+        // the distinct finals are the
+        // total minus each distinct step,
+        // so ans is the distinct
+        // character count.
+        expect(k != 1
+                or star == distinct_chars(s),
+            mut checks, mut failures);
+        // P12: removing everything ends
+        // at the origin, once.
+        expect(k != n
+                or (star == 1
+                    and points.len() == 1
+                    and points[0].0 == 0
+                    and points[0].1 == 0),
+            mut checks, mut failures);
+        // P13: removing n - 1 characters
+        // leaves only the first or the
+        // last move.
+        let mut end_ans: i64 = 2;
+        if cs[0] == cs[n - 1] {
+            end_ans = 1;
+        }
+        expect(k != n - 1 or n <= 1
+                or star == end_ans,
+            mut checks, mut failures);
+        // P14: one repeated move, every
+        // removal leaves the same point.
+        expect(not all_same(s) or star == 1,
+            mut checks, mut failures);
+        // P15: reversing the input: the
+        // windows are the same substrings
+        // read backwards, with the same
+        // displacements.
+        expect(distinct_points(
+                reversed_string(s), k)
+                == star,
+            mut checks, mut failures);
+        // P16: rotating every direction
+        // by 90 degrees changes nothing.
+        expect(distinct_points(
+                mapped_string(s, 0), k)
+                == star,
+            mut checks, mut failures);
+        // P17: reflecting U and D changes
+        // nothing.
+        expect(distinct_points(
+                mapped_string(s, 1), k)
+                == star,
+            mut checks, mut failures);
+        // P18: swapping the axes changes
+        // nothing.
+        expect(distinct_points(
+                mapped_string(s, 2), k)
+                == star,
+            mut checks, mut failures);
+        // P19: the origin is reachable
+        // exactly when some window
+        // displacement is the total.
+        expect(contains_point(points, (0, 0))
+                == contains_point(windows,
+                    total),
+            mut checks, mut failures);
+        // P20: the unremoved total point
+        // is reachable exactly when some
+        // window cancels out.
+        expect(contains_point(points, total)
+                == contains_point(windows,
+                    (0, 0)),
+            mut checks, mut failures);
+        // P21: the star arm is
+        // deterministic.
+        expect(distinct_points(s, k) == star,
+            mut checks, mut failures);
+        // P22: the generated case is in
+        // the valid domain.
+        expect(valid_case(s, k),
+            mut checks, mut failures);
+    }
+    // P26: oracle and star checksums
+    // agree, at the harness random
+    // checksum.
+    expect(check_oracle == check_star,
+        mut checks, mut failures);
+    expect(check_oracle == 988091772,
+        mut checks, mut failures);
+    // P27: answer-1, all-windows-
+    // distinct, collision, k = 1,
+    // k = n, 1 < k < n, singleton,
+    // zero-total and answer-at-least-3
+    // inputs all actually occur among
+    // the random cases, in these
+    // counts.
+    expect(ans1_cases == 224,
+        mut checks, mut failures);
+    expect(all_distinct_cases == 353,
+        mut checks, mut failures);
+    expect(collision_cases == 647,
+        mut checks, mut failures);
+    expect(k1_cases == 190,
+        mut checks, mut failures);
+    expect(kn_cases == 177,
+        mut checks, mut failures);
+    expect(kmid_cases == 692,
+        mut checks, mut failures);
+    expect(singleton_cases == 59,
+        mut checks, mut failures);
+    expect(total_zero_cases == 41,
+        mut checks, mut failures);
+    expect(ans_ge3_cases == 603,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check_oracle}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

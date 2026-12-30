@@ -1,0 +1,202 @@
+// LeetCode #3696: Maximum Distance Between
+// Unequal Words in Array I -- the brute arm:
+// all pairs. Given an array of words, return
+// the maximum of j - i + 1 over indices
+// i < j with words[i] != words[j], or 0 when
+// no such pair exists.
+//
+// This is a premium problem; the secondary
+// examples are unreliable, so the examples
+// here are illustrative ones verified
+// against the Python mirror, and the
+// constraints quoted in the README (1 <= n
+// <= 100, word length at most 10, lowercase)
+// are secondary-source values, flagged as
+// such there. The arms also answer the empty
+// array and a singleton with 0, and words of
+// any case or length by the same exact
+// string equality.
+//
+// The definition transcribed literally: every
+// pair i < j is examined, and whenever the
+// words differ the span j - i + 1 competes
+// for the maximum. No endpoint argument, no
+// occurrence map, nothing to get subtly
+// wrong -- which is the point of the arm.
+// O(n^2) word comparisons and O(1) extra
+// space; at the secondary ceiling of 100
+// words that is at most 4950 comparisons.
+// The empty array, a singleton and an
+// all-equal array simply never update the
+// maximum and answer 0. Idiomatic probing:
+// the inner range i + 1..n, in-place exact
+// String comparison words[i] != words[j]
+// with no clone, and words.contains /
+// iter().position were probed with karac
+// check and runs and work as written. One
+// gap, as in the other arms: moving a String
+// out of a Vec element (building the harness
+// cases from a pool) is error E0515 and needs
+// .clone() (classification: ownership
+// surface, worked around with clone; no other
+// gaps).
+//
+fn max_distance_words_brute(
+        words: ref Vec[String]) -> i64 {
+    let n = words.len();
+    let mut best: i64 = 0;
+    for i in 0..n {
+        for j in i + 1..n {
+            if words[i] != words[j]
+                    and j - i + 1 > best {
+                best = j - i + 1;
+            }
+        }
+    }
+    best
+}
+
+// ---- test harness ------------------------
+// The first four cases are the illustrative
+// examples in the README (this is a premium
+// problem and the secondary examples are
+// unreliable, so these are mirror-verified
+// illustrations, not quoted LeetCode
+// examples): ["apple", "banana", "cherry"]
+// answering 3 (the endpoints differ, so the
+// whole array counts); ["same", "same",
+// "same"] answering 0 (no unequal pair);
+// ["a", "a", "b", "a", "a"] answering 3 (the
+// lone "b" in the middle pairs with an "a"
+// two away on either side, and no wider
+// unequal pair exists); and ["x", "y", "x"]
+// answering 2. Then extras: the empty array,
+// outside the constraints but answered
+// anyway; a singleton; ["a", "a"]; ["a", "b"]
+// and ["b", "a"]; endpoints differing at
+// length 3 both ways; ["a", "b", "a"]; a lone
+// "b" one in from either end at length 4,
+// answering 3; a lone "b" in the middle of
+// seven "a"s, answering 4; ["a", "b", "c",
+// "a"], answering 3; ["ab", "a", "ab"],
+// answering 2 ("ab" is not "a": equality is
+// exact); ["", "a", ""], answering 2 (the
+// empty word is a word); ["a", "A", "a"],
+// answering 2 (case-sensitive); ["x", "x",
+// "y", "z", "x"] and its mirror, answering
+// 4; five distinct words, answering 5;
+// alternating "a"/"b" at lengths 5 and 4,
+// answering 4 both; ten "a"s, answering 0;
+// five "a"s, a "b", five "a"s, answering 6;
+// ["cat", "dog", "cat", "dog", "cat"],
+// answering 4; and ["one", "two", "three",
+// "one"], answering 3. Answers print
+// space-separated on the first line. Then a
+// big case: 200 arrays of length 100, the
+// secondary constraint ceiling, each word
+// "b" when the LCG draw is a multiple of 8
+// and "a" otherwise (seed 3696), so the
+// endpoints usually match and the answer
+// shrinks in from 100 by the run of "a"s at
+// the nearer end. And 1000 random cases from
+// the LCG (seed 3696, fresh): length uniform
+// in 1..12, each word drawn from the pool
+// ["a", "a", "a", "b", "c"] -- 169 cases
+// answer 0 (all words equal), 509 answer the
+// full length, 239 answer one less than the
+// length, 83 shrink deeper than that, 92 are
+// singletons, 54 are all-distinct, 399 have
+// equal endpoints, and 520 use three distinct
+// words against 311 using two. Every checksum
+// folds each answer with fold(check, ans),
+// where fold(check, v) = (check * 131 + v) %
+// 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64)
+        -> Vec[String] {
+    let mut words: Vec[String] = [];
+    for _i in 0..100 {
+        if next_random(mut seed) % 8 == 0 {
+            words.push("b");
+        } else {
+            words.push("a");
+        }
+    }
+    words
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[String] {
+    let n = 1 + next_random(mut seed) % 12;
+    let pool: Vec[String] = ["a", "a", "a",
+        "b", "c"];
+    let mut words: Vec[String] = [];
+    for _i in 0..n {
+        words.push(pool[
+            next_random(mut seed) % 5].clone());
+    }
+    words
+}
+
+fn main() {
+    let cases: Vec[Vec[String]] = [
+        ["apple", "banana", "cherry"],
+        ["same", "same", "same"],
+        ["a", "a", "b", "a", "a"],
+        ["x", "y", "x"],
+        [],
+        ["a"],
+        ["a", "a"],
+        ["a", "b"],
+        ["b", "a"],
+        ["a", "a", "b"],
+        ["b", "a", "a"],
+        ["a", "b", "a"],
+        ["a", "a", "b", "a"],
+        ["a", "b", "a", "a"],
+        ["a", "a", "a", "b", "a", "a", "a"],
+        ["a", "b", "c", "a"],
+        ["ab", "a", "ab"],
+        ["", "a", ""],
+        ["a", "A", "a"],
+        ["x", "x", "y", "z", "x"],
+        ["x", "y", "z", "x", "x"],
+        ["a", "b", "c", "d", "e"],
+        ["a", "b", "a", "b", "a"],
+        ["a", "b", "a", "b"],
+        ["a", "a", "a", "a", "a", "a", "a", "a", "a", "a"],
+        ["a", "a", "a", "a", "a", "b", "a", "a", "a", "a", "a"],
+        ["cat", "dog", "cat", "dog", "cat"],
+        ["one", "two", "three", "one"],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{max_distance_words_brute(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3696;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let words = big_case(mut seed);
+        big = fold(big, max_distance_words_brute(words));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3696;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let words = random_case(mut seed2);
+        check = fold(check, max_distance_words_brute(words));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

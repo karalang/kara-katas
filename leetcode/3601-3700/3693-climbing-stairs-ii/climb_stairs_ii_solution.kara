@@ -1,0 +1,194 @@
+// LeetCode #3693: Climbing Stairs II --
+// the Solution template's arm, keeping the
+// full dp table instead of the star arm's
+// rolling three values. There are n steps,
+// numbered 1..n, and you start on the
+// ground, step 0. From step i you may jump
+// 1, 2 or 3 steps to step j; the jump costs
+// costs[j - 1] (the landing step's entry in
+// the 0-indexed array) plus (j - i)^2.
+// Return the minimum total cost to reach
+// step n.
+//
+// dp[j] is the cheapest total to stand on
+// step j, dp[0] = 0, and each dp[j] looks
+// back at the three steps a jump can come
+// from: dp[j] = costs[j - 1] + min(dp[j - 1]
+// + 1, dp[j - 2] + 4, dp[j - 3] + 9), with
+// the lookbacks that fall off the bottom of
+// the staircase simply not offered. The
+// whole table is kept, which is the shape a
+// template solution takes and what a path
+// reconstruction would read; it costs O(n)
+// space where the star arm rolls three
+// values in O(1), for the same O(n) time.
+// Outside the constraints the arm answers
+// as the star arm does: n <= 0 is 0, only
+// the first n entries of a longer costs are
+// read, and n past the array length clamps
+// to the length. Idiomatic probing:
+// Vec.filled(steps + 1, i64.MAX / 4) for
+// the table, the binary min(a, b) folded
+// over the offered lookbacks, and the
+// inclusive range 1..=steps were probed
+// with karac check and runs and work as
+// written; min is not variadic (min(a, b,
+// c) is error E0202), so the three-way
+// minimum folds pairwise. No gaps.
+//
+struct Solution {}
+
+impl Solution {
+    fn climb_stairs_ii(n: i64,
+            costs: ref Vec[i64]) -> i64 {
+        let mut steps = n;
+        if steps > costs.len() {
+            steps = costs.len();
+        }
+        if steps <= 0 {
+            return 0;
+        }
+        let mut dp: Vec[i64] = Vec.filled(
+            steps + 1, i64.MAX / 4);
+        dp[0] = 0;
+        for j in 1..=steps {
+            let mut best = dp[j - 1] + 1;
+            if j >= 2 {
+                best = min(best, dp[j - 2] + 4);
+            }
+            if j >= 3 {
+                best = min(best, dp[j - 3] + 9);
+            }
+            dp[j] = costs[j - 1] + best;
+        }
+        dp[steps]
+    }
+}
+
+// ---- test harness ------------------------
+// The first three cases are the examples in
+// the README: n = 4, [1, 2, 3, 4] answering
+// 13 (0 -> 1 -> 2 -> 4); n = 4, [5, 1, 6, 2]
+// answering 11 (0 -> 2 -> 4, skipping both
+// expensive steps); and n = 3, [9, 8, 3]
+// answering 12 (the direct 3-jump). Then
+// extras: the empty staircase, outside the
+// constraints but answered anyway; a lone
+// cheap and a lone ceiling-cost step; [1, 1];
+// [100, 1], jumping over the expensive first
+// step; [100, 100, 1], the direct jump;
+// [1, 100, 100, 1], landing only on the
+// cheap ends; six 3's; ten 1's, where unit
+// jumps win; six ceiling costs, where
+// 3-jumps win; descending and ascending
+// staircases; alternating cheap and
+// expensive steps; [2, 2, 2]; zero costs,
+// below the constraint floor, three and six
+// of them, where unit jumps pay only the
+// penalty; alternating 4's and 1's; one,
+// two, three and four 7's, so every jump
+// length gets its turn as the last jump;
+// a ceiling cost between cheap steps; and a
+// ceiling first step followed by cheap ones.
+// Answers print space-separated on the first
+// line. Then a big case: 200 cases of length
+// 200, costs uniform in 1..10000, from the
+// LCG (seed 3693). And 1000 random cases from
+// the LCG (seed 3693, fresh): length uniform
+// in 1..12, costs uniform in 1..20 -- 84 are
+// singletons, 72 have length 12, the uniquely
+// optimal last jump is 1, 2 and 3 in 259, 371
+// and 301 cases and tied in 69, 98 are won by
+// the all-unit-jumps path, 891 answer below
+// the sum of all costs (some step is worth
+// skipping), and 4 have all costs equal with
+// length above 1. Every checksum folds an
+// answer as fold(check, answer), where
+// fold(check, v) = (check * 131 + v) %
+// 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn big_case(seed: mut ref i64) -> Vec[i64] {
+    let mut costs: Vec[i64] = [];
+    for _i in 0..200 {
+        costs.push(
+            1 + next_random(mut seed) % 10000);
+    }
+    costs
+}
+
+fn random_case(seed: mut ref i64)
+        -> Vec[i64] {
+    let n = 1 + next_random(mut seed) % 12;
+    let mut costs: Vec[i64] = [];
+    for _i in 0..n {
+        costs.push(
+            1 + next_random(mut seed) % 20);
+    }
+    costs
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3, 4],
+        [5, 1, 6, 2],
+        [9, 8, 3],
+        [],
+        [1],
+        [10000],
+        [1, 1],
+        [100, 1],
+        [100, 100, 1],
+        [1, 100, 100, 1],
+        [3, 3, 3, 3, 3, 3],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [10000, 10000, 10000, 10000, 10000,
+            10000],
+        [10, 9, 8, 7, 6, 5],
+        [5, 6, 7, 8, 9, 10],
+        [1, 100, 1, 100, 1, 100, 1],
+        [2, 2, 2],
+        [0, 0, 0],
+        [0, 0, 0, 0, 0, 0],
+        [4, 1, 4, 1, 4, 1, 4],
+        [7],
+        [7, 7],
+        [7, 7, 7],
+        [7, 7, 7, 7],
+        [1, 10000, 1, 10000, 1],
+        [10000, 1, 1, 1, 1, 1],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        let ans = Solution.climb_stairs_ii(
+            cases[i].len(), cases[i]);
+        shown.push(f"{ans}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3693;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let costs = big_case(mut seed);
+        big = fold(big, Solution.climb_stairs_ii(
+            costs.len(), costs));
+    }
+    println(f"big case: checksum {big}");
+    let mut seed2 = 3693;
+    let mut check: i64 = 0;
+    for _case in 0..1000 {
+        let costs = random_case(mut seed2);
+        check = fold(check, Solution.climb_stairs_ii(
+            costs.len(), costs));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
