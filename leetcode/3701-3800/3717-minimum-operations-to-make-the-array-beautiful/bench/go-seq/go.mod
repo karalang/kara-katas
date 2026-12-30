@@ -1,0 +1,3 @@
+module minimum_operations_to_make_the_array_beautiful_bench
+
+go 1.24

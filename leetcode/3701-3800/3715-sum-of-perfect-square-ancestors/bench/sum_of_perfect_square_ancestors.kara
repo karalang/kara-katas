@@ -1,0 +1,141 @@
+// Bench for LeetCode #3715: the star arm
+// on 50 cases generated in the loop, each
+// a 3000-node random recursive tree
+// (parent of i drawn from 0..i, edge
+// direction drawn) with values from a
+// 20-value pool, from the LCG seeded
+// 3715 (state = (state * 1103515245 +
+// 12345) % 2147483648, draw = state /
+// 65536), continuing across cases. Each
+// case sieves smallest prime factors,
+// reduces values to squarefree kernels
+// and runs the iterative DFS path Map;
+// generation is inside the timed region
+// for every implementation. The sink
+// folds each answer with fold(check,
+// ans) = (check * 131 + ans) %
+// 1000000007 and prints "50 cases:
+// checksum N".
+//
+fn sum_of_ancestors(n: i64,
+        edges: ref Vec[Vec[i64]],
+        nums: ref Vec[i64]) -> i64 {
+    if n <= 1 or nums.len() == 0 {
+        return 0;
+    }
+    let mut maxv: i64 = 1;
+    for x in nums.iter() {
+        if *x > maxv {
+            maxv = *x;
+        }
+    }
+    let mut spf: Vec[i64] =
+        Vec.filled(maxv + 1, 0);
+    if maxv >= 1 {
+        spf[1] = 1;
+    }
+    for i in 2..maxv + 1 {
+        if spf[i] == 0 {
+            spf[i] = i;
+            let mut j = i * i;
+            while j <= maxv {
+                if spf[j] == 0 {
+                    spf[j] = i;
+                }
+                j += i;
+            }
+        }
+    }
+    let mut kernels: Vec[i64] = [];
+    for x in nums.iter() {
+        let mut rest = *x;
+        let mut kernel: i64 = 1;
+        while rest > 1 {
+            let p = spf[rest];
+            if kernel % p == 0 {
+                kernel /= p;
+            } else {
+                kernel *= p;
+            }
+            rest /= p;
+        }
+        kernels.push(kernel);
+    }
+    let mut adj: Vec[Vec[i64]] = [];
+    for _i in 0..n {
+        adj.push([]);
+    }
+    for e in edges.iter() {
+        adj[e[0]].push(e[1]);
+        adj[e[1]].push(e[0]);
+    }
+    let mut counts: Map[i64, i64] = Map.new();
+    let mut stack: Vec[(i64, i64, i64)] =
+        [(0, -1, 0)];
+    let mut ans: i64 = 0;
+    while stack.len() > 0 {
+        let top = stack.pop().unwrap();
+        let node = top.0;
+        let parent = top.1;
+        let k = kernels[node];
+        if top.2 == 1 {
+            counts[k] =
+                counts.get(k).unwrap_or(0) - 1;
+        } else {
+            ans += counts.get(k).unwrap_or(0);
+            counts[k] =
+                counts.get(k).unwrap_or(0) + 1;
+            stack.push((node, parent, 1));
+            for v in adj[node].iter() {
+                if *v != parent {
+                    stack.push((*v, node, 0));
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(n: i64, seed: mut ref i64)
+        -> (Vec[Vec[i64]], Vec[i64]) {
+    let pool: Vec[i64] = [1, 2, 3, 4, 6, 8,
+        9, 12, 16, 18, 25, 27, 32, 36, 49,
+        50, 72, 98, 100, 192];
+    let mut edges: Vec[Vec[i64]] = [];
+    for i in 1..n {
+        let parent = next_random(mut seed) % i;
+        if next_random(mut seed) % 2 == 0 {
+            edges.push([parent, i]);
+        } else {
+            edges.push([i, parent]);
+        }
+    }
+    let mut nums: Vec[i64] = [];
+    for _t in 0..n {
+        let k = next_random(mut seed)
+            % pool.len();
+        nums.push(pool[k]);
+    }
+    (edges, nums)
+}
+
+fn main() {
+    let mut seed = 3715;
+    let mut check: i64 = 0;
+    for _case in 0..50 {
+        let c = gen_case(3000, mut seed);
+        check = fold(check,
+            sum_of_ancestors(3000, c.0, c.1));
+    }
+    println(f"50 cases: checksum {check}");
+}

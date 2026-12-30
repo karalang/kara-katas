@@ -1,0 +1,166 @@
+// LeetCode #3717: Minimum Operations
+// to Make the Array Beautiful -- the
+// star arm. nums is beautiful if every
+// nums[i] (i > 0) is divisible by
+// nums[i - 1]. One operation increments
+// nums[i] for some i > 0 by 1; the first
+// element can never change. Return the
+// minimum total increments. Constraints:
+// 1 <= len(nums) <= 100,
+// 1 <= nums[i] <= 50.
+//
+// DP over reachable final values,
+// sparsely: a state is (value the
+// previous element ended at, cheapest
+// cost to reach it). For the next x,
+// each state (pre, s) may end x at any
+// multiple of pre that is at least x,
+// paying s + multiple - x; equal ending
+// values keep only their cheapest cost.
+// Keeping every reachable value matters:
+// greedy nearest-multiple fails on
+// [6, 13, 24] (18 then 36 costs 17,
+// while 24 then 24 costs 11).
+//
+// No ending value above 2 * max(nums)
+// is ever needed. In an optimal array,
+// once a value exceeds max(nums) the
+// suffix stays constant (a strict rise
+// at least doubles it, and lowering the
+// risen suffix back to the previous
+// value keeps every divisibility and
+// every lower bound, for less cost), and
+// a constant suffix above 2 * max(nums)
+// can be lowered to the smallest
+// multiple of the value before it that
+// clears every remaining original --
+// at most 2 * max(nums). So the DP
+// enumerates multiples up to that cap.
+// O(n * cap log cap) time. Out of
+// constraint, the empty array answers 0.
+// Idiomatic probing notes are in the
+// README.
+//
+fn min_operations(nums: ref Vec[i64])
+        -> i64 {
+    let n = nums.len();
+    if n <= 1 {
+        return 0;
+    }
+    let mut top: i64 = 0;
+    for i in 0..n {
+        if nums[i] > top {
+            top = nums[i];
+        }
+    }
+    let cap = 2 * top;
+    let mut vals: Vec[i64] = [nums[0]];
+    let mut costs: Vec[i64] = [0];
+    for i in 1..n {
+        let x = nums[i];
+        let mut next_vals: Vec[i64] = [];
+        let mut next_costs: Vec[i64] = [];
+        for s in 0..vals.len() {
+            let pre = vals[s];
+            let mut cur =
+                (x + pre - 1) / pre * pre;
+            while cur <= cap {
+                let cost =
+                    costs[s] + cur - x;
+                let mut at: i64 = -1;
+                for t in 0..next_vals.len() {
+                    if next_vals[t] == cur {
+                        at = t;
+                    }
+                }
+                if at < 0 {
+                    next_vals.push(cur);
+                    next_costs.push(cost);
+                } else if cost
+                        < next_costs[at] {
+                    next_costs[at] = cost;
+                }
+                cur += pre;
+            }
+        }
+        vals = next_vals;
+        costs = next_costs;
+    }
+    let mut best = costs[0];
+    for s in 1..costs.len() {
+        if costs[s] < best {
+            best = costs[s];
+        }
+    }
+    best
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_array(len: i64, top: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut a: Vec[i64] = [];
+    for _t in 0..len {
+        a.push(1 + next_random(mut seed)
+            % top);
+    }
+    a
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [3, 7, 9],
+        [1, 1, 1],
+        [4],
+        [6, 13, 24],
+        [3, 5, 9],
+        [2, 3, 4],
+        [50, 49, 48],
+        [49, 50],
+        [50, 1, 50],
+        [1, 50, 49, 48],
+        [7],
+        [1],
+        [50],
+        [2, 1],
+        [3, 1, 1],
+        [10, 15, 25],
+        [6, 10, 15],
+        [4, 6, 9],
+        [5, 7, 11, 13],
+        [50, 50, 50],
+        [1, 2, 3, 4, 5],
+        [5, 4, 3, 2, 1],
+        [49, 1, 49, 1, 49],
+        [],
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        shown.push(f"{min_operations(c)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3717;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let a = gen_array(30, 50, mut seed);
+        big = fold(big, min_operations(a));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3717;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let len = 1 + next_random(mut seed) % 8;
+        let a = gen_array(len, 12, mut seed);
+        check = fold(check, min_operations(a));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}
