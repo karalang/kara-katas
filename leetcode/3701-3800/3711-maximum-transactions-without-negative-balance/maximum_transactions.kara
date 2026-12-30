@@ -1,0 +1,125 @@
+// LeetCode #3711: Maximum Transactions
+// Without Negative Balance -- the star
+// arm. Premium problem: the official
+// statement was unreadable, so this is
+// the problem as given to this kata from
+// secondary sources (see README); no
+// official constraints are claimed here.
+// Given transactions in order, perform a
+// subsequence of them starting from
+// balance 0, never letting the balance go
+// negative; return the maximum number
+// performed. Secondary sources give
+// 1 <= n <= 10^5 and |transactions[i]|
+// <= 10^9, so the balance fits i64.
+//
+// The regret greedy: take every
+// transaction, and whenever the balance
+// dips below zero, retract the most
+// negative transaction taken so far.
+// Retracting the worst restores the
+// balance with the smallest possible
+// loss of count (one), and any feasible
+// subsequence of the prefix seen so far
+// can be exchanged into the kept set
+// without shrinking it, so the kept set
+// stays a largest feasible subsequence of
+// every prefix. A min-heap of taken
+// values supplies the worst in O(log n).
+// The trap is retracting the current
+// transaction instead of the worst one:
+// in [2, -5, 3, -1, -2] the -5 must go,
+// not a later small negative. O(n log n)
+// time, O(n) space. Out of constraint,
+// the empty array answers 0 and zeros
+// are always performable. Idiomatic
+// probing: PriorityQueue[i64] as a
+// min-heap (push, pop().unwrap() yields
+// the smallest), iterating
+// transactions.iter() and shown.join(" ")
+// were all probed with karac check and
+// runs and work as written. No gaps
+// (classification: none; mend probing
+// notes are in the README).
+//
+fn max_transactions(
+        transactions: ref Vec[i64]) -> i64 {
+    let mut balance: i64 = 0;
+    let mut taken: PriorityQueue[i64] =
+        PriorityQueue.new();
+    let mut count: i64 = 0;
+    for x in transactions.iter() {
+        balance += *x;
+        taken.push(*x);
+        count += 1;
+        if balance < 0 {
+            let worst = taken.pop().unwrap();
+            balance -= worst;
+            count -= 1;
+        }
+    }
+    count
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(n: i64, span: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut transactions: Vec[i64] = [];
+    for _t in 0..n {
+        transactions.push(
+            next_random(mut seed) % span
+            - span / 2);
+    }
+    transactions
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [2, -5, 3, -1, -2],
+        [-1, -2, -3],
+        [3, -2, 3, -2, 1, -1],
+        [5, -3, -4, 2],
+        [],
+        [0, 0, 0],
+        [-5, 5],
+        [5, -5],
+        [1, -2, 2, -1],
+        [10, -9, -9, 10],
+        [3, 2, -3, 5],
+        [-1, 0, -2, 0],
+        [1000000000, -1000000000, 1000000000],
+        [2, -1, -1, -1, 2],
+    ];
+    let mut shown: Vec[String] = [];
+    for c in cases.iter() {
+        shown.push(f"{max_transactions(c)}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3711;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let transactions = gen_case(20, 21,
+            mut seed);
+        big = fold(big, max_transactions(transactions));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3711;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let n = 1 + next_random(mut seed) % 14;
+        let transactions = gen_case(n, 15,
+            mut seed);
+        check = fold(check, max_transactions(transactions));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

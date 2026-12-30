@@ -1,0 +1,491 @@
+// LeetCode #3710: Maximum Partition
+// Factor -- differential. Copies of the
+// three arms are checked against an
+// independent oracle that shares no
+// mechanism with any arm: it walks the
+// sorted pair distances from largest to
+// smallest and, for each candidate,
+// backtracks point by point trying both
+// sides, rejecting a side only when an
+// already-placed point closer than the
+// candidate sits on it -- no binary
+// search, no stack colouring of a graph,
+// no union-find parity, and no running
+// minimum over complete assignments.
+// Cases are the structured harness cases,
+// every subset of a 3-by-2 grid, the 20
+// big harness cases, the 1000 random
+// harness cases, and constraint-scale
+// cases at n = 500 (star and Solution
+// only). No gaps (classification: none).
+//
+fn dist(points: ref Vec[Vec[i64]], i: i64,
+        j: i64) -> i64 {
+    (points[i][0] - points[j][0]).abs()
+        + (points[i][1] - points[j][1]).abs()
+}
+
+fn bipartite(points: ref Vec[Vec[i64]],
+        d: i64) -> bool {
+    let n = points.len();
+    let mut color: Vec[i64] = Vec.filled(n, -1);
+    for s in 0..n {
+        if color[s] >= 0 {
+            continue;
+        }
+        color[s] = 0;
+        let mut stack: Vec[i64] = [s];
+        while not stack.is_empty() {
+            let u = stack.pop().unwrap();
+            for v in 0..n {
+                if v != u
+                        and dist(points, u, v) < d {
+                    if color[v] == color[u] {
+                        return false;
+                    }
+                    if color[v] < 0 {
+                        color[v] = 1 - color[u];
+                        stack.push(v);
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+fn max_partition_factor(
+        points: ref Vec[Vec[i64]]) -> i64 {
+    if points.len() < 3 {
+        return 0;
+    }
+    let n = points.len();
+    let mut distances: Vec[i64] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            distances.push(dist(points, i, j));
+        }
+    }
+    distances.sort();
+    let mut lo: i64 = 0;
+    let mut hi: i64 = distances.len() - 1;
+    let mut best: i64 = 0;
+    while lo <= hi {
+        let mid = (lo + hi) / 2;
+        if bipartite(points, distances[mid]) {
+            best = distances[mid];
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    best
+}
+
+struct Solution {}
+
+impl Solution {
+    fn dist(points: ref Vec[Vec[i64]], i: i64,
+            j: i64) -> i64 {
+        (points[i][0] - points[j][0]).abs()
+            + (points[i][1] - points[j][1]).abs()
+    }
+
+    fn find(parent: mut ref Vec[i64],
+            parity: mut ref Vec[i64],
+            x: i64) -> i64 {
+        if parent[x] == x {
+            return x;
+        }
+        let root = Solution.find(
+            mut parent, mut parity, parent[x]);
+        parity[x] = parity[x] ^ parity[parent[x]];
+        parent[x] = root;
+        root
+    }
+
+    fn feasible(points: ref Vec[Vec[i64]],
+            d: i64) -> bool {
+        let n = points.len();
+        let mut parent: Vec[i64] = [];
+        for i in 0..n {
+            parent.push(i);
+        }
+        let mut parity: Vec[i64] =
+            Vec.filled(n, 0);
+        for i in 0..n {
+            for j in i + 1..n {
+                if Solution.dist(points, i, j)
+                        < d {
+                    let ri = Solution.find(
+                        mut parent, mut parity, i);
+                    let pi = parity[i];
+                    let rj = Solution.find(
+                        mut parent, mut parity, j);
+                    let pj = parity[j];
+                    if ri == rj {
+                        if (pi ^ pj) != 1 {
+                            return false;
+                        }
+                    } else {
+                        parent[ri] = rj;
+                        parity[ri] = pi ^ pj ^ 1;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn max_partition_factor(
+            points: ref Vec[Vec[i64]]) -> i64 {
+        if points.len() < 3 {
+            return 0;
+        }
+        let n = points.len();
+        let mut distances: Vec[i64] = [];
+        for i in 0..n {
+            for j in i + 1..n {
+                distances.push(
+                    Solution.dist(points, i, j));
+            }
+        }
+        distances.sort();
+        let mut lo: i64 = 0;
+        let mut hi: i64 = distances.len() - 1;
+        let mut best: i64 = 0;
+        while lo <= hi {
+            let mid = (lo + hi) / 2;
+            if Solution.feasible(
+                    points, distances[mid]) {
+                best = distances[mid];
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        best
+    }
+}
+
+fn brute_dist(points: ref Vec[Vec[i64]],
+        i: i64, j: i64) -> i64 {
+    (points[i][0] - points[j][0]).abs()
+        + (points[i][1] - points[j][1]).abs()
+}
+
+fn brute_search(points: ref Vec[Vec[i64]],
+        idx: i64, group: mut ref Vec[i64],
+        current: i64, best: mut ref i64) {
+    if current <= *best {
+        return;
+    }
+    if idx == points.len() {
+        let mut zeros: i64 = 0;
+        for g in group.iter() {
+            if *g == 0 {
+                zeros += 1;
+            }
+        }
+        if zeros > 0 and zeros < points.len() {
+            *best = current;
+        }
+        return;
+    }
+    for side in 0..2 {
+        if idx == 0 and side == 1 {
+            continue;
+        }
+        let mut next = current;
+        for j in 0..idx {
+            if group[j] == side {
+                let d = brute_dist(points, idx, j);
+                if d < next {
+                    next = d;
+                }
+            }
+        }
+        group[idx] = side;
+        brute_search(points, idx + 1,
+            mut group, next, mut best);
+        group[idx] = -1;
+    }
+}
+
+fn max_partition_factor_brute(
+        points: ref Vec[Vec[i64]]) -> i64 {
+    if points.len() < 3 {
+        return 0;
+    }
+    let mut group: Vec[i64] =
+        Vec.filled(points.len(), -1);
+    let mut best: i64 = 0;
+    brute_search(points, 0, mut group,
+        400000001, mut best);
+    best
+}
+
+fn oracle_color(points: ref Vec[Vec[i64]],
+        d: i64, idx: i64,
+        color: mut ref Vec[i64]) -> bool {
+    if idx == points.len() {
+        return true;
+    }
+    for side in 0..2 {
+        let mut ok = true;
+        for j in 0..idx {
+            let dd = (points[idx][0]
+                    - points[j][0]).abs()
+                + (points[idx][1]
+                    - points[j][1]).abs();
+            if dd < d and color[j] == side {
+                ok = false;
+            }
+        }
+        if ok {
+            color[idx] = side;
+            if oracle_color(points, d, idx + 1,
+                    mut color) {
+                return true;
+            }
+            color[idx] = -1;
+        }
+    }
+    false
+}
+
+fn oracle(points: ref Vec[Vec[i64]]) -> i64 {
+    if points.len() < 3 {
+        return 0;
+    }
+    let n = points.len();
+    let mut distances: Vec[i64] = [];
+    for i in 0..n {
+        for j in i + 1..n {
+            distances.push(
+                (points[i][0] - points[j][0]).abs()
+                + (points[i][1]
+                    - points[j][1]).abs());
+        }
+    }
+    distances.sort();
+    let mut k = distances.len() - 1;
+    while k >= 0 {
+        let mut color: Vec[i64] =
+            Vec.filled(n, -1);
+        if oracle_color(points, distances[k],
+                0, mut color) {
+            return distances[k];
+        }
+        k -= 1;
+    }
+    0
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_points(n: i64, span: i64,
+        seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut points: Vec[Vec[i64]] = [];
+    for _t in 0..n {
+        let x = next_random(mut seed) % span
+            - span / 2;
+        let y = next_random(mut seed) % span
+            - span / 2;
+        points.push([x, y]);
+    }
+    points
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(points: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(points);
+    let star = max_partition_factor(points);
+    let sol = Solution.max_partition_factor(
+        points);
+    let brute = max_partition_factor_brute(
+        points);
+    expect(star == want, mut checks,
+        mut failures);
+    expect(sol == want, mut checks,
+        mut failures);
+    expect(brute == want, mut checks,
+        mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    expect(want >= 0, mut checks,
+        mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the LeetCode examples and the
+    // structured harness cases.
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[0, 0], [0, 2], [2, 0], [2, 2]],
+        [[0, 0], [0, 1], [10, 0]],
+        [[0, 0], [3, 4]],
+        [[0, 0], [0, 0], [0, 0]],
+        [[0, 0], [1, 0], [2, 0]],
+        [[0, 0], [2, 0], [3, 0], [5, 0]],
+        [[-5, -5], [5, 5], [5, -5], [-5, 5]],
+        [[0, 0], [0, 3], [4, 0]],
+        [[0, 0], [1, 1], [2, 2], [3, 3]],
+        [[0, 0], [10, 0], [20, 0], [30, 0]],
+        [[0, 0]],
+        [],
+        [[0, 0], [0, 0], [10, 0]],
+        [[0, 0], [2, 2], [4, 4], [6, 6],
+            [8, 8]],
+    ];
+    let want: Vec[i64] = [4, 11, 0, 0, 2, 3,
+        20, 7, 4, 20, 0, 0, 10, 8];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i],
+            mut checks, mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P7: exhaustive subsets of the 3-by-2
+    // grid (every subset, all arms against
+    // the oracle via check_case P1-P5).
+    let grid: Vec[Vec[i64]] = [[0, 0], [1, 0],
+        [2, 0], [0, 1], [1, 1], [2, 1]];
+    for mask in 0..64 {
+        let mut points: Vec[Vec[i64]] = [];
+        for i in 0..6 {
+            if (mask >> i) & 1 == 1 {
+                points.push(grid[i].clone());
+            }
+        }
+        let _got = check_case(points,
+            mut checks, mut failures);
+    }
+    // P8: the 20 big harness cases fold to
+    // the harness big checksum.
+    let mut seed = 3710;
+    let mut big: i64 = 0;
+    for _t in 0..20 {
+        let points = gen_points(16, 21,
+            mut seed);
+        let got = check_case(points,
+            mut checks, mut failures);
+        big = fold(big, got);
+    }
+    expect(big == 303765449, mut checks,
+        mut failures);
+    // P9-P13: the 1000 random harness
+    // cases, their checksum and statistics,
+    // reversal invariance and determinism.
+    seed = 3710;
+    let mut check: i64 = 0;
+    let mut zero_cases: i64 = 0;
+    let mut ge10_cases: i64 = 0;
+    let mut n2_cases: i64 = 0;
+    let mut n10_cases: i64 = 0;
+    for _t in 0..1000 {
+        let n = 2 + next_random(mut seed) % 9;
+        let points = gen_points(n, 11,
+            mut seed);
+        let got = check_case(points,
+            mut checks, mut failures);
+        check = fold(check, got);
+        if got == 0 {
+            zero_cases += 1;
+        }
+        if got >= 10 {
+            ge10_cases += 1;
+        }
+        if n == 2 {
+            n2_cases += 1;
+            expect(got == 0, mut checks,
+                mut failures);
+        }
+        if n == 10 {
+            n10_cases += 1;
+        }
+        let mut reversed: Vec[Vec[i64]] = [];
+        let mut k = points.len() - 1;
+        while k >= 0 {
+            reversed.push(points[k].clone());
+            k -= 1;
+        }
+        expect(max_partition_factor(reversed)
+                == got,
+            mut checks, mut failures);
+        expect(max_partition_factor(points)
+                == got,
+            mut checks, mut failures);
+    }
+    expect(check == 736492471, mut checks,
+        mut failures);
+    expect(zero_cases == 118, mut checks,
+        mut failures);
+    expect(ge10_cases == 69, mut checks,
+        mut failures);
+    expect(n2_cases == 112, mut checks,
+        mut failures);
+    expect(n10_cases == 116, mut checks,
+        mut failures);
+    // P14-P16: constraint scale, star and
+    // Solution only: 500 points on a line
+    // 10 apart answer 20 (even/odd split,
+    // and no split beats it), 500 copies
+    // of one point answer 0, and two
+    // far-apart duplicate clusters answer
+    // 0 because some group holds a
+    // duplicate pair.
+    let mut line: Vec[Vec[i64]] = [];
+    for i in 0..500 {
+        line.push([i * 10, 0]);
+    }
+    expect(max_partition_factor(line) == 20,
+        mut checks, mut failures);
+    expect(Solution.max_partition_factor(line)
+            == 20,
+        mut checks, mut failures);
+    let mut same: Vec[Vec[i64]] = [];
+    for _t in 0..500 {
+        same.push([7, 7]);
+    }
+    expect(max_partition_factor(same) == 0,
+        mut checks, mut failures);
+    expect(Solution.max_partition_factor(same)
+            == 0,
+        mut checks, mut failures);
+    let mut clusters: Vec[Vec[i64]] = [];
+    for _t in 0..250 {
+        clusters.push([0, 0]);
+    }
+    for _t in 0..250 {
+        clusters.push([100000, 0]);
+    }
+    expect(max_partition_factor(clusters)
+            == 0,
+        mut checks, mut failures);
+    expect(Solution.max_partition_factor(
+            clusters) == 0,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
