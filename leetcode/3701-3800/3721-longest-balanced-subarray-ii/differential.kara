@@ -1,0 +1,443 @@
+// LeetCode #3721: Longest Balanced
+// Subarray II -- differential.
+// Copies of the three arms are checked
+// against an independent oracle that
+// shares no mechanism with any arm: for
+// every pair of ends it copies the
+// subarray, sorts the copy, and counts
+// distinct odd and even values as runs
+// of equal values in the sorted order.
+// No segment tree, no expanding sets,
+// no fresh-set recount. Cases are the
+// structured harness cases, every
+// subset of 1..10, every sequence of
+// length at most 6 over 1..4 (so
+// duplicates are exhaustive), the 40
+// big harness cases, the 1000 random
+// harness cases, and constraint-scale
+// cases. No gaps (classification:
+// none).
+//
+fn seg_apply(node: i64, delta: i64,
+        mn: mut ref Vec[i64],
+        mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64]) {
+    mn[node] += delta;
+    mx[node] += delta;
+    lz[node] += delta;
+}
+
+fn seg_push(node: i64,
+        mn: mut ref Vec[i64],
+        mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64]) {
+    if lz[node] != 0 {
+        seg_apply(node * 2, lz[node],
+            mut mn, mut mx, mut lz);
+        seg_apply(node * 2 + 1, lz[node],
+            mut mn, mut mx, mut lz);
+        lz[node] = 0;
+    }
+}
+
+fn seg_add(node: i64, nl: i64, nr: i64,
+        ql: i64, qr: i64, delta: i64,
+        mn: mut ref Vec[i64],
+        mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64]) {
+    if qr < nl or nr < ql {
+        return;
+    }
+    if ql <= nl and nr <= qr {
+        seg_apply(node, delta,
+            mut mn, mut mx, mut lz);
+        return;
+    }
+    seg_push(node, mut mn, mut mx, mut lz);
+    let mid = (nl + nr) / 2;
+    seg_add(node * 2, nl, mid, ql, qr,
+        delta, mut mn, mut mx, mut lz);
+    seg_add(node * 2 + 1, mid + 1, nr,
+        ql, qr, delta, mut mn, mut mx,
+        mut lz);
+    mn[node] = mn[node * 2];
+    if mn[node * 2 + 1] < mn[node] {
+        mn[node] = mn[node * 2 + 1];
+    }
+    mx[node] = mx[node * 2];
+    if mx[node * 2 + 1] > mx[node] {
+        mx[node] = mx[node * 2 + 1];
+    }
+}
+
+fn seg_find(node: i64, nl: i64, nr: i64,
+        ql: i64, qr: i64,
+        mn: mut ref Vec[i64],
+        mx: mut ref Vec[i64],
+        lz: mut ref Vec[i64]) -> i64 {
+    if qr < nl or nr < ql
+            or mn[node] > 0 or mx[node] < 0 {
+        return -1;
+    }
+    if nl == nr {
+        return nl;
+    }
+    seg_push(node, mut mn, mut mx, mut lz);
+    let mid = (nl + nr) / 2;
+    let left = seg_find(node * 2, nl, mid,
+        ql, qr, mut mn, mut mx, mut lz);
+    if left != -1 {
+        return left;
+    }
+    seg_find(node * 2 + 1, mid + 1, nr,
+        ql, qr, mut mn, mut mx, mut lz)
+}
+
+fn longest_balanced_subarray(
+        nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut mn: Vec[i64] =
+        Vec.filled(4 * n + 4, 0);
+    let mut mx: Vec[i64] =
+        Vec.filled(4 * n + 4, 0);
+    let mut lz: Vec[i64] =
+        Vec.filled(4 * n + 4, 0);
+    let mut last: Map[i64, i64] = Map.new();
+    let mut ans: i64 = 0;
+    for r in 0..n {
+        let x = nums[r];
+        let prev = last.get(x).unwrap_or(-1);
+        let mut delta: i64 = -1;
+        if x % 2 != 0 {
+            delta = 1;
+        }
+        seg_add(1, 0, n - 1, prev + 1, r,
+            delta, mut mn, mut mx, mut lz);
+        last.insert(x, r);
+        let l = seg_find(1, 0, n - 1, 0, r,
+            mut mn, mut mx, mut lz);
+        if l != -1 and r - l + 1 > ans {
+            ans = r - l + 1;
+        }
+    }
+    ans
+}
+
+struct Solution {}
+
+impl Solution {
+    fn longest_balanced_subarray(
+            nums: ref Vec[i64]) -> i64 {
+        let n = nums.len();
+        let mut ans: i64 = 0;
+        for r in 0..n {
+            let mut odd: Set[i64] = Set.new();
+            let mut even: Set[i64] =
+                Set.new();
+            let mut l = r;
+            while l >= 0 {
+                if nums[l] % 2 != 0 {
+                    odd.insert(nums[l]);
+                } else {
+                    even.insert(nums[l]);
+                }
+                if odd.len() == even.len()
+                        and odd.len() > 0
+                        and r - l + 1 > ans {
+                    ans = r - l + 1;
+                }
+                l -= 1;
+            }
+        }
+        ans
+    }
+}
+
+fn longest_balanced_subarray_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        for r in l..n {
+            let mut odd: Set[i64] = Set.new();
+            let mut even: Set[i64] =
+                Set.new();
+            for i in l..r + 1 {
+                if nums[i] % 2 != 0 {
+                    odd.insert(nums[i]);
+                } else {
+                    even.insert(nums[i]);
+                }
+            }
+            if odd.len() == even.len()
+                    and odd.len() > 0
+                    and r - l + 1 > ans {
+                ans = r - l + 1;
+            }
+        }
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        for r in l..n {
+            let mut sub: Vec[i64] = [];
+            for i in l..r + 1 {
+                sub.push(nums[i]);
+            }
+            sub.sort();
+            let mut odd: i64 = 0;
+            let mut even: i64 = 0;
+            for i in 0..sub.len() {
+                if i == 0
+                        or sub[i] != sub[i - 1] {
+                    if sub[i] % 2 != 0 {
+                        odd += 1;
+                    } else {
+                        even += 1;
+                    }
+                }
+            }
+            if odd == even and odd > 0
+                    and r - l + 1 > ans {
+                ans = r - l + 1;
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_nums(len: i64, bound: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _t in 0..len {
+        nums.push(
+            1 + next_random(mut seed) % bound);
+    }
+    nums
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(nums);
+    let star = longest_balanced_subarray(
+        nums);
+    let sol = Solution
+        .longest_balanced_subarray(nums);
+    let brute =
+        longest_balanced_subarray_brute(
+            nums);
+    expect(star == want, mut checks,
+        mut failures);
+    expect(sol == want, mut checks,
+        mut failures);
+    expect(brute == want, mut checks,
+        mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    expect(want == 0 or want >= 2,
+        mut checks, mut failures);
+    expect(want <= nums.len(), mut checks,
+        mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the LeetCode examples and the
+    // structured harness cases.
+    let cases: Vec[Vec[i64]] = [
+        [2, 5, 4, 3],
+        [3, 2, 2, 5, 4],
+        [1, 2, 3, 2],
+        [1],
+        [2],
+        [1, 3],
+        [2, 4],
+        [1, 2],
+        [2, 1],
+        [1, 1, 2],
+        [1, 2, 2, 2],
+        [1, 3, 2],
+        [1, 3, 5, 2, 4],
+        [2, 2, 2],
+        [1, 2, 3, 4, 5, 6],
+        [6, 5, 4, 3, 2, 1],
+        [1, 3, 2, 4],
+        [1, 3, 2, 2],
+        [100000, 99999],
+        [],
+        [1, 2, 1, 2, 1],
+        [3, 3, 3, 2],
+        [2, 4, 6, 1],
+    ];
+    let want: Vec[i64] = [4, 5, 3, 0, 0,
+        0, 0, 2, 2, 3, 4, 2, 4, 0, 6, 6, 4,
+        3, 2, 0, 5, 4, 2];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i],
+            mut checks, mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P7: exhaustive subsets of 1..10
+    // (distinct values, five of each
+    // parity, in increasing order).
+    for mask in 0..1024 {
+        let mut nums: Vec[i64] = [];
+        let mut rest = mask;
+        for v in 1..11 {
+            if rest % 2 == 1 {
+                nums.push(v);
+            }
+            rest /= 2;
+        }
+        let _got = check_case(nums,
+            mut checks, mut failures);
+    }
+    // P8: exhaustive sequences of length
+    // at most 6 over 1..4 (duplicates
+    // included, two values of each
+    // parity).
+    for len in 0..7 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= 4;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut rest = code;
+            for _t in 0..len {
+                nums.push(rest % 4 + 1);
+                rest /= 4;
+            }
+            let _got = check_case(nums,
+                mut checks, mut failures);
+        }
+    }
+    // P9: the 40 big harness cases.
+    let mut seed = 3721;
+    let mut big: i64 = 0;
+    let mut full: i64 = 0;
+    for _t in 0..40 {
+        let nums = gen_nums(48, 30,
+            mut seed);
+        let got = check_case(nums,
+            mut checks, mut failures);
+        big = fold(big, got);
+        if got == 48 {
+            full += 1;
+        }
+    }
+    expect(big == 647255682, mut checks,
+        mut failures);
+    expect(full == 4, mut checks,
+        mut failures);
+    // P10-P12: the 1000 random harness
+    // cases, checksum, statistics and
+    // determinism.
+    seed = 3721;
+    let mut check: i64 = 0;
+    let mut zero: i64 = 0;
+    let mut whole: i64 = 0;
+    for _t in 0..1000 {
+        let len = 1 + next_random(mut seed)
+            % 24;
+        let nums = gen_nums(len, 8,
+            mut seed);
+        let got = check_case(nums,
+            mut checks, mut failures);
+        check = fold(check, got);
+        if got == 0 {
+            zero += 1;
+        }
+        if got == len {
+            whole += 1;
+        }
+        expect(longest_balanced_subarray(
+                nums) == got,
+            mut checks, mut failures);
+    }
+    expect(check == 383665698, mut checks,
+        mut failures);
+    expect(zero == 71, mut checks,
+        mut failures);
+    expect(whole == 415, mut checks,
+        mut failures);
+    // P13-P17: constraint scale. The star
+    // arm at n = 100000: alternating 1, 2
+    // answers 100000 (one distinct value
+    // of each parity), 1..100000 answers
+    // 100000 (50000 of each), and 50000
+    // distinct odds answer 0. The
+    // Solution arm at n = 2000 and the
+    // brute arm at n = 300, both
+    // alternating, answer their full
+    // lengths; neither is run at
+    // n = 100000.
+    let mut alternating: Vec[i64] = [];
+    for i in 0..100000 {
+        alternating.push(1 + i % 2);
+    }
+    expect(longest_balanced_subarray(
+            alternating) == 100000,
+        mut checks, mut failures);
+    let mut rising: Vec[i64] = [];
+    for v in 1..100001 {
+        rising.push(v);
+    }
+    expect(longest_balanced_subarray(
+            rising) == 100000,
+        mut checks, mut failures);
+    let mut odds: Vec[i64] = [];
+    for i in 0..50000 {
+        odds.push(2 * i + 1);
+    }
+    expect(longest_balanced_subarray(
+            odds) == 0,
+        mut checks, mut failures);
+    let mut alt2000: Vec[i64] = [];
+    for i in 0..2000 {
+        alt2000.push(1 + i % 2);
+    }
+    expect(Solution
+            .longest_balanced_subarray(
+                alt2000) == 2000,
+        mut checks, mut failures);
+    let mut alt300: Vec[i64] = [];
+    for i in 0..300 {
+        alt300.push(1 + i % 2);
+    }
+    expect(longest_balanced_subarray_brute(
+            alt300) == 300,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

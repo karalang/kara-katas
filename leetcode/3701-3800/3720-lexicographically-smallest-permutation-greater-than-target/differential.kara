@@ -1,0 +1,660 @@
+// LeetCode #3720: Lexicographically
+// Smallest Permutation Greater Than
+// Target -- differential. Copies of the
+// three arms are checked against an
+// independent oracle that shares no
+// mechanism with any arm: a recursive
+// depth-first search over positions with
+// a "already greater" flag, trying
+// remaining letters in ascending order
+// and backtracking when the equal prefix
+// cannot be completed -- no last-pivot
+// walk, no pivot-from-the-right scan and
+// no permutation enumeration. Cases are
+// the structured harness cases, every
+// pair of strings of length at most 6
+// over 'a'..'b', every s of length at
+// most 6 over 'a'..'c' against itself,
+// its reverse and its ascending and
+// descending sorts, the 200 big harness
+// cases, the 1000 random harness cases,
+// and constraint-scale strings of length
+// 300 (star and Solution only; the brute
+// arm is factorial). No gaps
+// (classification: none).
+//
+fn smallest_permutation_greater(
+        s: ref String, target: ref String)
+        -> String {
+    let sc: Vec[char] = s.chars().collect();
+    let tc: Vec[char] =
+        target.chars().collect();
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    for ch in sc.iter() {
+        counts[*ch as i64 - 97] += 1;
+    }
+    let mut best_pos: i64 = -1;
+    let mut best_char: i64 = 0;
+    for i in 0..tc.len() {
+        let t = tc[i] as i64 - 97;
+        let mut c = t + 1;
+        while c < 26 and counts[c] == 0 {
+            c += 1;
+        }
+        if c < 26 {
+            best_pos = i;
+            best_char = c;
+        }
+        if counts[t] == 0 {
+            break;
+        }
+        counts[t] -= 1;
+    }
+    if best_pos < 0 {
+        return "".to_string();
+    }
+    let mut rest: Vec[i64] =
+        Vec.filled(26, 0);
+    for ch in sc.iter() {
+        rest[*ch as i64 - 97] += 1;
+    }
+    for i in 0..best_pos {
+        rest[tc[i] as i64 - 97] -= 1;
+    }
+    rest[best_char] -= 1;
+    let letters =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut out = String.new();
+    for i in 0..best_pos {
+        out.push(tc[i]);
+    }
+    out.push(
+        letters.char_at(best_char).unwrap());
+    for c in 0..26 {
+        for _t in 0..rest[c] {
+            out.push(
+                letters.char_at(c).unwrap());
+        }
+    }
+    out
+}
+
+struct Solution {}
+
+impl Solution {
+    fn smallest_permutation_greater(
+            s: ref String, target: ref String)
+            -> String {
+        let sc: Vec[char] =
+            s.chars().collect();
+        let tc: Vec[char] =
+            target.chars().collect();
+        let mut total: Vec[i64] =
+            Vec.filled(26, 0);
+        for ch in sc.iter() {
+            total[*ch as i64 - 97] += 1;
+        }
+        let letters =
+            "abcdefghijklmnopqrstuvwxyz";
+        for back in 0..tc.len() {
+            let pivot = tc.len() - 1 - back;
+            let mut rest = total.clone();
+            let mut feasible = true;
+            for i in 0..pivot {
+                let t = tc[i] as i64 - 97;
+                if rest[t] == 0 {
+                    feasible = false;
+                    break;
+                }
+                rest[t] -= 1;
+            }
+            if feasible {
+                let t = tc[pivot] as i64 - 97;
+                let mut c = t + 1;
+                while c < 26 and rest[c] == 0 {
+                    c += 1;
+                }
+                if c < 26 {
+                    rest[c] -= 1;
+                    let mut out = String.new();
+                    for i in 0..pivot {
+                        out.push(tc[i]);
+                    }
+                    out.push(letters
+                        .char_at(c).unwrap());
+                    for d in 0..26 {
+                        for _t in 0..rest[d] {
+                            out.push(letters
+                                .char_at(d)
+                                .unwrap());
+                        }
+                    }
+                    return out;
+                }
+            }
+        }
+        "".to_string()
+    }
+}
+
+fn next_permutation(perm: mut ref Vec[char])
+        -> bool {
+    let n = perm.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 2;
+    while i >= 0 and perm[i] >= perm[i + 1] {
+        i -= 1;
+    }
+    if i < 0 {
+        return false;
+    }
+    let mut j = n - 1;
+    while perm[j] <= perm[i] {
+        j -= 1;
+    }
+    let tmp = perm[i];
+    perm[i] = perm[j];
+    perm[j] = tmp;
+    let mut lo = i + 1;
+    let mut hi = n - 1;
+    while lo < hi {
+        let swap = perm[lo];
+        perm[lo] = perm[hi];
+        perm[hi] = swap;
+        lo += 1;
+        hi -= 1;
+    }
+    true
+}
+
+fn greater_than(perm: ref Vec[char],
+        target: ref Vec[char]) -> bool {
+    for i in 0..perm.len() {
+        if perm[i] != target[i] {
+            return perm[i] > target[i];
+        }
+    }
+    false
+}
+
+fn smallest_permutation_greater_brute(
+        s: ref String, target: ref String)
+        -> String {
+    let mut perm: Vec[char] =
+        s.chars().collect();
+    let tc: Vec[char] =
+        target.chars().collect();
+    perm.sort();
+    while true {
+        if greater_than(perm, tc) {
+            let mut out = String.new();
+            for ch in perm.iter() {
+                out.push(*ch);
+            }
+            return out;
+        }
+        if not next_permutation(mut perm) {
+            return "".to_string();
+        }
+    }
+    "".to_string()
+}
+
+fn oracle_dfs(pos: i64, greater: bool,
+        counts: mut ref Vec[i64],
+        target: ref Vec[char],
+        out: mut ref Vec[char]) -> bool {
+    if pos == target.len() {
+        return greater;
+    }
+    let letters =
+        "abcdefghijklmnopqrstuvwxyz";
+    for c in 0..26 {
+        if counts[c] > 0 {
+            let ch =
+                letters.char_at(c).unwrap();
+            if greater or ch >= target[pos] {
+                counts[c] -= 1;
+                out.push(ch);
+                if oracle_dfs(pos + 1,
+                        greater
+                            or ch > target[pos],
+                        mut counts, target,
+                        mut out) {
+                    return true;
+                }
+                let _popped = out.pop();
+                counts[c] += 1;
+            }
+        }
+    }
+    false
+}
+
+fn oracle(s: ref String, target: ref String)
+        -> String {
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    for ch in s.chars() {
+        counts[ch as i64 - 97] += 1;
+    }
+    let tc: Vec[char] =
+        target.chars().collect();
+    let mut out: Vec[char] = [];
+    if not oracle_dfs(0, false, mut counts,
+            tc, mut out) {
+        return "".to_string();
+    }
+    let mut ans = String.new();
+    for ch in out.iter() {
+        ans.push(*ch);
+    }
+    ans
+}
+
+fn sorted_string(s: ref String,
+        ascending: bool) -> String {
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    for ch in s.chars() {
+        counts[ch as i64 - 97] += 1;
+    }
+    let letters =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut out = String.new();
+    for step in 0..26 {
+        let c = if ascending {
+            step
+        } else {
+            25 - step
+        };
+        for _t in 0..counts[c] {
+            out.push(
+                letters.char_at(c).unwrap());
+        }
+    }
+    out
+}
+
+fn reversed_string(s: ref String) -> String {
+    let cs: Vec[char] = s.chars().collect();
+    let mut out = String.new();
+    for back in 0..cs.len() {
+        out.push(cs[cs.len() - 1 - back]);
+    }
+    out
+}
+
+fn same_letters(a: ref String,
+        b: ref String) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut counts: Vec[i64] =
+        Vec.filled(26, 0);
+    for ch in a.chars() {
+        counts[ch as i64 - 97] += 1;
+    }
+    for ch in b.chars() {
+        counts[ch as i64 - 97] -= 1;
+    }
+    for c in 0..26 {
+        if counts[c] != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn fold_str(check: i64, s: ref String)
+        -> i64 {
+    let mut acc = fold(check, s.len());
+    for c in s.chars() {
+        acc = fold(acc, c as i64);
+    }
+    acc
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_string(len: i64, alpha: i64,
+        seed: mut ref i64) -> String {
+    let letters =
+        "abcdefghijklmnopqrstuvwxyz";
+    let mut s = String.new();
+    for _t in 0..len {
+        let k = next_random(mut seed) % alpha;
+        s.push(letters.char_at(k).unwrap());
+    }
+    s
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(s: ref String,
+        target: ref String,
+        checks: mut ref i64,
+        failures: mut ref i64) -> String {
+    let want = oracle(s, target);
+    let star =
+        smallest_permutation_greater(
+            s, target);
+    let sol = Solution
+        .smallest_permutation_greater(
+            s, target);
+    let brute =
+        smallest_permutation_greater_brute(
+            s, target);
+    expect(star == want, mut checks,
+        mut failures);
+    expect(sol == want, mut checks,
+        mut failures);
+    expect(brute == want, mut checks,
+        mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    expect(want.len() == 0
+            or (want > *target
+                and same_letters(want, s)),
+        mut checks, mut failures);
+    expect(want.len() > 0
+            or sorted_string(s, false)
+                <= *target,
+        mut checks, mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P7: the LeetCode examples and the
+    // structured harness cases.
+    let cases: Vec[(String, String)] = [
+        ("abc".to_string(),
+            "bba".to_string()),
+        ("leet".to_string(),
+            "code".to_string()),
+        ("baba".to_string(),
+            "bbaa".to_string()),
+        ("a".to_string(), "a".to_string()),
+        ("a".to_string(), "z".to_string()),
+        ("b".to_string(), "a".to_string()),
+        ("ba".to_string(), "ab".to_string()),
+        ("ab".to_string(), "ba".to_string()),
+        ("abc".to_string(),
+            "abc".to_string()),
+        ("abc".to_string(),
+            "cba".to_string()),
+        ("abc".to_string(),
+            "bac".to_string()),
+        ("aab".to_string(),
+            "aba".to_string()),
+        ("aab".to_string(),
+            "baa".to_string()),
+        ("aaa".to_string(),
+            "aaa".to_string()),
+        ("zyx".to_string(),
+            "xzy".to_string()),
+        ("dcba".to_string(),
+            "abcd".to_string()),
+        ("aabc".to_string(),
+            "abca".to_string()),
+        ("aabbcc".to_string(),
+            "abcabc".to_string()),
+        ("zyxwvuts".to_string(),
+            "abcdefgh".to_string()),
+        ("aabbccdd".to_string(),
+            "ddccbbaa".to_string()),
+        ("abcd".to_string(),
+            "dcab".to_string()),
+        ("cba".to_string(),
+            "abc".to_string()),
+        ("aaabbb".to_string(),
+            "bbbaaa".to_string()),
+        ("banana".to_string(),
+            "ananab".to_string()),
+        ("".to_string(), "".to_string()),
+    ];
+    let want: Vec[String] = [
+        "bca".to_string(),
+        "eelt".to_string(),
+        "".to_string(),
+        "".to_string(),
+        "".to_string(),
+        "b".to_string(),
+        "ba".to_string(),
+        "".to_string(),
+        "acb".to_string(),
+        "".to_string(),
+        "bca".to_string(),
+        "baa".to_string(),
+        "".to_string(),
+        "".to_string(),
+        "yxz".to_string(),
+        "abdc".to_string(),
+        "acab".to_string(),
+        "abcacb".to_string(),
+        "stuvwxyz".to_string(),
+        "".to_string(),
+        "dcba".to_string(),
+        "acb".to_string(),
+        "".to_string(),
+        "ananba".to_string(),
+        "".to_string(),
+    ];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i].0,
+            cases[i].1, mut checks,
+            mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P8: exhaustive pairs of strings of
+    // length at most 6 over 'a'..'b'.
+    let letters =
+        "abcdefghijklmnopqrstuvwxyz";
+    for len in 0..7 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= 2;
+        }
+        for s_code in 0..total {
+            let mut s = String.new();
+            let mut rest = s_code;
+            for _t in 0..len {
+                s.push(letters
+                    .char_at(rest % 2)
+                    .unwrap());
+                rest /= 2;
+            }
+            for t_code in 0..total {
+                let mut target = String.new();
+                let mut trest = t_code;
+                for _t in 0..len {
+                    target.push(letters
+                        .char_at(trest % 2)
+                        .unwrap());
+                    trest /= 2;
+                }
+                let _got = check_case(s,
+                    target, mut checks,
+                    mut failures);
+            }
+        }
+    }
+    // P9: exhaustive s of length at most 6
+    // over 'a'..'c', against itself, its
+    // reverse and its ascending and
+    // descending sorts.
+    for len in 0..7 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut s = String.new();
+            let mut rest = code;
+            for _t in 0..len {
+                s.push(letters
+                    .char_at(rest % 3)
+                    .unwrap());
+                rest /= 3;
+            }
+            let _a = check_case(s, s,
+                mut checks, mut failures);
+            let rev = reversed_string(s);
+            let _b = check_case(s, rev,
+                mut checks, mut failures);
+            let asc = sorted_string(s, true);
+            let _c = check_case(s, asc,
+                mut checks, mut failures);
+            let desc = sorted_string(s, false);
+            let _d = check_case(s, desc,
+                mut checks, mut failures);
+        }
+    }
+    // P10: the 200 big harness cases.
+    let mut seed = 3720;
+    let mut big: i64 = 0;
+    let mut big_empty: i64 = 0;
+    for _t in 0..200 {
+        let s = gen_string(11, 3, mut seed);
+        let target =
+            gen_string(11, 3, mut seed);
+        let got = check_case(s, target,
+            mut checks, mut failures);
+        big = fold_str(big, got);
+        if got.len() == 0 {
+            big_empty += 1;
+        }
+    }
+    expect(big == 294626760, mut checks,
+        mut failures);
+    expect(big_empty == 3, mut checks,
+        mut failures);
+    // P11-P12: the 1000 random harness
+    // cases, checksum, empty count and
+    // determinism.
+    seed = 3720;
+    let mut check: i64 = 0;
+    let mut empty: i64 = 0;
+    for _t in 0..1000 {
+        let len = 1 + next_random(mut seed)
+            % 8;
+        let s = gen_string(len, 4, mut seed);
+        let target =
+            gen_string(len, 4, mut seed);
+        let got = check_case(s, target,
+            mut checks, mut failures);
+        check = fold_str(check, got);
+        if got.len() == 0 {
+            empty += 1;
+        }
+        expect(smallest_permutation_greater(
+                s, target) == got,
+            mut checks, mut failures);
+    }
+    expect(check == 73374178, mut checks,
+        mut failures);
+    expect(empty == 237, mut checks,
+        mut failures);
+    // P13-P17: constraint scale, n = 300,
+    // star and Solution (and the oracle on
+    // the first case); the brute arm is
+    // factorial and stays at harness sizes.
+    let halves = "a".repeat(150)
+        + "b".repeat(150);
+    let desc_halves = "b".repeat(150)
+        + "a".repeat(150);
+    expect(smallest_permutation_greater(
+            halves, desc_halves).len() == 0,
+        mut checks, mut failures);
+    expect(Solution
+            .smallest_permutation_greater(
+                halves, desc_halves)
+            .len() == 0,
+        mut checks, mut failures);
+    expect(oracle(halves, desc_halves)
+            .len() == 0,
+        mut checks, mut failures);
+    let near_desc = "b".repeat(149)
+        + "a".repeat(151);
+    let near_want = "b".repeat(149)
+        + "a".repeat(150) + "b";
+    expect(smallest_permutation_greater(
+            halves, near_desc) == near_want,
+        mut checks, mut failures);
+    expect(Solution
+            .smallest_permutation_greater(
+                halves, near_desc)
+            == near_want,
+        mut checks, mut failures);
+    let zees = "z".repeat(300);
+    let wyes = "y".repeat(300);
+    expect(smallest_permutation_greater(
+            zees, wyes) == zees,
+        mut checks, mut failures);
+    expect(Solution
+            .smallest_permutation_greater(
+                zees, wyes) == zees,
+        mut checks, mut failures);
+    expect(smallest_permutation_greater(
+            zees, zees).len() == 0,
+        mut checks, mut failures);
+    expect(Solution
+            .smallest_permutation_greater(
+                zees, zees).len() == 0,
+        mut checks, mut failures);
+    let one_bee = "a".repeat(299) + "b";
+    let all_a = "a".repeat(300);
+    expect(smallest_permutation_greater(
+            one_bee, all_a) == one_bee,
+        mut checks, mut failures);
+    expect(Solution
+            .smallest_permutation_greater(
+                one_bee, all_a) == one_bee,
+        mut checks, mut failures);
+    let bee_first = "b" + "a".repeat(299);
+    expect(smallest_permutation_greater(
+            one_bee, bee_first).len() == 0,
+        mut checks, mut failures);
+    expect(Solution
+            .smallest_permutation_greater(
+                one_bee, bee_first)
+            .len() == 0,
+        mut checks, mut failures);
+    let alpha_s =
+        "abcdefghijklmnopqrstuvwxyz"
+            .repeat(11)
+            + "abcdefghijklmn";
+    let alpha_star =
+        smallest_permutation_greater(
+            alpha_s, all_a);
+    expect(alpha_star == Solution
+            .smallest_permutation_greater(
+                alpha_s, all_a),
+        mut checks, mut failures);
+    expect(alpha_star
+            == sorted_string(alpha_s, true),
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
