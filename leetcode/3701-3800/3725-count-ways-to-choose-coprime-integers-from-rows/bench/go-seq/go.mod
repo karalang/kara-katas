@@ -1,0 +1,3 @@
+module count_ways_to_choose_coprime_integers_from_rows_bench
+
+go 1.24

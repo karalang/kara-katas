@@ -1,0 +1,435 @@
+// LeetCode #3725: Count Ways to Choose
+// Coprime Integers from Rows --
+// differential. Copies of the three
+// arms are checked against an
+// independent oracle that shares no
+// mechanism with any arm: a mixed-radix
+// odometer enumerates every selection
+// by its index (digit i in base
+// mat[i].len() picks the column in row
+// i), recomputes the gcd of the picks
+// from scratch for each index, and
+// counts the indices whose gcd is 1.
+// No Mobius sum, no gcd DP table, no
+// recursion. Cases are the structured
+// harness cases, every 2x3 matrix over
+// {1, 2, 3, 6}, every 3x2 matrix over
+// {1, 2, 3, 5}, every 1x4 row over
+// {1, 2, 3, 6}, the 200 big harness
+// cases, the 1000 random harness cases,
+// and constraint-scale cases. No gaps
+// (classification: none).
+//
+fn mobius(d: i64) -> i64 {
+    let mut n = d;
+    let mut cnt: i64 = 0;
+    let mut p: i64 = 2;
+    while p * p <= n {
+        if n % p == 0 {
+            cnt += 1;
+            n /= p;
+            if n % p == 0 {
+                return 0;
+            }
+        }
+        p += 1;
+    }
+    if n > 1 {
+        cnt += 1;
+    }
+    if cnt % 2 == 1 {
+        return -1;
+    }
+    1
+}
+
+fn count_coprime(
+        mat: ref Vec[Vec[i64]]) -> i64 {
+    let modv: i64 = 1000000007;
+    let mut mx: i64 = 0;
+    for i in 0..mat.len() {
+        for j in 0..mat[i].len() {
+            if mat[i][j] > mx {
+                mx = mat[i][j];
+            }
+        }
+    }
+    let mut dp: Vec[i64] =
+        Vec.filled(mx + 1, 1);
+    for i in 0..mat.len() {
+        let mut freq: Vec[i64] =
+            Vec.filled(mx + 1, 0);
+        for j in 0..mat[i].len() {
+            freq[mat[i][j]] += 1;
+        }
+        for d in 1..mx + 1 {
+            let mut cnt: i64 = 0;
+            let mut mult = d;
+            while mult <= mx {
+                cnt += freq[mult];
+                mult += d;
+            }
+            dp[d] = dp[d] * cnt % modv;
+        }
+    }
+    let mut ans: i64 = 0;
+    for d in 1..mx + 1 {
+        ans += mobius(d) * dp[d];
+    }
+    ((ans % modv) + modv) % modv
+}
+
+
+fn gcd(a: i64, b: i64) -> i64 {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 {
+        let t = x % y;
+        x = y;
+        y = t;
+    }
+    x
+}
+
+struct Solution {}
+
+impl Solution {
+    fn count_coprime(
+            mat: ref Vec[Vec[i64]])
+            -> i64 {
+        let modv: i64 = 1000000007;
+        let mut dp: Vec[i64] =
+            Vec.filled(151, 0);
+        dp[0] = 1;
+        for i in 0..mat.len() {
+            let mut ndp: Vec[i64] =
+                Vec.filled(151, 0);
+            for g in 0..151 {
+                if dp[g] != 0 {
+                    for j in 0..mat[i].len() {
+                        let ng = gcd(g,
+                            mat[i][j]);
+                        ndp[ng] = (ndp[ng]
+                            + dp[g]) % modv;
+                    }
+                }
+            }
+            dp = ndp;
+        }
+        dp[1]
+    }
+}
+
+
+fn choose(mat: ref Vec[Vec[i64]],
+        row: i64, g: i64) -> i64 {
+    if row == mat.len() {
+        if g == 1 {
+            return 1;
+        }
+        return 0;
+    }
+    let mut total: i64 = 0;
+    for j in 0..mat[row].len() {
+        total = (total
+            + choose(mat, row + 1,
+                gcd(g, mat[row][j])))
+            % 1000000007;
+    }
+    total
+}
+
+fn count_coprime_brute(
+        mat: ref Vec[Vec[i64]]) -> i64 {
+    choose(mat, 0, 0)
+}
+
+fn oracle(mat: ref Vec[Vec[i64]]) -> i64 {
+    let mut total: i64 = 1;
+    for i in 0..mat.len() {
+        total *= mat[i].len();
+    }
+    let mut count: i64 = 0;
+    for code in 0..total {
+        let mut rest = code;
+        let mut g: i64 = 0;
+        for i in 0..mat.len() {
+            let cols = mat[i].len();
+            let col = rest % cols;
+            rest /= cols;
+            g = gcd(g, mat[i][col]);
+        }
+        if g == 1 {
+            count += 1;
+        }
+    }
+    count % 1000000007
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    ((check * 131 + val) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_mat(rows: i64, cols: i64,
+        bound: i64,
+        seed: mut ref i64)
+        -> Vec[Vec[i64]] {
+    let mut mat: Vec[Vec[i64]] = [];
+    for _r in 0..rows {
+        let mut row: Vec[i64] = [];
+        for _c in 0..cols {
+            row.push(1
+                + next_random(mut seed)
+                    % bound);
+        }
+        mat.push(row);
+    }
+    mat
+}
+
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(mat: ref Vec[Vec[i64]],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(mat);
+    let star = count_coprime(mat);
+    let sol = Solution.count_coprime(mat);
+    let brute = count_coprime_brute(mat);
+    expect(star == want, mut checks,
+        mut failures);
+    expect(sol == want, mut checks,
+        mut failures);
+    expect(brute == want, mut checks,
+        mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    let mut total: i64 = 1;
+    for i in 0..mat.len() {
+        total *= mat[i].len();
+    }
+    expect(want >= 0 and want <= total,
+        mut checks, mut failures);
+    expect(star < 1000000007, mut checks,
+        mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the structured harness cases
+    // (mirror-verified; see README).
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[1]],
+        [[2]],
+        [[1, 2, 3]],
+        [[2, 4, 6]],
+        [[2, 3], [3, 5]],
+        [[6, 10, 15], [6, 10, 15]],
+        [[1, 1], [1, 1]],
+        [[2, 2], [3, 3]],
+        [[2, 4], [4, 8]],
+        [[6], [10], [15]],
+        [[6, 35], [10, 21], [15, 14]],
+        [[30, 42], [30, 42], [30, 42]],
+        [[7, 11, 13], [7, 11, 13]],
+        [[12, 18], [20, 30], [35, 49]],
+        [[150, 149], [150, 149]],
+        [[2, 3, 5, 7], [11, 13, 17, 19]],
+        [[4, 6, 8, 9], [6, 10, 15, 21], [35, 49, 77, 91]],
+        [[1, 150], [150, 150]],
+        [[9, 25], [27, 49], [81, 121]],
+        [[2], [3], [5], [7], [11]],
+        [[2], [4], [8], [16]],
+        [[6, 6, 6], [10, 10], [15, 15, 15, 15]],
+    ];
+    let want: Vec[i64] = [1, 0, 1, 0, 3, 0, 4, 4, 0, 1, 4, 0, 6, 8, 2, 16, 64, 2, 7, 1, 0, 24];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i],
+            mut checks, mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P7: exhaustive small matrices:
+    // every 2x3 over {1, 2, 3, 6}, every
+    // 3x2 over {1, 2, 3, 5} and every 1x4
+    // over {1, 2, 3, 6}, decoded from a
+    // base-4 index.
+    let values_a: Vec[i64] = [1, 2, 3, 6];
+    for code in 0..4096 {
+        let mut mat: Vec[Vec[i64]] = [];
+        let mut rest = code;
+        for _r in 0..2 {
+            let mut row: Vec[i64] = [];
+            for _c in 0..3 {
+                row.push(values_a[rest % 4]);
+                rest /= 4;
+            }
+            mat.push(row);
+        }
+        let _got = check_case(mat,
+            mut checks, mut failures);
+    }
+    let values_b: Vec[i64] = [1, 2, 3, 5];
+    for code in 0..4096 {
+        let mut mat: Vec[Vec[i64]] = [];
+        let mut rest = code;
+        for _r in 0..3 {
+            let mut row: Vec[i64] = [];
+            for _c in 0..2 {
+                row.push(values_b[rest % 4]);
+                rest /= 4;
+            }
+            mat.push(row);
+        }
+        let _got = check_case(mat,
+            mut checks, mut failures);
+    }
+    for code in 0..256 {
+        let mut row: Vec[i64] = [];
+        let mut rest = code;
+        for _c in 0..4 {
+            row.push(values_a[rest % 4]);
+            rest /= 4;
+        }
+        let mat: Vec[Vec[i64]] = [row];
+        let _got = check_case(mat,
+            mut checks, mut failures);
+    }
+    // P8: the 200 big harness cases.
+    let mut seed = 3725;
+    let mut big: i64 = 0;
+    let mut big_min: i64 = 1000000;
+    let mut big_max: i64 = -1;
+    for _t in 0..200 {
+        let mat = gen_mat(4, 6, 30,
+            mut seed);
+        let got = check_case(mat,
+            mut checks, mut failures);
+        big = fold(big, got);
+        if got < big_min {
+            big_min = got;
+        }
+        if got > big_max {
+            big_max = got;
+        }
+    }
+    expect(big == 907612498, mut checks,
+        mut failures);
+    expect(big_min == 835
+            and big_max == 1296,
+        mut checks, mut failures);
+    // P9-P11: the 1000 random harness
+    // cases, checksum, statistics and
+    // determinism.
+    seed = 3725;
+    let mut check: i64 = 0;
+    let mut zeros: i64 = 0;
+    for _t in 0..1000 {
+        let rows = 1
+            + next_random(mut seed) % 6;
+        let cols = 1
+            + next_random(mut seed) % 4;
+        let mat = gen_mat(rows, cols, 12,
+            mut seed);
+        let got = check_case(mat,
+            mut checks, mut failures);
+        check = fold(check, got);
+        if got == 0 {
+            zeros += 1;
+        }
+        expect(count_coprime(mat) == got,
+            mut checks, mut failures);
+    }
+    expect(check == 519858752, mut checks,
+        mut failures);
+    expect(zeros == 154, mut checks,
+        mut failures);
+    // P12-P15: constraint scale. A
+    // 150x150 matrix of ones answers
+    // 150^150 mod 1000000007 (star and
+    // Solution); 150x150 twos answer 0;
+    // 150 rows of [6, 10, 15] repeated 50
+    // times answer 740723155 (star and
+    // Solution); a single row 1..150
+    // answers 1 (only the value 1); 150
+    // single-column rows 1..150 answer 1
+    // (the row holding 1 forces gcd 1);
+    // and twelve rows cycling [6], [10],
+    // [15] answer 1 (brute, one selection
+    // whose overall gcd is 1 although no
+    // two consecutive picks are coprime).
+    let mut ones: Vec[Vec[i64]] = [];
+    for _r in 0..150 {
+        ones.push(Vec.filled(150, 1));
+    }
+    expect(count_coprime(ones)
+            == 404551025,
+        mut checks, mut failures);
+    expect(Solution.count_coprime(ones)
+            == 404551025,
+        mut checks, mut failures);
+    let mut twos: Vec[Vec[i64]] = [];
+    for _r in 0..150 {
+        twos.push(Vec.filled(150, 2));
+    }
+    expect(count_coprime(twos) == 0,
+        mut checks, mut failures);
+    expect(Solution.count_coprime(twos)
+            == 0,
+        mut checks, mut failures);
+    let mut pattern: Vec[Vec[i64]] = [];
+    for _r in 0..150 {
+        let mut row: Vec[i64] = [];
+        for _t in 0..50 {
+            row.push(6);
+            row.push(10);
+            row.push(15);
+        }
+        pattern.push(row);
+    }
+    expect(count_coprime(pattern)
+            == 740723155,
+        mut checks, mut failures);
+    expect(Solution.count_coprime(pattern)
+            == 740723155,
+        mut checks, mut failures);
+    let mut single: Vec[i64] = [];
+    for v in 1..151 {
+        single.push(v);
+    }
+    let single_mat: Vec[Vec[i64]] =
+        [single];
+    expect(count_coprime(single_mat) == 1,
+        mut checks, mut failures);
+    let mut column: Vec[Vec[i64]] = [];
+    for v in 1..151 {
+        column.push([v]);
+    }
+    expect(count_coprime(column) == 1,
+        mut checks, mut failures);
+    let cycle: Vec[Vec[i64]] = [
+        [6], [10], [15], [6], [10], [15],
+        [6], [10], [15], [6], [10], [15],
+    ];
+    expect(count_coprime_brute(cycle) == 1,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

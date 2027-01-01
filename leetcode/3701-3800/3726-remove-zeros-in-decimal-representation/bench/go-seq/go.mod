@@ -1,0 +1,3 @@
+module remove_zeros_in_decimal_representation_bench
+
+go 1.24
