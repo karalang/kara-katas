@@ -1,0 +1,220 @@
+// LeetCode #3733: Length of Longest
+// V-Shaped Diagonal Segment -- the
+// brute arm. Given an n x m grid of
+// 0s, 1s and 2s (1 <= n, m <= 500),
+// a V-shaped diagonal segment starts
+// with 1, continues 2, 0, 2, 0, ...,
+// runs along one diagonal direction,
+// and makes at most one clockwise
+// 90-degree turn to another diagonal
+// direction while maintaining the
+// sequence. Return the longest such
+// segment's length, or 0 if none
+// exists (no 1 anywhere).
+//
+// Literal enumeration of every
+// candidate segment by its start
+// cell, initial direction, first-leg
+// length and second-leg length.
+// Directions are numbered clockwise:
+// 0 = SE (1, 1), 1 = SW (1, -1),
+// 2 = NW (-1, -1), 3 = NE (-1, 1),
+// so the second leg runs along
+// (d + 1) % 4. For each start holding
+// 1 and each direction, the first leg
+// is extended one cell at a time
+// while the cells match the sequence
+// value for their position (position
+// 0 is 1, odd positions are 2, even
+// positions past 0 are 0); at every
+// first-leg length the second leg is
+// likewise extended from the turn
+// cell, and every (first, second)
+// pair reached is a valid segment
+// whose total length competes for
+// the answer. A second leg of length
+// 0 is the no-turn segment. Nothing
+// is memoized or shared between
+// candidates. The traps are the same
+// as everywhere: counterclockwise
+// turns do not count, the sequence
+// does not restart after the turn,
+// and a 1 in mid-segment never
+// matches. Deliberately naive:
+// O(n * m * min(n, m)^2) worst case.
+// Idiomatic probing: nested while
+// loops with explicit break on the
+// first mismatching or out-of-bounds
+// cell and a position-to-value helper
+// were probed with karac check and
+// runs and work as written. No gaps
+// (classification: none).
+//
+
+fn expected_at(pos: i64) -> i64 {
+    if pos == 0 {
+        1
+    } else if pos % 2 == 1 {
+        2
+    } else {
+        0
+    }
+}
+
+fn len_of_v_diagonal_brute(
+        grid: ref Vec[Vec[i64]]) -> i64 {
+    let n = grid.len();
+    if n == 0 {
+        return 0;
+    }
+    let m = grid[0].len();
+    if m == 0 {
+        return 0;
+    }
+    let drs: Vec[i64] = [1, 1, -1, -1];
+    let dcs: Vec[i64] = [1, -1, -1, 1];
+    let mut ans: i64 = 0;
+    for si in 0..n {
+        for sj in 0..m {
+            if grid[si][sj] == 1 {
+                for d in 0..4 {
+                    let dr = drs[d];
+                    let dc = dcs[d];
+                    let nd = (d + 1) % 4;
+                    let ndr = drs[nd];
+                    let ndc = dcs[nd];
+                    let mut first: i64 = 1;
+                    while true {
+                        let ti = si
+                            + (first - 1) * dr;
+                        let tj = sj
+                            + (first - 1) * dc;
+                        if ti < 0 or ti >= n
+                                or tj < 0
+                                or tj >= m
+                                or grid[ti][tj]
+                                    != expected_at(
+                                        first - 1) {
+                            break;
+                        }
+                        let mut second: i64 = 0;
+                        while true {
+                            if first + second
+                                    > ans {
+                                ans = first
+                                    + second;
+                            }
+                            let ni = ti
+                                + (second + 1)
+                                    * ndr;
+                            let nj = tj
+                                + (second + 1)
+                                    * ndc;
+                            if ni < 0 or ni >= n
+                                    or nj < 0
+                                    or nj >= m
+                                    or grid[ni][nj]
+                                        != expected_at(
+                                            first
+                                            + second) {
+                                break;
+                            }
+                            second += 1;
+                        }
+                        first += 1;
+                    }
+                }
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    ((check * 131 + val) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_grid(rows: i64, cols: i64,
+        seed: mut ref i64) -> Vec[Vec[i64]] {
+    let mut grid: Vec[Vec[i64]] = [];
+    for _i in 0..rows {
+        let mut row: Vec[i64] = [];
+        for _j in 0..cols {
+            row.push(
+                next_random(mut seed) % 3);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn main() {
+    let cases: Vec[Vec[Vec[i64]]] = [
+        [[2, 2, 1, 2, 2], [2, 0, 2, 2, 0],
+            [2, 0, 1, 1, 0], [1, 0, 2, 2, 2],
+            [2, 0, 0, 2, 2]],
+        [[2, 2, 2, 2, 2], [2, 0, 2, 2, 0],
+            [2, 0, 1, 1, 0], [1, 0, 2, 2, 2],
+            [2, 0, 0, 2, 2]],
+        [[1, 2, 2, 2, 2], [2, 2, 2, 2, 0],
+            [2, 0, 0, 0, 0], [0, 0, 2, 2, 2],
+            [2, 0, 0, 2, 0]],
+        [[1]],
+        [[0]],
+        [[2]],
+        [[0, 2, 0], [2, 0, 2]],
+        [[1, 1, 1], [1, 1, 1], [1, 1, 1]],
+        [[1, 2, 0, 2, 0]],
+        [[1], [2], [0], [2]],
+        [[1, 0], [0, 2]],
+        [[1, 0], [0, 0]],
+        [[1, 0, 0], [0, 2, 0], [0, 0, 2]],
+        [[1, 0, 0], [0, 2, 0], [0, 0, 0]],
+        [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0], [0, 2, 0, 2, 0],
+            [0, 0, 0, 0, 0]],
+        [[1, 1, 1, 1, 1, 1],
+            [2, 2, 2, 2, 2, 2],
+            [0, 0, 0, 0, 0, 0],
+            [2, 2, 2, 2, 2, 2],
+            [0, 0, 0, 0, 0, 0],
+            [2, 2, 2, 2, 2, 2]],
+        [],
+        [[]],
+        [[0, 0, 0], [0, 2, 0], [0, 0, 1]],
+        [[0, 0, 0], [0, 2, 0], [1, 0, 0]],
+        [[1, 0, 0], [0, 0, 0], [0, 0, 2]],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            f"{len_of_v_diagonal_brute(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3733;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let grid = gen_grid(24, 24, mut seed);
+        big = fold(big, len_of_v_diagonal_brute(grid));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3733;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let rows = 1 + next_random(mut seed) % 8;
+        let cols = 1 + next_random(mut seed) % 8;
+        let grid = gen_grid(rows, cols,
+            mut seed);
+        check = fold(check,
+            len_of_v_diagonal_brute(grid));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

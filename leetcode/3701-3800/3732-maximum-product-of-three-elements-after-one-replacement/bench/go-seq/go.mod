@@ -1,0 +1,3 @@
+module maximum_product_of_three_elements_after_one_replacement_bench
+
+go 1.24

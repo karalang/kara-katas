@@ -1,0 +1,3 @@
+module lexicographically_smallest_palindromic_permutation_greater_than_target_bench
+
+go 1.24
