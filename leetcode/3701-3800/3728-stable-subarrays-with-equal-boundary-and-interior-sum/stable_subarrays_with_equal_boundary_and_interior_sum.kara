@@ -1,0 +1,142 @@
+// LeetCode #3728: Stable Subarrays
+// With Equal Boundary and Interior
+// Sum -- the star arm. Given capacity,
+// count subarrays capacity[l..r] of
+// length at least 3 whose first and
+// last elements each equal the sum of
+// the elements strictly between them.
+// Constraints: 3 <= capacity.length
+// <= 100000 and -1000000000 <=
+// capacity[i] <= 1000000000.
+//
+// Prefix sums plus a hash map of left
+// endpoints. With pref[k] the sum of
+// the first k elements, the interior
+// sum is pref[r] - pref[l + 1], so
+// stability is exactly the pair match
+// (capacity[r], pref[r]) ==
+// (capacity[l], capacity[l] +
+// pref[l + 1]). Sweep r left to right
+// and insert l = r - 2 just before
+// querying r: the two-step delay is
+// what enforces length at least 3, so
+// adjacent equal pairs never count.
+// The traps are counting length-2
+// pairs, using pref[l] instead of
+// pref[l + 1] (that folds the left
+// boundary into the interior), and
+// i32 overflow: 100000 zeros answer
+// 4999850001, and prefix sums reach
+// 10^14. O(n) time and space.
+// Idiomatic probing:
+// Map[(i64, i64), i64] tuple keys
+// with counts[key] =
+// counts.get(key).unwrap_or(0) + 1,
+// a Vec[i64] prefix table and
+// shown.join(" ") were probed with
+// karac check and runs and work as
+// written. No gaps in the arm itself
+// (classification: none; mend
+// probing notes are in the README).
+//
+fn count_stable_subarrays(
+        capacity: ref Vec[i64]) -> i64 {
+    let n = capacity.len();
+    let mut pref: Vec[i64] = [0];
+    for i in 0..n {
+        pref.push(pref[i] + capacity[i]);
+    }
+    let mut counts: Map[(i64, i64), i64] =
+        Map.new();
+    let mut ans: i64 = 0;
+    for r in 0..n {
+        if r >= 2 {
+            let l = r - 2;
+            let key = (capacity[l],
+                capacity[l] + pref[l + 1]);
+            counts[key] =
+                counts.get(key).unwrap_or(0)
+                    + 1;
+        }
+        ans += counts.get(
+            (capacity[r], pref[r]))
+            .unwrap_or(0);
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    ((check * 131 + val) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_capacity(len: i64, bound: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut capacity: Vec[i64] = [];
+    for _t in 0..len {
+        capacity.push(
+            next_random(mut seed) % bound
+                - bound / 2);
+    }
+    capacity
+}
+
+fn main() {
+    let cases: Vec[Vec[i64]] = [
+        [9, 3, 3, 3, 9],
+        [1, 2, 3, 4, 5],
+        [-4, 4, 0, 0, -8, -4],
+        [0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [1, 1, 1, 1],
+        [5, 5, 5],
+        [2, 2, 2],
+        [3, 1, 2, 3],
+        [0, 1, -1, 0],
+        [-1, 0, -1],
+        [2, 0, 2, 0, 2],
+        [1, 0, 1, 0, 1],
+        [4, 4, 0, 4],
+        [0, 0],
+        [7],
+        [],
+        [1000000000, 500000000,
+            500000000, 1000000000],
+        [-1000000000, -500000000,
+            -500000000, -1000000000],
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(
+            f"{count_stable_subarrays(cases[i])}");
+    }
+    println(shown.join(" "));
+    let mut seed = 3728;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let capacity = gen_capacity(60, 5,
+            mut seed);
+        big = fold(big,
+            count_stable_subarrays(capacity));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3728;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let len = 3 + next_random(mut seed)
+            % 12;
+        let capacity = gen_capacity(len, 7,
+            mut seed);
+        check = fold(check,
+            count_stable_subarrays(capacity));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

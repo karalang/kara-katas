@@ -1,0 +1,3 @@
+module stable_subarrays_with_equal_boundary_and_interior_sum_bench
+
+go 1.24

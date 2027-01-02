@@ -1,0 +1,465 @@
+// LeetCode #3727: Maximum Alternating
+// Sum of Squares -- differential.
+// Copies of the three arms are checked
+// against an independent oracle that
+// shares no mechanism with any arm: a
+// DP over how many added (even index)
+// slots have been filled so far, where
+// dp[k] is the best signed sum using k
+// added slots among the elements seen,
+// each new element either taking an
+// added slot (+square) or a subtracted
+// one (-square); the answer is
+// dp[ceil(n / 2)]. No sorting, no
+// partition, no repeated extraction --
+// the oracle never compares two squares
+// against each other at all. Cases are
+// the structured harness cases, every
+// array of length 1..6 over
+// {-2, -1, 0, 1, 2}, the 200 big harness
+// cases, the 1000 random harness cases,
+// and constraint-scale cases. No gaps
+// (classification: none).
+//
+// Sort the squares ascending and split
+// them at the middle: the smallest
+// floor(n / 2) squares are subtracted
+// and the largest ceil(n / 2) are
+// added. That split is forced -- there
+// are ceil(n / 2) even indices and
+// floor(n / 2) odd ones, squaring erases
+// each element's sign, and swapping a
+// larger square from a subtracted slot
+// with a smaller one in an added slot
+// can only raise the score, so the
+// added slots take the largest squares.
+// The traps are sorting nums itself
+// instead of the squares (a large
+// negative belongs in an added slot,
+// not a subtracted one), giving the
+// extra slot to the subtracted side on
+// odd n ([1, 2, 3] answers 12, not 6),
+// and accumulating in 32 bits: 10^5
+// squares of 40000 overflow i32 many
+// times over, so every value here is
+// i64. O(n log n) time, O(n) space.
+// Idiomatic probing: building a
+// Vec[i64] of squares from a ref
+// Vec[i64], sq.sort(), and indexing
+// against sq.len() / 2 were probed with
+// karac check and runs and work as
+// written. No gaps (classification:
+// none; mend probing notes are in the
+// README).
+//
+fn max_alternating_sum(nums: ref Vec[i64])
+        -> i64 {
+    let mut sq: Vec[i64] = [];
+    for i in 0..nums.len() {
+        sq.push(nums[i] * nums[i]);
+    }
+    sq.sort();
+    let mut ans: i64 = 0;
+    for i in 0..sq.len() {
+        if i < sq.len() / 2 {
+            ans -= sq[i];
+        } else {
+            ans += sq[i];
+        }
+    }
+    ans
+}
+
+// Quickselect instead of a full sort:
+// partition the squares in place until
+// the smallest floor(n / 2) of them sit
+// in the first floor(n / 2) slots (in
+// any order), then subtract that prefix
+// and add the rest. The partition is
+// three-way (Dutch national flag) --
+// elements below, equal to, and above
+// the pivot -- so an array of equal
+// squares, the worst case for a two-way
+// partition, finishes in one pass
+// instead of degenerating to O(n^2).
+// The target index is floor(n / 2) - 1,
+// the last subtracted slot; when the
+// target lands inside the equal block
+// the split is already correct and the
+// loop stops. No order inside either
+// side is ever established, which is
+// the difference from the star arm.
+// O(n) average time, O(n) space for
+// the squares. Idiomatic probing:
+// struct Solution {} with impl
+// Solution, in-place Vec[i64] swaps
+// through a temporary, and while-loop
+// partition indices were probed with
+// karac check and runs and work as
+// written. No gaps (classification:
+// none).
+//
+struct Solution {}
+
+impl Solution {
+    fn max_alternating_sum(nums: ref Vec[i64])
+            -> i64 {
+        let n = nums.len();
+        let mut sq: Vec[i64] = [];
+        for i in 0..n {
+            sq.push(nums[i] * nums[i]);
+        }
+        let k = n / 2;
+        if k > 0 {
+            let target = k - 1;
+            let mut lo: i64 = 0;
+            let mut hi = n - 1;
+            while lo < hi {
+                let pivot = sq[(lo + hi) / 2];
+                let mut lt = lo;
+                let mut i = lo;
+                let mut gt = hi + 1;
+                while i < gt {
+                    if sq[i] < pivot {
+                        let tmp = sq[lt];
+                        sq[lt] = sq[i];
+                        sq[i] = tmp;
+                        lt += 1;
+                        i += 1;
+                    } else if sq[i] > pivot {
+                        gt -= 1;
+                        let tmp = sq[gt];
+                        sq[gt] = sq[i];
+                        sq[i] = tmp;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if target < lt {
+                    hi = lt - 1;
+                } else if target >= gt {
+                    lo = gt;
+                } else {
+                    lo = hi;
+                }
+            }
+        }
+        let mut ans: i64 = 0;
+        for i in 0..n {
+            if i < k {
+                ans -= sq[i];
+            } else {
+                ans += sq[i];
+            }
+        }
+        ans
+    }
+}
+
+// Repeated extraction, no sort and no
+// partition: scan the squares for the
+// largest one not yet taken, take it,
+// and repeat. The first ceil(n / 2)
+// extractions fill the added (even
+// index) slots and are added; the
+// remaining floor(n / 2) fill the
+// subtracted slots. A used-flag Vec
+// marks taken squares, so equal squares
+// are taken one at a time and ties
+// never matter. This is the greedy
+// assignment transcribed literally --
+// largest remaining square into the
+// next slot that still wants a large
+// square -- at O(n^2) time and O(n)
+// space, which is why the harness keeps
+// its cases at length 100 and below.
+// Idiomatic probing: Vec[bool] from
+// Vec.filled with indexed reads and
+// writes was probed with karac check
+// and runs and works as written. No
+// gaps (classification: none).
+//
+fn max_alternating_sum_brute(
+        nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let mut sq: Vec[i64] = [];
+    for i in 0..n {
+        sq.push(nums[i] * nums[i]);
+    }
+    let mut used: Vec[bool] =
+        Vec.filled(n, false);
+    let added = (n + 1) / 2;
+    let mut ans: i64 = 0;
+    for pick in 0..n {
+        let mut best: i64 = -1;
+        for i in 0..n {
+            if not used[i] and (best < 0
+                    or sq[i] > sq[best]) {
+                best = i;
+            }
+        }
+        used[best] = true;
+        if pick < added {
+            ans += sq[best];
+        } else {
+            ans -= sq[best];
+        }
+    }
+    ans
+}
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    let n = nums.len();
+    let neg: i64 = -4000000000000000000;
+    let mut dp: Vec[i64] =
+        Vec.filled(n + 1, neg);
+    dp[0] = 0;
+    for idx in 0..n {
+        let s = nums[idx] * nums[idx];
+        let mut k = idx + 1;
+        while k >= 0 {
+            let mut best = neg;
+            if k <= idx and dp[k] != neg {
+                let cand = dp[k] - s;
+                if cand > best {
+                    best = cand;
+                }
+            }
+            if k > 0 and dp[k - 1] != neg {
+                let cand = dp[k - 1] + s;
+                if cand > best {
+                    best = cand;
+                }
+            }
+            dp[k] = best;
+            k -= 1;
+        }
+    }
+    dp[(n + 1) / 2]
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    ((check * 131 + val) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_nums(len: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _t in 0..len {
+        nums.push(
+            (next_random(mut seed) % 1601
+                - 800) * 50);
+    }
+    nums
+}
+
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(nums);
+    let star = max_alternating_sum(nums);
+    let sol = Solution.max_alternating_sum(nums);
+    let brute = max_alternating_sum_brute(nums);
+    expect(star == want, mut checks,
+        mut failures);
+    expect(sol == want, mut checks,
+        mut failures);
+    expect(brute == want, mut checks,
+        mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    let mut total: i64 = 0;
+    let mut min_sq = nums[0] * nums[0];
+    for i in 0..nums.len() {
+        let s = nums[i] * nums[i];
+        total += s;
+        if s < min_sq {
+            min_sq = s;
+        }
+    }
+    expect(want >= 0 and want <= total,
+        mut checks, mut failures);
+    expect((total - want) % 2 == 0,
+        mut checks, mut failures);
+    expect(nums.len() % 2 == 0
+            or want >= min_sq,
+        mut checks, mut failures);
+    let mut negated: Vec[i64] = [];
+    for i in 0..nums.len() {
+        negated.push(-nums[i]);
+    }
+    expect(max_alternating_sum(negated)
+            == want,
+        mut checks, mut failures);
+    let mut reversed: Vec[i64] = [];
+    let mut i = nums.len() - 1;
+    while i >= 0 {
+        reversed.push(nums[i]);
+        i -= 1;
+    }
+    expect(max_alternating_sum(reversed)
+            == want,
+        mut checks, mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the LeetCode examples and the
+    // structured harness cases.
+    let cases: Vec[Vec[i64]] = [
+        [1, 2, 3],
+        [1, -1, 2, -2, 3, -3],
+        [1],
+        [0],
+        [-5],
+        [0, 0],
+        [1, 2],
+        [2, 1],
+        [-1, -2, -3],
+        [3, -1, 2, 4],
+        [5, 5, 5],
+        [40000],
+        [-40000, 40000],
+        [40000, 0, -40000],
+        [10, -20, 30, -40],
+        [1, 1, 1, 1],
+        [7],
+        [0, 1],
+        [2, 2, 3, 3, 3],
+        [-40000, -39999],
+    ];
+    let want: Vec[i64] = [12, 16, 1, 0, 25, 0, 3, 3, 12, 20, 25, 1600000000, 0, 3200000000, 2000, 0, 49, 1, 19, 79999];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i],
+            mut checks, mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P7: every array of length 1..6 over
+    // {-2, -1, 0, 1, 2}.
+    let values: Vec[i64] = [-2, -1, 0, 1, 2];
+    for len in 1..7 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= 5;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut rest = code;
+            for _t in 0..len {
+                nums.push(values[rest % 5]);
+                rest /= 5;
+            }
+            let _got = check_case(nums,
+                mut checks, mut failures);
+        }
+    }
+    // P8: the 200 big harness cases.
+    let mut seed = 3727;
+    let mut big: i64 = 0;
+    let mut big_min: i64 = 0;
+    let mut big_max: i64 = 0;
+    for t in 0..200 {
+        let nums = gen_nums(100, mut seed);
+        let got = check_case(nums,
+            mut checks, mut failures);
+        big = fold(big, got);
+        if t == 0 or got < big_min {
+            big_min = got;
+        }
+        if got > big_max {
+            big_max = got;
+        }
+    }
+    expect(big == 654279217, mut checks,
+        mut failures);
+    expect(big_min == 29025975000
+            and big_max == 46927407500,
+        mut checks, mut failures);
+    // P9-P11: the 1000 random harness
+    // cases, checksum, statistics and
+    // determinism.
+    seed = 3727;
+    let mut check: i64 = 0;
+    let mut over: i64 = 0;
+    for _t in 0..1000 {
+        let len = 1 + next_random(mut seed)
+            % 30;
+        let nums = gen_nums(len, mut seed);
+        let got = check_case(nums,
+            mut checks, mut failures);
+        check = fold(check, got);
+        if got > 1000000000 {
+            over += 1;
+        }
+        expect(max_alternating_sum(nums)
+                == got,
+            mut checks, mut failures);
+    }
+    expect(check == 361856915, mut checks,
+        mut failures);
+    expect(over == 923, mut checks,
+        mut failures);
+    // P12-P15: constraint scale. 100000
+    // copies of 40000 split evenly and
+    // answer 0 (star); 99999 copies of
+    // -40000 leave one unpaired added
+    // square, 1600000000 (Solution, and
+    // the equal-squares case its three-way
+    // partition exists for); 2000 values
+    // alternating 40000 and 0 answer
+    // 1000 * 1600000000 (brute, kept at
+    // length 2000 because it is O(n^2));
+    // and a length-1000 patterned case
+    // through check_case (oracle).
+    let full: Vec[i64] =
+        Vec.filled(100000, 40000);
+    expect(max_alternating_sum(full) == 0,
+        mut checks, mut failures);
+    let odd_full: Vec[i64] =
+        Vec.filled(99999, -40000);
+    expect(Solution.max_alternating_sum(
+            odd_full) == 1600000000,
+        mut checks, mut failures);
+    let mut alternating: Vec[i64] = [];
+    for i in 0..2000 {
+        if i % 2 == 0 {
+            alternating.push(40000);
+        } else {
+            alternating.push(0);
+        }
+    }
+    expect(max_alternating_sum_brute(
+            alternating) == 1600000000000,
+        mut checks, mut failures);
+    let mut patterned: Vec[i64] = [];
+    for i in 0..1000 {
+        patterned.push(
+            ((i * 37) % 1601 - 800) * 50);
+    }
+    let got = check_case(patterned,
+        mut checks, mut failures);
+    expect(got == 403062410000,
+        mut checks, mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

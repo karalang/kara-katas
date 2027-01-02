@@ -1,0 +1,482 @@
+// LeetCode #3728: Stable Subarrays
+// With Equal Boundary and Interior
+// Sum -- differential. Copies of the
+// three arms are checked against an
+// independent oracle that shares no
+// mechanism with any arm: it
+// enumerates the interior interval
+// [a..b] itself, accumulating its sum
+// as b extends, and checks the two
+// flanking elements capacity[a - 1]
+// and capacity[b + 1] against that
+// sum. No prefix table, no hash map,
+// no sort, no boundary-pair loop.
+// Cases are the structured harness
+// cases, every array of length at
+// most 6 over {-1, 0, 1, 2}, every
+// array of length at most 7 over
+// {-1, 0, 1}, the 200 big harness
+// cases, the 1000 random harness
+// cases, and constraint-scale cases.
+// No gaps (classification: none).
+//
+// LeetCode #3728: Stable Subarrays
+// With Equal Boundary and Interior
+// Sum -- the star arm. Given capacity,
+// count subarrays capacity[l..r] of
+// length at least 3 whose first and
+// last elements each equal the sum of
+// the elements strictly between them.
+// Constraints: 3 <= capacity.length
+// <= 100000 and -1000000000 <=
+// capacity[i] <= 1000000000.
+//
+// Prefix sums plus a hash map of left
+// endpoints. With pref[k] the sum of
+// the first k elements, the interior
+// sum is pref[r] - pref[l + 1], so
+// stability is exactly the pair match
+// (capacity[r], pref[r]) ==
+// (capacity[l], capacity[l] +
+// pref[l + 1]). Sweep r left to right
+// and insert l = r - 2 just before
+// querying r: the two-step delay is
+// what enforces length at least 3, so
+// adjacent equal pairs never count.
+// The traps are counting length-2
+// pairs, using pref[l] instead of
+// pref[l + 1] (that folds the left
+// boundary into the interior), and
+// i32 overflow: 100000 zeros answer
+// 4999850001, and prefix sums reach
+// 10^14. O(n) time and space.
+// Idiomatic probing:
+// Map[(i64, i64), i64] tuple keys
+// with counts[key] =
+// counts.get(key).unwrap_or(0) + 1,
+// a Vec[i64] prefix table and
+// shown.join(" ") were probed with
+// karac check and runs and work as
+// written. No gaps in the arm itself
+// (classification: none; mend
+// probing notes are in the README).
+//
+fn count_stable_subarrays(
+        capacity: ref Vec[i64]) -> i64 {
+    let n = capacity.len();
+    let mut pref: Vec[i64] = [0];
+    for i in 0..n {
+        pref.push(pref[i] + capacity[i]);
+    }
+    let mut counts: Map[(i64, i64), i64] =
+        Map.new();
+    let mut ans: i64 = 0;
+    for r in 0..n {
+        if r >= 2 {
+            let l = r - 2;
+            let key = (capacity[l],
+                capacity[l] + pref[l + 1]);
+            counts[key] =
+                counts.get(key).unwrap_or(0)
+                    + 1;
+        }
+        ans += counts.get(
+            (capacity[r], pref[r]))
+            .unwrap_or(0);
+    }
+    ans
+}
+
+// LeetCode #3728: Stable Subarrays
+// With Equal Boundary and Interior
+// Sum -- the Solution arm. Given
+// capacity, count subarrays
+// capacity[l..r] of length at least 3
+// whose first and last elements each
+// equal the sum of the elements
+// strictly between them. Constraints:
+// 3 <= capacity.length <= 100000 and
+// -1000000000 <= capacity[i] <=
+// 1000000000.
+//
+// Sort instead of hashing. Stability
+// is the pair match (capacity[r],
+// pref[r]) == (capacity[l],
+// capacity[l] + pref[l + 1]) with
+// l <= r - 2, where pref[k] sums the
+// first k elements. Build every left
+// entry (key, l) and every right
+// entry (key, r), sort both lists,
+// then merge: inside one equal-key
+// run both sides are index-sorted,
+// so a single advancing pointer
+// counts, for each r, the left
+// entries with l <= r - 2. The traps
+// are the same pair equation --
+// pref[l], not pref[l + 1], folds
+// the boundary into the interior --
+// and dropping the l <= r - 2 cutoff
+// inside a run, which would count
+// adjacent and reversed pairs.
+// O(n log n) time, O(n) space.
+// Idiomatic probing: sort() on a
+// Vec[(i64, i64, i64)] ordering
+// lexicographically, tuple fields
+// e.0/e.1/e.2 and struct Solution {}
+// with impl Solution were probed
+// with karac check and runs and work
+// as written. No gaps
+// (classification: none).
+//
+struct Solution {}
+
+impl Solution {
+    fn count_stable_subarrays(
+            capacity: ref Vec[i64]) -> i64 {
+        let n = capacity.len();
+        let mut pref: Vec[i64] = [0];
+        for i in 0..n {
+            pref.push(pref[i] + capacity[i]);
+        }
+        let mut lefts: Vec[(i64, i64, i64)] =
+            [];
+        let mut rights: Vec[(i64, i64, i64)] =
+            [];
+        for i in 0..n {
+            lefts.push((capacity[i],
+                capacity[i] + pref[i + 1], i));
+            rights.push((capacity[i],
+                pref[i], i));
+        }
+        lefts.sort();
+        rights.sort();
+        let mut ans: i64 = 0;
+        let mut i: i64 = 0;
+        let mut j: i64 = 0;
+        while i < n and j < n {
+            let a = lefts[i];
+            let b = rights[j];
+            if a.0 < b.0
+                    or (a.0 == b.0
+                        and a.1 < b.1) {
+                i += 1;
+            } else if b.0 < a.0
+                    or (b.0 == a.0
+                        and b.1 < a.1) {
+                j += 1;
+            } else {
+                let mut i2 = i;
+                while i2 < n
+                        and lefts[i2].0 == a.0
+                        and lefts[i2].1 == a.1 {
+                    i2 += 1;
+                }
+                let mut j2 = j;
+                while j2 < n
+                        and rights[j2].0 == b.0
+                        and rights[j2].1 == b.1 {
+                    j2 += 1;
+                }
+                let mut p = i;
+                for q in j..j2 {
+                    while p < i2
+                            and lefts[p].2
+                                <= rights[q].2
+                                    - 2 {
+                        p += 1;
+                    }
+                    ans += p - i;
+                }
+                i = i2;
+                j = j2;
+            }
+        }
+        ans
+    }
+}
+
+// LeetCode #3728: Stable Subarrays
+// With Equal Boundary and Interior
+// Sum -- the brute arm. Given
+// capacity, count subarrays
+// capacity[l..r] of length at least 3
+// whose first and last elements each
+// equal the sum of the elements
+// strictly between them. Constraints:
+// 3 <= capacity.length <= 100000 and
+// -1000000000 <= capacity[i] <=
+// 1000000000.
+//
+// The definition transcribed: for
+// every pair (l, r) with r >= l + 2,
+// re-sum the interior capacity[l + 1
+// .. r - 1] from scratch and compare
+// it against both boundaries. No
+// prefix table, no map, no sort; the
+// triple loop is the whole state.
+// O(n^3) time, O(1) space -- only
+// usable on the harness sizes, which
+// is the point of a brute arm.
+// Idiomatic probing: nested indexed
+// loops over a ref Vec[i64] and
+// shown.join(" ") were probed with
+// karac check and runs and work as
+// written. No gaps
+// (classification: none).
+//
+fn count_stable_subarrays_brute(
+        capacity: ref Vec[i64]) -> i64 {
+    let n = capacity.len();
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        for r in l + 2..n {
+            let mut interior: i64 = 0;
+            for k in l + 1..r {
+                interior += capacity[k];
+            }
+            if capacity[l] == capacity[r]
+                    and interior
+                        == capacity[l] {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+fn oracle(capacity: ref Vec[i64]) -> i64 {
+    let n = capacity.len();
+    let mut ans: i64 = 0;
+    for a in 1..n - 1 {
+        let mut interior: i64 = 0;
+        for b in a..n - 1 {
+            interior += capacity[b];
+            if capacity[a - 1] == interior
+                    and capacity[b + 1]
+                        == interior {
+                ans += 1;
+            }
+        }
+    }
+    ans
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    ((check * 131 + val) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_capacity(len: i64, bound: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut capacity: Vec[i64] = [];
+    for _t in 0..len {
+        capacity.push(
+            next_random(mut seed) % bound
+                - bound / 2);
+    }
+    capacity
+}
+
+fn zeros(len: i64) -> Vec[i64] {
+    let mut capacity: Vec[i64] = [];
+    for _t in 0..len {
+        capacity.push(0);
+    }
+    capacity
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(capacity: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(capacity);
+    let star = count_stable_subarrays(
+        capacity);
+    let sol = Solution
+        .count_stable_subarrays(capacity);
+    let brute = count_stable_subarrays_brute(
+        capacity);
+    expect(star == want, mut checks,
+        mut failures);
+    expect(sol == want, mut checks,
+        mut failures);
+    expect(brute == want, mut checks,
+        mut failures);
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    let n = capacity.len();
+    let mut max_pairs: i64 = 0;
+    if n >= 2 {
+        max_pairs = (n - 1) * (n - 2) / 2;
+    }
+    expect(want >= 0 and want <= max_pairs,
+        mut checks, mut failures);
+    let mut reversed: Vec[i64] = [];
+    let mut i = n - 1;
+    while i >= 0 {
+        reversed.push(capacity[i]);
+        i -= 1;
+    }
+    expect(oracle(reversed) == want,
+        mut checks, mut failures);
+    want
+}
+
+fn exhaustive(base: i64, max_len: i64,
+        values: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) {
+    for len in 0..max_len + 1 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= base;
+        }
+        for code in 0..total {
+            let mut capacity: Vec[i64] = [];
+            let mut rest = code;
+            for _t in 0..len {
+                capacity.push(
+                    values[rest % base]);
+                rest /= base;
+            }
+            let _got = check_case(capacity,
+                mut checks, mut failures);
+        }
+    }
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the LeetCode examples and the
+    // structured harness cases.
+    let cases: Vec[Vec[i64]] = [
+        [9, 3, 3, 3, 9],
+        [1, 2, 3, 4, 5],
+        [-4, 4, 0, 0, -8, -4],
+        [0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [1, 1, 1, 1],
+        [5, 5, 5],
+        [2, 2, 2],
+        [3, 1, 2, 3],
+        [0, 1, -1, 0],
+        [-1, 0, -1],
+        [2, 0, 2, 0, 2],
+        [1, 0, 1, 0, 1],
+        [4, 4, 0, 4],
+        [0, 0],
+        [7],
+        [],
+        [1000000000, 500000000,
+            500000000, 1000000000],
+        [-1000000000, -500000000,
+            -500000000, -1000000000],
+    ];
+    let want: Vec[i64] = [2,0,1,1,3,6,2,1,1,1,1,0,1,1,1,0,0,0,1,1];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i],
+            mut checks, mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P7: every array of length at most
+    // 6 over {-1, 0, 1, 2}, and every
+    // array of length at most 7 over
+    // {-1, 0, 1}.
+    let quad: Vec[i64] = [-1, 0, 1, 2];
+    exhaustive(4, 6, quad,
+        mut checks, mut failures);
+    let trio: Vec[i64] = [-1, 0, 1];
+    exhaustive(3, 7, trio,
+        mut checks, mut failures);
+    // P8: the 200 big harness cases.
+    let mut seed = 3728;
+    let mut big: i64 = 0;
+    let mut big_min: i64 = 1000000000;
+    let mut big_max: i64 = 0;
+    for _t in 0..200 {
+        let capacity = gen_capacity(60, 5,
+            mut seed);
+        let got = check_case(capacity,
+            mut checks, mut failures);
+        big = fold(big, got);
+        if got < big_min {
+            big_min = got;
+        }
+        if got > big_max {
+            big_max = got;
+        }
+    }
+    expect(big == 758119439, mut checks,
+        mut failures);
+    expect(big_min == 9 and big_max == 50,
+        mut checks, mut failures);
+    // P9-P11: the 1000 random harness
+    // cases, checksum, statistics and
+    // determinism.
+    seed = 3728;
+    let mut check: i64 = 0;
+    let mut nonzero: i64 = 0;
+    for _t in 0..1000 {
+        let len = 3 + next_random(mut seed)
+            % 12;
+        let capacity = gen_capacity(len, 7,
+            mut seed);
+        let got = check_case(capacity,
+            mut checks, mut failures);
+        check = fold(check, got);
+        if got > 0 {
+            nonzero += 1;
+        }
+        expect(count_stable_subarrays(
+                capacity) == got,
+            mut checks, mut failures);
+    }
+    expect(check == 20676817, mut checks,
+        mut failures);
+    expect(nonzero == 293, mut checks,
+        mut failures);
+    // P12-P15: constraint scale. 100000
+    // zeros are stable for every pair at
+    // distance at least 2, answering
+    // 99999 * 99998 / 2 = 4999850001 --
+    // past i32 -- through the star arm
+    // and through the Solution arm; 300
+    // zeros answer 44551 through the
+    // brute arm; and a 10^9-scale case
+    // goes through check_case.
+    expect(count_stable_subarrays(
+            zeros(100000)) == 4999850001,
+        mut checks, mut failures);
+    expect(Solution.count_stable_subarrays(
+            zeros(100000)) == 4999850001,
+        mut checks, mut failures);
+    expect(count_stable_subarrays_brute(
+            zeros(300)) == 44551,
+        mut checks, mut failures);
+    let big_values: Vec[i64] = [
+        1000000000, 500000000, 500000000,
+        1000000000];
+    let got = check_case(big_values,
+        mut checks, mut failures);
+    expect(got == 1, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}
