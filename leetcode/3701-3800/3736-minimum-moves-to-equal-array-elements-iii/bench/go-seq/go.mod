@@ -1,0 +1,3 @@
+module minimum_moves_to_equal_array_elements_iii_bench
+
+go 1.24

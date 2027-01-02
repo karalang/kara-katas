@@ -1,0 +1,498 @@
+// LeetCode #3736: Minimum Moves to Equal
+// Array Elements III -- differential.
+// Copies of the three arms are checked
+// against an independent oracle that
+// shares no mechanism with any arm: it
+// tries every candidate final value from
+// the minimum to two above the maximum,
+// rejects a target below any element (it
+// cannot be reached by increases alone),
+// costs a feasible target by summing the
+// positive gaps target - x, and keeps the
+// cheapest -- no closed form, no rising
+// ceiling, no single-move simulation.
+// Cases are the structured harness cases,
+// every array of length at most 6 over
+// {1, 2, 3}, every array of length at
+// most 5 over {1, 50, 100}, the 200 big
+// harness cases, the 1000 random harness
+// cases (with metamorphic transforms:
+// appending a copy of the maximum,
+// doubling every value, shifting every
+// value by 7, and appending a new maximum
+// 10 above the old), and constraint-scale
+// cases. No gaps (classification: none);
+// the idiomatic surfaces probed are the
+// ones named in the arm files, plus
+// building transformed copies (appended,
+// doubled, shifted) by push loops in the
+// differential itself.
+//
+// LeetCode #3736: Minimum Moves to Equal
+// Array Elements III -- the star arm.
+// Given nums, one move increases a single
+// element by 1; return the minimum total
+// moves so all elements become equal.
+// Constraints: 1 <= n <= 100 and
+// 1 <= nums[i] <= 100, so the answer is at
+// most 99 * 99 = 9801 and fits i64 with
+// room to spare. Out of constraint, the
+// empty array answers 0.
+//
+// The closed form. Only increases are
+// allowed, so the common final value
+// cannot be below the current maximum mx,
+// and raising every element to exactly mx
+// is attainable, so it is optimal: the
+// moves are mx * n - sum(nums). The traps
+// are aiming at the minimum or the mean
+// instead (elements above the target
+// cannot come down: [1, 1, 100] answers
+// 198, not anything near the mean), and
+// counting one move per element that is
+// below the maximum rather than the size
+// of its gap ([1, 100] answers 99, not 1).
+// O(n) time, O(1) extra space. Idiomatic
+// probing: nums.iter().max().unwrap()
+// (dereferenced), nums.iter().sum(),
+// nums.is_empty(), a Vec[Vec[i64]] of
+// literal harness cases (including an
+// empty inner array) passed element-wise
+// to a ref parameter, and shown.join(" ")
+// were all probed with karac check and
+// runs and work as written. No gaps
+// (classification: none; mend probing
+// notes are in the README).
+//
+fn min_moves(nums: ref Vec[i64]) -> i64 {
+    if nums.is_empty() {
+        return 0;
+    }
+    let mx = nums.iter().max().unwrap();
+    *mx * nums.len() - nums.iter().sum()
+}
+
+
+// LeetCode #3736: Minimum Moves to Equal
+// Array Elements III -- the Solution arm.
+// Given nums, one move increases a single
+// element by 1; return the minimum total
+// moves so all elements become equal.
+// Constraints: 1 <= n <= 100 and
+// 1 <= nums[i] <= 100. Out of constraint,
+// the empty array answers 0.
+//
+// A rising ceiling, one left-to-right
+// pass. The ceiling is the largest value
+// seen so far and moves counts the cost
+// of raising every element seen so far to
+// it. A new element x at or below the
+// ceiling adds its own gap ceiling - x; a
+// new maximum x above the ceiling raises
+// the ceiling, and every element already
+// seen must climb the extra x - ceiling,
+// so moves grows by (x - ceiling) * seen
+// before x itself joins the seen count.
+// No maximum or sum is computed up front
+// and no element is revisited. O(n) time,
+// O(1) extra space. Idiomatic probing:
+// struct Solution {} with impl Solution
+// was probed with karac check and runs
+// and works as written. No gaps
+// (classification: none).
+//
+struct Solution {}
+
+impl Solution {
+    fn min_moves(nums: ref Vec[i64]) -> i64 {
+        let mut ceiling: i64 = 0;
+        let mut seen: i64 = 0;
+        let mut moves: i64 = 0;
+        for i in 0..nums.len() {
+            let x = nums[i];
+            if seen == 0 {
+                ceiling = x;
+            } else if x > ceiling {
+                moves += (x - ceiling) * seen;
+                ceiling = x;
+            } else {
+                moves += ceiling - x;
+            }
+            seen += 1;
+        }
+        moves
+    }
+}
+
+
+// LeetCode #3736: Minimum Moves to Equal
+// Array Elements III -- the brute arm.
+// Given nums, one move increases a single
+// element by 1; return the minimum total
+// moves so all elements become equal.
+// Constraints: 1 <= n <= 100 and
+// 1 <= nums[i] <= 100. Out of constraint,
+// the empty array answers 0.
+//
+// The definition transcribed literally:
+// copy nums into a work array, then play
+// the moves one at a time -- each move
+// finds a smallest element and increases
+// it by exactly 1, counting the move --
+// until the smallest equals the largest.
+// The largest never changes (only a
+// smallest element ever moves, and it
+// stops at the largest), so it is read
+// once before the loop. No gap is ever
+// jumped in bulk. O(moves * n) time,
+// O(n) space for the copy; at the
+// constraint ceiling that is up to
+// 9801 * 100 elementary steps. Idiomatic
+// probing: building the copy by a push
+// loop and work[lo] += 1 indexed mutation
+// were probed with karac check and runs
+// and work as written. No gaps
+// (classification: none).
+//
+fn min_moves_brute(nums: ref Vec[i64])
+        -> i64 {
+    if nums.is_empty() {
+        return 0;
+    }
+    let mut work: Vec[i64] = [];
+    for i in 0..nums.len() {
+        work.push(nums[i]);
+    }
+    let mut hi = work[0];
+    for i in 1..work.len() {
+        if work[i] > hi {
+            hi = work[i];
+        }
+    }
+    let mut moves: i64 = 0;
+    while true {
+        let mut lo = 0;
+        for i in 1..work.len() {
+            if work[i] < work[lo] {
+                lo = i;
+            }
+        }
+        if work[lo] == hi {
+            break;
+        }
+        work[lo] += 1;
+        moves += 1;
+    }
+    moves
+}
+
+
+fn oracle(nums: ref Vec[i64]) -> i64 {
+    if nums.is_empty() {
+        return 0;
+    }
+    let mut lo = nums[0];
+    let mut hi = nums[0];
+    for i in 1..nums.len() {
+        if nums[i] < lo {
+            lo = nums[i];
+        }
+        if nums[i] > hi {
+            hi = nums[i];
+        }
+    }
+    let mut best: i64 = -1;
+    for target in lo..hi + 3 {
+        let mut cost: i64 = 0;
+        let mut feasible = true;
+        for i in 0..nums.len() {
+            if nums[i] > target {
+                feasible = false;
+            } else {
+                cost += target - nums[i];
+            }
+        }
+        if feasible and (best < 0 or cost < best) {
+            best = cost;
+        }
+    }
+    best
+}
+
+fn fold(check: i64, val: i64) -> i64 {
+    ((check * 131 + val) % 1000000007
+        + 1000000007) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_case(seed: mut ref i64, n: i64,
+        hi: i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _i in 0..n {
+        nums.push(1 + next_random(mut seed) % hi);
+    }
+    nums
+}
+
+fn expect(cond: bool, checks: mut ref i64,
+        failures: mut ref i64) {
+    *checks += 1;
+    if not cond {
+        *failures += 1;
+    }
+}
+
+fn check_case(nums: ref Vec[i64],
+        checks: mut ref i64,
+        failures: mut ref i64) -> i64 {
+    let want = oracle(nums);
+    let star = min_moves(nums);
+    let sol = Solution.min_moves(nums);
+    let brute = min_moves_brute(nums);
+    // P1: star agrees with the oracle.
+    expect(star == want,
+        mut checks, mut failures);
+    // P2: Solution agrees with the oracle.
+    expect(sol == want,
+        mut checks, mut failures);
+    // P3: brute agrees with the oracle.
+    expect(brute == want,
+        mut checks, mut failures);
+    // P4: the arms agree with each other.
+    expect(star == sol and sol == brute,
+        mut checks, mut failures);
+    // P5: bounds and the zero case. At most
+    // n - 1 elements ever need to move, each
+    // by at most hi - lo; the answer is 0
+    // exactly when all elements are equal.
+    let mut lo: i64 = 0;
+    let mut hi: i64 = 0;
+    let mut all_equal = true;
+    if not nums.is_empty() {
+        lo = nums[0];
+        hi = nums[0];
+        for i in 1..nums.len() {
+            if nums[i] < lo {
+                lo = nums[i];
+            }
+            if nums[i] > hi {
+                hi = nums[i];
+            }
+            if nums[i] != nums[0] {
+                all_equal = false;
+            }
+        }
+    }
+    let mut bound: i64 = 0;
+    if nums.len() > 1 {
+        bound = (hi - lo) * (nums.len() - 1);
+    }
+    expect(want >= 0 and want <= bound,
+        mut checks, mut failures);
+    expect((want == 0 and all_equal)
+            or (want != 0 and not all_equal),
+        mut checks, mut failures);
+    want
+}
+
+fn main() {
+    let mut checks: i64 = 0;
+    let mut failures: i64 = 0;
+    // P6: the LeetCode examples and the
+    // structured harness cases.
+    let cases: Vec[Vec[i64]] = [
+        [2, 1, 3],
+        [4, 4, 5],
+        [1],
+        [100],
+        [5, 5, 5],
+        [1, 100],
+        [100, 1],
+        [1, 2, 3, 4],
+        [4, 3, 2, 1],
+        [1, 1, 100],
+        [100, 100, 1],
+        [1, 1, 1, 1],
+        [99, 100],
+        [1, 99, 100],
+        [10, 20, 30],
+        [],
+        [3, 3, 1, 3],
+        [1, 3, 2],
+        [100, 1, 100],
+        [2, 2, 2, 1],
+    ];
+    let want: Vec[i64] = [3, 2, 0, 0, 0, 99,
+        99, 6, 6, 198, 99, 0, 1, 100, 30, 0,
+        2, 3, 99, 1];
+    for i in 0..cases.len() {
+        let got = check_case(cases[i],
+            mut checks, mut failures);
+        expect(got == want[i], mut checks,
+            mut failures);
+    }
+    // P7: every array of length at most 6
+    // over {1, 2, 3} and every array of
+    // length at most 5 over {1, 50, 100},
+    // enumerated in base 3.
+    let small: Vec[i64] = [1, 2, 3];
+    for len in 1..7 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut rest = code;
+            for _t in 0..len {
+                nums.push(small[rest % 3]);
+                rest /= 3;
+            }
+            let _got = check_case(nums,
+                mut checks, mut failures);
+        }
+    }
+    let wide: Vec[i64] = [1, 50, 100];
+    for len in 1..6 {
+        let mut total: i64 = 1;
+        for _t in 0..len {
+            total *= 3;
+        }
+        for code in 0..total {
+            let mut nums: Vec[i64] = [];
+            let mut rest = code;
+            for _t in 0..len {
+                nums.push(wide[rest % 3]);
+                rest /= 3;
+            }
+            let _got = check_case(nums,
+                mut checks, mut failures);
+        }
+    }
+    // P8: the 200 big harness cases.
+    let mut seed = 3736;
+    let mut big: i64 = 0;
+    let mut big_min: i64 = 1000000;
+    let mut big_max: i64 = 0;
+    for _t in 0..200 {
+        let nums = gen_case(mut seed, 100, 100);
+        let got = check_case(nums,
+            mut checks, mut failures);
+        big = fold(big, got);
+        if got < big_min {
+            big_min = got;
+        }
+        if got > big_max {
+            big_max = got;
+        }
+    }
+    expect(big == 80529926, mut checks,
+        mut failures);
+    expect(big_min == 3727 and big_max == 5656,
+        mut checks, mut failures);
+    // P9-P11: the 1000 random harness
+    // cases, checksum, statistics,
+    // determinism and metamorphic
+    // transforms. Appending a copy of the
+    // maximum leaves the answer unchanged,
+    // doubling every value doubles it,
+    // shifting every value by 7 leaves it
+    // unchanged, and appending a new maximum
+    // 10 above the old adds 10 per existing
+    // element.
+    seed = 3736;
+    let mut check: i64 = 0;
+    let mut zeros: i64 = 0;
+    let mut largest: i64 = 0;
+    for _t in 0..1000 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums = gen_case(mut seed, n, 20);
+        let got = check_case(nums,
+            mut checks, mut failures);
+        check = fold(check, got);
+        if got == 0 {
+            zeros += 1;
+        }
+        if got > largest {
+            largest = got;
+        }
+        expect(min_moves(nums) == got,
+            mut checks, mut failures);
+        let mut hi = nums[0];
+        for i in 1..nums.len() {
+            if nums[i] > hi {
+                hi = nums[i];
+            }
+        }
+        let mut appended: Vec[i64] = [];
+        let mut doubled: Vec[i64] = [];
+        let mut shifted: Vec[i64] = [];
+        let mut raised: Vec[i64] = [];
+        for i in 0..nums.len() {
+            appended.push(nums[i]);
+            doubled.push(nums[i] * 2);
+            shifted.push(nums[i] + 7);
+            raised.push(nums[i]);
+        }
+        appended.push(hi);
+        raised.push(hi + 10);
+        expect(min_moves(appended) == got,
+            mut checks, mut failures);
+        expect(min_moves(doubled) == got * 2,
+            mut checks, mut failures);
+        expect(min_moves(shifted) == got,
+            mut checks, mut failures);
+        expect(min_moves(raised)
+                == got + 10 * nums.len(),
+            mut checks, mut failures);
+    }
+    expect(check == 951263497, mut checks,
+        mut failures);
+    expect(zeros == 88 and largest == 161,
+        mut checks, mut failures);
+    // P12-P15: constraint scale, n = 100:
+    // 99 ones under one 100 answer the
+    // maximum possible 9801 (star), 100
+    // hundreds answer 0 (Solution), 50 ones
+    // and 50 hundreds answer 4950 (brute),
+    // and 1..100 answers 4950 (oracle,
+    // through check_case).
+    let mut worst: Vec[i64] = [];
+    for _t in 0..99 {
+        worst.push(1);
+    }
+    worst.push(100);
+    expect(min_moves(worst) == 9801,
+        mut checks, mut failures);
+    let mut flat: Vec[i64] = [];
+    for _t in 0..100 {
+        flat.push(100);
+    }
+    expect(Solution.min_moves(flat) == 0,
+        mut checks, mut failures);
+    let mut halves: Vec[i64] = [];
+    for _t in 0..50 {
+        halves.push(1);
+    }
+    for _t in 0..50 {
+        halves.push(100);
+    }
+    expect(min_moves_brute(halves) == 4950,
+        mut checks, mut failures);
+    let mut ramp: Vec[i64] = [];
+    for v in 1..101 {
+        ramp.push(v);
+    }
+    let ramp_got = check_case(ramp,
+        mut checks, mut failures);
+    expect(ramp_got == 4950, mut checks,
+        mut failures);
+    println(f"1000 cases: checksum {check}, "
+        + f"{checks} checks over 3 arms: "
+        + f"{failures} failures");
+}

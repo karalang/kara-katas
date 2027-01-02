@@ -1,0 +1,239 @@
+// LeetCode #3737: Count Subarrays
+// With Majority Element I -- the star
+// arm. Given an array nums and an
+// integer target, count the subarrays
+// in which target occurs strictly more
+// than half the time. Constraints:
+// 1 <= n <= 1000, 1 <= nums[i] <= 10^9
+// (and target likewise).
+//
+// Map each element to +1 when it equals
+// target and -1 otherwise. A subarray
+// has target in strict majority exactly
+// when its mapped sum is positive:
+// with k hits in a length-L subarray
+// the sum is k - (L - k) = 2k - L, and
+// k > L / 2 is 2k - L > 0. In prefix
+// sums P[0] = 0, P[i + 1] = P[i] +/- 1,
+// the subarray (i, j] qualifies exactly
+// when P[j] > P[i], so the answer is
+// the number of pairs i < j with
+// P[j] > P[i]. Sweep j from left to
+// right keeping every earlier prefix in
+// a Fenwick tree over the shifted range
+// [-n, n] (index = value + n + 1, so
+// indices run 1..2n + 1): the number of
+// earlier prefixes strictly below P[j]
+// is the tree prefix sum up to index -
+// 1, and only then is P[j] itself
+// inserted, which is what keeps i < j
+// and the inequality strict. The traps
+// are counting P[i] == P[j] pairs
+// (exactly half is not a majority:
+// [1, 2] with target 2 answers 1, not
+// 2), inserting P[j] before querying
+// it (the empty subarray would sneak
+// in whenever a prefix repeats), and
+// forgetting the empty prefix P[0] = 0
+// (subarrays starting at index 0 would
+// be lost: [2] answers 1, not 0). Only
+// equality with target matters, so the
+// other values, however large, are all
+// just -1. O(n log n) time, O(n) space.
+// Out of constraint, the empty array
+// answers 0 and negative values follow
+// the same equality rule. Idiomatic
+// probing: Vec.filled(2 * n + 4, 0), a
+// mut ref Vec[i64] Fenwick tree updated
+// in place, the lowbit step i & -i,
+// tuple harness cases
+// Vec[(Vec[i64], i64)] read as
+// cases[i].0 / cases[i].1, and
+// shown.join(",") were probed with
+// karac check and runs and work as
+// written. No gaps (classification:
+// none; mend probing notes are in the
+// README).
+
+fn bit_add(bit: mut ref Vec[i64],
+        idx: i64) {
+    let mut i = idx;
+    while i < bit.len() {
+        bit[i] += 1;
+        i += i & -i;
+    }
+}
+
+fn bit_sum(bit: ref Vec[i64],
+        idx: i64) -> i64 {
+    let mut i = idx;
+    let mut total: i64 = 0;
+    while i > 0 {
+        total += bit[i];
+        i -= i & -i;
+    }
+    total
+}
+
+fn count_subarrays_with_majority_element_i(
+        nums: ref Vec[i64], target: i64)
+        -> i64 {
+    let n = nums.len();
+    let mut bit: Vec[i64] =
+        Vec.filled(2 * n + 4, 0);
+    let offset = n + 1;
+    let mut pref: i64 = 0;
+    let mut ans: i64 = 0;
+    bit_add(mut bit, pref + offset);
+    for x in nums.iter() {
+        if *x == target {
+            pref += 1;
+        } else {
+            pref -= 1;
+        }
+        ans += bit_sum(bit,
+            pref + offset - 1);
+        bit_add(mut bit, pref + offset);
+    }
+    ans
+}
+
+// ---- test harness ------------------------
+// The first three cases are the LeetCode
+// examples: ([1, 2, 2, 3], 2) answering
+// 5, ([1, 1, 1, 1], 1) answering 10 and
+// ([1, 2, 3], 4) answering 0. Then
+// extras: the degenerate ([], 1)
+// answering 0; singletons ([2], 2) and
+// ([2], 3) answering 1 and 0; exact
+// halves ([1, 2], 2) and ([2, 1], 2)
+// answering 1 each (the whole array is
+// exactly half target, so only the
+// singleton counts); ([2, 2, 1], 2)
+// answering 4; ([1, 2, 1], 2) answering
+// 1 (no length-2 or length-3 subarray
+// has a majority); ([2, 1, 2], 2)
+// answering 3 (the two singletons and
+// the whole array); ([1, 1, 2, 2], 2)
+// and ([2, 1, 1, 2], 2) answering 4 and
+// 2 (the whole array is exactly half in
+// both); ([3, 3, 3], 3) answering 6;
+// ([1000000000, 1, 1000000000],
+// 1000000000) answering 3 (only
+// equality matters at the value cap);
+// ([-5, 2, -5], 2) answering 1, out of
+// constraint; ([2, 2, 2, 1, 1], 2) and
+// ([1, 2, 2, 1, 2], 2) answering 9 each;
+// alternating ([2, 1, 2, 1, 2, 1], 2)
+// and ([1, 2, 1, 2, 1, 2], 2) answering
+// 6 each; and the blocked
+// ([2, 2, 1, 1, 2, 2], 2) answering 11
+// and ([1, 1, 1, 2, 2, 2], 2) answering
+// 9. Answers print joined by ',' on the
+// first line. Then a big case: 200 cases
+// from the LCG (seed 3737), each nums
+// of length 120 with values drawn as
+// 2, 2, 1, 3 uniformly, so target 2 is
+// half the draws and prefix sums wander
+// around 0 instead of drifting, folding
+// to checksum 255349961. And 1000 random
+// cases from the LCG (seed 3737, fresh):
+// length 1 + draw % 12, values
+// 1 + draw % 3, then target
+// 1 + draw % 4 (so target 4 is absent),
+// 387 answers zero, folding to checksum
+// 122747656. Every checksum folds an
+// answer with fold(check, ans), where
+// fold(c, v) = (c * 131 + v) %
+// 1000000007.
+
+fn fold(check: i64, val: i64) -> i64 {
+    (check * 131 + val) % 1000000007
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345)
+        % 2147483648;
+    *seed / 65536
+}
+
+fn gen_biased(n: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _t in 0..n {
+        let k = next_random(mut seed) % 4;
+        if k < 2 {
+            nums.push(2);
+        } else if k == 2 {
+            nums.push(1);
+        } else {
+            nums.push(3);
+        }
+    }
+    nums
+}
+
+fn gen_small(n: i64,
+        seed: mut ref i64) -> Vec[i64] {
+    let mut nums: Vec[i64] = [];
+    for _t in 0..n {
+        nums.push(
+            1 + next_random(mut seed) % 3);
+    }
+    nums
+}
+
+fn main() {
+    let cases: Vec[(Vec[i64], i64)] = [
+        ([1, 2, 2, 3], 2),
+        ([1, 1, 1, 1], 1),
+        ([1, 2, 3], 4),
+        ([], 1),
+        ([2], 2),
+        ([2], 3),
+        ([1, 2], 2),
+        ([2, 1], 2),
+        ([2, 2, 1], 2),
+        ([1, 2, 1], 2),
+        ([2, 1, 2], 2),
+        ([1, 1, 2, 2], 2),
+        ([2, 1, 1, 2], 2),
+        ([3, 3, 3], 3),
+        ([1000000000, 1, 1000000000],
+            1000000000),
+        ([-5, 2, -5], 2),
+        ([2, 2, 2, 1, 1], 2),
+        ([1, 2, 2, 1, 2], 2),
+        ([2, 1, 2, 1, 2, 1], 2),
+        ([1, 2, 1, 2, 1, 2], 2),
+        ([2, 2, 1, 1, 2, 2], 2),
+        ([1, 1, 1, 2, 2, 2], 2),
+    ];
+    let mut shown: Vec[String] = [];
+    for i in 0..cases.len() {
+        shown.push(f"{count_subarrays_with_majority_element_i(cases[i].0, cases[i].1)}");
+    }
+    println(shown.join(","));
+    let mut seed = 3737;
+    let mut big: i64 = 0;
+    for _t in 0..200 {
+        let nums = gen_biased(120,
+            mut seed);
+        big = fold(big,
+            count_subarrays_with_majority_element_i(nums, 2));
+    }
+    println(f"big case: checksum {big}");
+    seed = 3737;
+    let mut check: i64 = 0;
+    for _t in 0..1000 {
+        let n = 1 + next_random(mut seed)
+            % 12;
+        let nums = gen_small(n, mut seed);
+        let target =
+            1 + next_random(mut seed) % 4;
+        check = fold(check,
+            count_subarrays_with_majority_element_i(nums, target));
+    }
+    println(
+        f"1000 random cases: checksum {check}");
+}

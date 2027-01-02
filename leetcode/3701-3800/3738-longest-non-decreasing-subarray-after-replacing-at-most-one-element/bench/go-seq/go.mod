@@ -1,0 +1,3 @@
+module longest_non_decreasing_subarray_after_replacing_at_most_one_element_bench
+
+go 1.24

@@ -1,0 +1,3 @@
+module lexicographically_smallest_string_after_reverse_ii_bench
+
+go 1.24
